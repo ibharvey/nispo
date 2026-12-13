@@ -60,6 +60,25 @@ million PubChem compounds. It is optimized for OPSIN round-trip validity rather
 than preferred IUPAC nomenclature, so generated names may differ from names
 listed in databases.
 
+## Blue Book preferred-name score (this fork)
+
+This fork is measured against a Blue Book test suite of preferred IUPAC names
+(P-1 to P-10, cases tagged by section number). The suite is kept in a separate
+private repository and is never copied here; only aggregate scores are
+committed. The baseline for the unchanged upstream code is in
+[`benchmarks/bluebook/baseline.md`](benchmarks/bluebook/baseline.md):
+1,736 of 2,635 cases (65.9%) give the exact preferred name in full mode.
+
+With read access to the suite, rerun the score with:
+
+```bash
+python tools/bluebook_baseline.py --fetch                # clones the private suite
+python tools/bluebook_baseline.py --suite PATH --label NAME   # or use a local checkout
+```
+
+Without access the script stops with an error. See
+[`benchmarks/bluebook/README.md`](benchmarks/bluebook/README.md).
+
 ## Citation
 
 If you use NISPO in your work, please cite:
