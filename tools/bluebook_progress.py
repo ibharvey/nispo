@@ -213,7 +213,7 @@ def cmd_chart(args=None) -> None:
     step = next(s for s in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000) if hi3 / s <= 6)
     hi3 = step * (int(hi3 // step) + 1)
     y3 = panel(top3, ph3, "Naming speed on the same cases",
-               "Milliseconds per molecule (lower is better); same machine and job count for every run",
+               "Milliseconds per molecule (lower is better); compare only runs on the same machine (see each run's notes)",
                0, hi3, range(0, int(hi3) + 1, step), lambda t: f"{t:g} ms")
     legend_rows.append([])
     for col, label, colour, dash in speed_cols:
