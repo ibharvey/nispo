@@ -3,7 +3,7 @@ import re
 
 
 _ISOTOPE = r'\((?P<mass>[23])H(?P<oxygen>,[1-9]\d*O)?\)'
-_N_HYDROXY = re.compile(r'(?P<site>\bN(?:\^\(\d+\))?-(?:di\[)?)' + _ISOTOPE + r'(?=hydroxy)')
+_N_HYDROXY = re.compile(r'(?P<site>\bN(?:\^(?:\(\d+\)|\d+))?-(?:di\[)?)' + _ISOTOPE + r'(?=hydroxy)')
 _HYDROXYIMINO = re.compile(r'(?P<site>\[)' + _ISOTOPE + r'(?=hydroxy\]imino)')
 
 

@@ -6,6 +6,9 @@ Only the name handed to the caller is changed: the Greek letter ``λ`` for the
 lambda convention (P-14.1) and the prime mark ``′`` for primed locants and
 fusion letters (P-16.9), as the 2013 Recommendations print them. Double and
 triple primes are written as repeated prime marks (``′′``, ``′′′``).
+Superscript locants are written with a bare caret (``N^1``, ``1^2``), the
+plain-text form OPSIN reads, so enclosed forms such as ``N^(1)`` lose their
+marks.
 
 Before the typography, one P-16.5 rule is applied to the delivered name: a
 simple substituent prefix cited first at its level, with no locant of its own,
@@ -25,6 +28,7 @@ import sys
 from dataclasses import replace
 
 _LAMBDA = re.compile(r"lambda(?=\d)")
+_CARET_ENCLOSED = re.compile(r"\^[({]([0-9a-z′,]+)[)}]")
 
 _ALKYL_ROOTS = ("meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec",
                 "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec",
@@ -115,6 +119,10 @@ def present_name(name):
         name = _LAMBDA.sub("λ", name)
     if "'" in name:
         name = name.replace("'", "′")
+    if "^" in name:
+        # Superscript locants are written with a bare caret, N^1 and 1^2,5
+        # (as OPSIN reads them), not N^(1) or 1^{1}.
+        name = _CARET_ENCLOSED.sub(r"^\1", name)
     return name
 
 

@@ -590,6 +590,16 @@ def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional
             return NamingResult('', 'unavailable', 'unresolved', (_RELATIVE_LIMITATION,),
                                 'unsupported-relative-stereochemistry')
         return ''
+    if not any(atom.GetAtomicNum() == 6 for atom in mol.GetAtoms()):
+        # P-21: the same carbon-free parent hydride names as full mode.
+        from .heterane_parent_hydrides import heterane_parent_hydride_name
+        heterane = heterane_parent_hydride_name(mol)
+        if heterane:
+            result = NamingResult(heterane, 'available', 'unresolved', (_LIMITATION,),
+                                  'fast:heterane-parent-hydride')
+            if _provisional_callback is not None:
+                _provisional_callback(result)
+            return result if structured else result.name
     if mol.HasSubstructMatch(derivative_query(Chem)):
         decision, protected = derivative_decision(mol, Chem)
         if decision:

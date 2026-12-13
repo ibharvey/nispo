@@ -914,6 +914,14 @@ class NamingEngine:
                 output_name=axial.name,direct_route=axial.route,atom_locants=axial.atom_locants,
                 comparison=axial,preference_issues=axial.unresolved)
             return _commit_principal_decision(decision,telemetry=telemetry,result_state=result_state)
+        if not any(atom.GetAtomicNum() == 6 for atom in iter_atoms(mol)):
+            # P-21: carbon-free heteroatom parent hydrides (alumane, disiloxane,
+            # 1λ4-disulfane) before element, common or replacement names.
+            from .heterane_parent_hydrides import heterane_parent_hydride_name
+            heterane = heterane_parent_hydride_name(mol)
+            if heterane:
+                _record_direct_route(telemetry, "heterane_parent_hydride")
+                return _finalize_direct_name(mol, self._Chem, heterane)
         if any(atom.GetNumRadicalElectrons() for atom in iter_atoms(mol)):
             # Resolve P-70/P-71 before closed-shell single-atom, fragment,
             # and retained-hydride shortcuts can discard a radical center.
