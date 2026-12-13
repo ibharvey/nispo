@@ -1,5 +1,34 @@
 # NISPO
 
+## About this fork
+
+This is a fork of [oxpig/nispo](https://github.com/oxpig/nispo) by the Oxford Protein
+Informatics Group. Its goal is to make NISPO give the IUPAC **preferred** name (PIN) as
+defined in the 2013 IUPAC Recommendations (the "Blue Book"), not only a name that OPSIN
+can parse back to the same structure.
+
+Progress is measured against a private test suite in which every case is tagged with the
+Blue Book rule it tests. Only aggregate scores are published here: counts overall, per
+chapter and per Blue Book section number. Each measured change adds a point to the chart.
+
+<p align="center">
+  <img src="benchmarks/bluebook/progress.svg" alt="Share of Blue Book test suite cases named exactly, overall and by chapter, for each measured version of this fork" width="760">
+</p>
+
+- Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
+  code unchanged; later files are this fork's changes, each with its change from the run before).
+- History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv).
+- To add a run: `python tools/bluebook_baseline.py --suite PATH --label NAME` (needs read
+  access to the private suite), then `python tools/bluebook_progress.py add NAME --note "..."`,
+  which appends to the history and redraws the chart.
+
+All credit for NISPO itself goes to its authors at oxpig. The original BSD 3-Clause license
+and notices are kept unchanged in [`LICENSE`](LICENSE) and
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). This fork is not published on PyPI;
+`pip install nispo` installs the upstream package. The rest of this README is upstream's.
+
+---
+
 NISPO is an open-source, RDKit-based Python package for generating IUPAC names
 of molecules. Generated names are designed to pass an OPSIN round-trip test, in
 which [OPSIN](https://doi.org/10.1021/ci100384d) parses the name back to the same
