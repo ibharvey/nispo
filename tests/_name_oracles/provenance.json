@@ -38,7 +38,7 @@
     ],
     "scope": "One 2H/3H descriptor at carboxylic acid or oic acid suffix; exactly one neutral carbon-bound acid OH in an independently raw-parsed base; unsupported/ambiguous/charged/radical/stereo cases decline.",
     "policy": "Name-only input; no original graph, reference name, production naming call or panel-derived evidence.",
-    "implementation_sha256": "ba8f78b429d960abf8e11d2750deaf0fd133a7171aec395a5cb96689c3de7bde"
+    "implementation_sha256": "f1081e2b2620e7c4aae6c430747c3b2f755d40e470754ff8f3090659f313c90e"
   },
   "mixed_esters": {
     "rule_sources": [

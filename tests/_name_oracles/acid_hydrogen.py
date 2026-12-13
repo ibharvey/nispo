@@ -20,10 +20,11 @@ import re
 from rdkit import Chem
 
 
-# Parentheses/brackets and prime locants admit compound ring parent names.
+# Parentheses/brackets and prime locants (' or the Blue Book's ′) admit compound
+# ring parent names.
 # Uppercase letters are deliberately excluded from the parent: other nuclide
 # blocks, indicated-H and absolute stereodescriptors need a separate decoder.
-_ACID_HYDROGEN = re.compile(r"([a-z0-9,'\[\]()\-]+)\(([23])H(?:1)?\)(carboxylic acid|oic acid)")
+_ACID_HYDROGEN = re.compile(r"([a-z0-9,'′\[\]()\-]+)\(([23])H(?:1)?\)(carboxylic acid|oic acid)")
 
 
 def recover_acid_hydrogen_isotope(name: str, parse_base: Callable) -> str | None:

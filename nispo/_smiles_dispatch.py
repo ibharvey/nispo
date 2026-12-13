@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from contextvars import ContextVar
+from functools import wraps
 
 from ._timeout_policy import DEFAULT_TIMEOUT_SECONDS, normalize_timeout, validate_fallback
 from .naming_result import NamingResult
+from .output_typography import inside_naming, present
 
 
 _UNSET = object()
@@ -46,7 +48,7 @@ def _fast_request(values, *, structured, batch, timeout_seconds, fallback_to_fas
         _FAST_HANDOFF_TIMEOUT.reset(token)
 
 
-def smiles_to_iupac(smiles: str, *, mode='full', timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
+def _smiles_to_iupac_raw(smiles: str, *, mode='full', timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
                     fallback_to_fast=True) -> str:
     """Name a SMILES string using full mode (default) or fast mode."""
     _check_mode(mode)
@@ -58,7 +60,7 @@ def smiles_to_iupac(smiles: str, *, mode='full', timeout_seconds=DEFAULT_TIMEOUT
                          timeout_seconds=timeout_seconds, fallback_to_fast=fallback_to_fast)
 
 
-def smiles_to_iupac_result(smiles: str, *, mode='full', timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
+def _smiles_to_iupac_result_raw(smiles: str, *, mode='full', timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
                            fallback_to_fast=True) -> NamingResult:
     """Name a SMILES string in either mode and expose delivery status."""
     _check_mode(mode)
@@ -70,7 +72,7 @@ def smiles_to_iupac_result(smiles: str, *, mode='full', timeout_seconds=DEFAULT_
                          timeout_seconds=timeout_seconds, fallback_to_fast=fallback_to_fast)
 
 
-def smiles_to_iupac_batch(smiles_list: Iterable[str], *, mode='full',
+def _smiles_to_iupac_batch_raw(smiles_list: Iterable[str], *, mode='full',
                           timeout_seconds=DEFAULT_TIMEOUT_SECONDS, fallback_to_fast=True) -> list[str]:
     """Name a batch in either mode, preserving input order and duplicates."""
     _check_mode(mode)
@@ -82,7 +84,7 @@ def smiles_to_iupac_batch(smiles_list: Iterable[str], *, mode='full',
                          timeout_seconds=timeout_seconds, fallback_to_fast=fallback_to_fast)
 
 
-def smiles_to_iupac_batch_results(smiles_list: Iterable[str], *, mode='full',
+def _smiles_to_iupac_batch_results_raw(smiles_list: Iterable[str], *, mode='full',
                                   timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
                                   fallback_to_fast=True) -> list[NamingResult]:
     """Structured batch naming in full or fast mode."""
@@ -93,3 +95,18 @@ def smiles_to_iupac_batch_results(smiles_list: Iterable[str], *, mode='full',
                                                   fallback_to_fast=fallback_to_fast)
     return _fast_request(smiles_list, structured=True, batch=True,
                          timeout_seconds=timeout_seconds, fallback_to_fast=fallback_to_fast)
+
+
+def _presented(raw):
+    @wraps(raw)
+    def public(*args, **kwargs):
+        value = raw(*args, **kwargs)
+        return value if inside_naming() else present(value)
+    public.__name__ = public.__qualname__ = raw.__name__[1:-4]
+    return public
+
+
+smiles_to_iupac = _presented(_smiles_to_iupac_raw)
+smiles_to_iupac_result = _presented(_smiles_to_iupac_result_raw)
+smiles_to_iupac_batch = _presented(_smiles_to_iupac_batch_raw)
+smiles_to_iupac_batch_results = _presented(_smiles_to_iupac_batch_results_raw)

@@ -17,6 +17,7 @@ from .parent_rules import parent_rules
 from .rule_engine import NamingEngine
 from .telemetry import CandidateTelemetry, telemetry_to_dict
 from .naming_result import NamingResult
+from .output_typography import present
 from ._timeout_policy import DEFAULT_TIMEOUT_SECONDS
 from .input_stereochemistry import (
     unsupported_relative_stereochemistry,
@@ -209,7 +210,7 @@ def _supervised(values, *, timeout_seconds, fallback_to_fast, structured, kind):
                structured=structured, kind=kind)
 
 
-def mol_to_iupac(mol, *, timeout_seconds=DEFAULT_TIMEOUT_SECONDS, fallback_to_fast=True) -> str:
+def _mol_to_iupac_supervised(mol, *, timeout_seconds=DEFAULT_TIMEOUT_SECONDS, fallback_to_fast=True) -> str:
     """Name one molecule, with a ten-second full-mode deadline by default."""
     if _IN_DIRECT_NAMING.get():
         return _mol_to_iupac_direct(mol)
@@ -240,7 +241,7 @@ def smiles_to_iupac(smiles: str, *, timeout_seconds=DEFAULT_TIMEOUT_SECONDS, fal
                        structured=False, kind='smiles')[0]
 
 
-def mol_to_iupac_result(mol, *, timeout_seconds=DEFAULT_TIMEOUT_SECONDS, fallback_to_fast=True) -> NamingResult:
+def _mol_to_iupac_result_supervised(mol, *, timeout_seconds=DEFAULT_TIMEOUT_SECONDS, fallback_to_fast=True) -> NamingResult:
     """Name one molecule and expose timeout or fallback limitations."""
     if _IN_DIRECT_NAMING.get():
         return _mol_to_iupac_result_direct(mol)
@@ -303,6 +304,18 @@ def smiles_to_iupac_batch_results(smiles_list: Iterable[str], *, timeout_seconds
         return _run_direct(_smiles_to_iupac_batch_results_direct, values)
     return _supervised(values, timeout_seconds=timeout_seconds, fallback_to_fast=fallback_to_fast,
                        structured=True, kind='smiles')
+
+
+def mol_to_iupac(mol, *, timeout_seconds=DEFAULT_TIMEOUT_SECONDS, fallback_to_fast=True) -> str:
+    """Name one molecule, with a ten-second full-mode deadline by default."""
+    name = _mol_to_iupac_supervised(mol, timeout_seconds=timeout_seconds, fallback_to_fast=fallback_to_fast)
+    return name if _IN_DIRECT_NAMING.get() else present(name)
+
+
+def mol_to_iupac_result(mol, *, timeout_seconds=DEFAULT_TIMEOUT_SECONDS, fallback_to_fast=True) -> NamingResult:
+    """Name one molecule and expose timeout or fallback limitations."""
+    result = _mol_to_iupac_result_supervised(mol, timeout_seconds=timeout_seconds, fallback_to_fast=fallback_to_fast)
+    return result if _IN_DIRECT_NAMING.get() else present(result)
 
 
 # Retain the full-only delivery implementation for the public mode
