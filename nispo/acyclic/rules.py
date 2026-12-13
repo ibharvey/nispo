@@ -2109,6 +2109,10 @@ def _name_from_parent_path(mol, path: Sequence[int], as_substituent: bool) -> st
         suffix_parent = _terminal_carboxy_suffix_parent_name(mol, path, prefixes)
         if suffix_parent:
             return suffix_parent
+        if not stereo_prefix:
+            promoted = _principal_prefix_suffix_name(mol, path, prefixes)
+            if promoted:
+                return promoted
     omit_prefix_locants = False
     if (prefixes and not replacement_text and not as_substituent
             and (not stereo_prefix or len(path) == 1)):
@@ -2769,3 +2773,93 @@ def _thioamide_n_prefix(mol, nitrogen_idx: int, carbonyl_idx: int) -> str | None
         else:
             parts.append(f"{locants}-{MULT.get(count, '')}{name}")
     return "-".join(parts) + "-"
+
+
+# P-41 classes this general writer can promote from a prefix to a suffix:
+# prefix -> ((class, chalcogen rank), suffix). Acids, amides, aldehydes and
+# other classes keep their dedicated writers.
+_PROMOTABLE_PREFIX_SUFFIXES = {
+    "oxo": ((16, 0), "one"),
+    "thioxo": ((16, 1), "thione"),
+    "sulfanylidene": ((16, 1), "thione"),
+    "selenoxo": ((16, 2), "selone"),
+    "selanylidene": ((16, 2), "selone"),
+    "telluroxo": ((16, 3), "tellone"),
+    "tellanylidene": ((16, 3), "tellone"),
+    "hydroxy": ((17, 0), "ol"),
+    "sulfanyl": ((17, 1), "thiol"),
+    "selanyl": ((17, 2), "selenol"),
+    "tellanyl": ((17, 3), "tellurol"),
+    "amino": ((19, 0), "amine"),
+    "imino": ((20, 0), "imine"),
+}
+
+
+def _principal_prefix_suffix_name(mol, path, prefixes) -> str:
+    """Cite the senior characteristic group of an acyclic chain as its suffix.
+
+    P-41/P-44.1.1: the senior class found on the original graph is the
+    suffix when every group of that class sits on this chain. The chain is
+    numbered for lowest suffix locants first, then lowest prefix locants
+    (P-31.1.4); both orientations of the same chain are compared.
+    """
+    from rdkit import Chem
+    from ..formatting import attach_suffix
+    from ..principal_class_gate import (
+        _compiled, _neutral_or_spectator_charges, graph_senior_class,
+    )
+
+    if not prefixes or any(mol.GetAtomWithIdx(i).IsInRing() for i in path):
+        return ""
+    if not _neutral_or_spectator_charges(mol, Chem):
+        return ""
+    senior = graph_senior_class(mol, Chem)
+    if senior is None:
+        return ""
+    words = [w for w, (cls, _sfx) in _PROMOTABLE_PREFIX_SUFFIXES.items() if cls == senior]
+    if not words:
+        return ""
+    suffix = _PROMOTABLE_PREFIX_SUFFIXES[words[0]][1]
+    # Every group of the senior class must be cited on this chain.
+    graph_count = 0
+    for cls, query, chalcogen_idx in _compiled(Chem):
+        if cls != senior[0] or query is None:
+            continue
+        for match in mol.GetSubstructMatches(query):
+            rank = 0
+            if chalcogen_idx is not None:
+                rank = {8: 0, 16: 1, 34: 2, 52: 3}.get(
+                    mol.GetAtomWithIdx(match[chalcogen_idx]).GetAtomicNum(), 0)
+            if rank == senior[1]:
+                graph_count += 1
+    best = None
+    for oriented in (tuple(path), tuple(reversed(path))):
+        rows = (prefixes if oriented == tuple(path)
+                else _path_substituent_prefixes(mol, oriented, skip_plain_hydrogen=True))
+        if not rows:
+            continue
+        cited = [(loc, w) for loc, w in rows if w in words]
+        if not cited or len(cited) != graph_count or not all(loc.isdigit() for loc, _ in cited):
+            continue
+        stem = parent_chain_name(mol, oriented, as_substituent=False)
+        if not stem:
+            continue
+        locants = sorted(int(loc) for loc, _ in cited)
+        remaining = [(loc, w) for loc, w in rows if (loc, w) not in cited]
+        if len(cited) == 1:
+            parent = stem if suffix[:1] in "aeiou" else complete_parent_name(stem)
+            core = attach_suffix(parent, suffix, locants)
+        else:
+            multiplied = multiplied_suffix(len(cited), suffix)
+            if not multiplied:
+                continue
+            core = attach_suffix(complete_parent_name(stem), multiplied, locants)
+        if not core:
+            continue
+        text = _format_prefixes(remaining) if remaining else ""
+        name = _join_prefix_parent(text, core) if text else core
+        other = sorted(int(loc) for loc, _ in remaining if loc.isdigit())
+        key = (locants, sorted(locants + other), name)
+        if best is None or key < best[0]:
+            best = (key, name)
+    return best[1] if best else ""

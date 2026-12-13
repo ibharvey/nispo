@@ -2443,6 +2443,18 @@ def _select_best_prepared_candidate(
 
 def _principal_citation_candidates(mol, prepared):
     """Keep the largest source-bound senior citation in a general pool."""
+    from .principal_class_gate import gate_principal_class
+    try:
+        from rdkit import Chem as _Chem
+    except Exception:  # pragma: no cover
+        _Chem = None
+    if _Chem is not None:
+        prepared = gate_principal_class(
+            mol, _Chem, prepared, lambda item: item.output_name or item.name)
+    return _principal_citation_candidates_bound(mol, prepared)
+
+
+def _principal_citation_candidates_bound(mol, prepared):
     bound = [item for item in prepared if item.candidate.principal_group_centers
              and not candidate_safety_reasons(item.candidate)]
     if not bound:

@@ -2366,6 +2366,25 @@ def _named_ring_instance_names(mol, ring: Sequence[int], Chem) -> list[tuple[str
     ]
 
 
+def _p41_key(key):
+    """Lead a single-ring candidate key with the P-41 class its name cites.
+
+    The renderings compared below differ in which group they promote to the
+    suffix. P-41 / P-44.1.1 make the senior class the suffix before any
+    locant comparison, so the class leads the historical key. A name with no
+    suffix (all prefixes) ranks last; the historical key breaks ties.
+    """
+    from ..principal_class_gate import HYDRIDE, name_suffix_class
+    name = key[-1] if key and isinstance(key[-1], str) else ""
+    cls = name_suffix_class(name) or (HYDRIDE, 0)
+    # P-31.1.4.2.4: then lowest locants for the suffix itself.
+    match = re.search(r"-(\d+[a-z]?(?:,\d+[a-z]?)*)-[a-z()]+(?: acid)?$", name)
+    suffix_locants = (tuple(int(re.match(r"\d+", loc).group()) for loc in match.group(1).split(","))
+                      if match and cls[0] != HYDRIDE else ())
+    return (cls, suffix_locants, *key)
+
+
+
 def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNameRecord]:
     cache = mol_cache_dict(mol, "named_ring_instance_records")
     cache_key = (
@@ -2472,7 +2491,7 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
         pos = {idx: i + 1 for i, idx in enumerate(seq)}
         locants = sorted(pos[idx] for idx, _ in raw_subs)
         if (not compare_plain_parents and not has_hydroxy and not carbonyl_kind
-                and not principal_ring_acids and best_key is not None and locants > best_key[0]):
+                and not principal_ring_acids and best_key is not None and locants > best_key[2]):
             continue
         adjusted_parent = _adjust_ring_parent_for_charge(mol, parent_name, seq, raw_subs)
         if not adjusted_parent:
@@ -2488,10 +2507,10 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
             name = _join_prefix_parent("", full_parent)
             key = ([], name)
             if compare_plain_parents:
-                plain_parent_rows.append((key, name, seq, ring_record_facts(
+                plain_parent_rows.append((_p41_key(key), name, seq, ring_record_facts(
                     mol, seq, "", raw_subs, name, parent_name=full_parent)))
-            if best_key is None or key < best_key:
-                best_key = key
+            if best_key is None or _p41_key(key) < best_key:
+                best_key = _p41_key(key)
                 best_name = name
                 best_seq = seq
                 best_suffix_kind = ""
@@ -2501,8 +2520,8 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
         if radical_name:
             locants = sorted(pos[idx] for idx, _, _ in external_subs if idx in pos)
             radical_key = (locants, -2, radical_name)
-            if best_key is None or radical_key < best_key:
-                best_key = radical_key
+            if best_key is None or _p41_key(radical_key) < best_key:
+                best_key = _p41_key(radical_key)
                 best_name = radical_name
                 best_seq = seq
                 best_suffix_kind = ""
@@ -2522,10 +2541,10 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
             name = _join_prefix_parent("", adjusted_parent)
             key = (locants, 0, name)
             if compare_plain_parents:
-                plain_parent_rows.append((key, name, seq, ring_record_facts(
+                plain_parent_rows.append((_p41_key(key), name, seq, ring_record_facts(
                     mol, seq, "", raw_subs, name, parent_name=adjusted_parent)))
-            if best_key is None or key < best_key:
-                best_key = key
+            if best_key is None or _p41_key(key) < best_key:
+                best_key = _p41_key(key)
                 best_name = name
                 best_seq = seq
                 best_suffix_kind = ""
@@ -2560,10 +2579,10 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
                 best_alcohol = (alcohol_key, alcohol_name, seq)
         key = (locants, 1, name)
         if compare_plain_parents:
-            plain_parent_rows.append((key, name, seq, ring_record_facts(
+            plain_parent_rows.append((_p41_key(key), name, seq, ring_record_facts(
                 mol, seq, "", raw_subs, name, parent_name=adjusted_parent)))
-        if best_key is None or key < best_key:
-            best_key = key
+        if best_key is None or _p41_key(key) < best_key:
+            best_key = _p41_key(key)
             best_name = name
             best_seq = seq
             best_suffix_kind = ""
@@ -2571,8 +2590,8 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
         retained_benzene_name = _benzene_retained_parent_name(prefixes, adjusted_parent)
         if retained_benzene_name:
             retained_key = (locants, -1, len(retained_benzene_name), retained_benzene_name)
-            if best_key is None or retained_key < best_key:
-                best_key = retained_key
+            if best_key is None or _p41_key(retained_key) < best_key:
+                best_key = _p41_key(retained_key)
                 best_name = retained_benzene_name
                 best_seq = seq
                 best_suffix_kind = ""
@@ -2585,8 +2604,8 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
         sulfur_oxide_name = _single_ring_sulfur_oxide_suffix_name(mol, raw_subs, pos, prefixes, adjusted_parent)
         if sulfur_oxide_name:
             sulfur_oxide_key = (locants, -1, sulfur_oxide_name)
-            if best_key is None or sulfur_oxide_key < best_key:
-                best_key = sulfur_oxide_key
+            if best_key is None or _p41_key(sulfur_oxide_key) < best_key:
+                best_key = _p41_key(sulfur_oxide_key)
                 best_name = sulfur_oxide_name
                 best_seq = seq
                 best_suffix_kind = "ring_sulfur_oxide_suffix"
@@ -2600,8 +2619,8 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
         )
         if thione_s_oxide_name:
             thione_s_oxide_key = (locants, 0, thione_s_oxide_name)
-            if best_key is None or thione_s_oxide_key < best_key:
-                best_key = thione_s_oxide_key
+            if best_key is None or _p41_key(thione_s_oxide_key) < best_key:
+                best_key = _p41_key(thione_s_oxide_key)
                 best_name = thione_s_oxide_name
                 best_seq = seq
                 best_suffix_kind = "ring_thione_suffix"
@@ -2618,8 +2637,8 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
                     and mol.GetBondBetweenAtoms(host, root).GetBondTypeAsDouble() == 2)
             )
             suffix_key = (locants, 0, suffix_name)
-            if best_key is None or suffix_key < best_key:
-                best_key = suffix_key
+            if best_key is None or _p41_key(suffix_key) < best_key:
+                best_key = _p41_key(suffix_key)
                 best_name = suffix_name
                 best_seq = seq
                 best_suffix_kind = "ring_oxo_suffix"
@@ -2632,32 +2651,32 @@ def _named_ring_instance_records(mol, ring: Sequence[int], Chem) -> list[RingNam
         thione_name = _single_ring_thione_suffix_name(prefixes, adjusted_parent, indicated_h_locs)
         if thione_name:
             thione_key = (locants, 0, thione_name)
-            if best_key is None or thione_key < best_key:
-                best_key = thione_key
+            if best_key is None or _p41_key(thione_key) < best_key:
+                best_key = _p41_key(thione_key)
                 best_name = thione_name
                 best_seq = seq
                 best_suffix_kind = "ring_thione_suffix"
         imino_name = _single_ring_imino_suffix_name(prefixes, adjusted_parent)
         if imino_name:
             imino_key = (locants, 0, imino_name)
-            if best_key is None or imino_key < best_key:
-                best_key = imino_key
+            if best_key is None or _p41_key(imino_key) < best_key:
+                best_key = _p41_key(imino_key)
                 best_name = imino_name
                 best_seq = seq
                 best_suffix_kind = "ring_imino_suffix"
         carbonyl_name = _single_ring_oxo_methylidene_suffix_name(prefixes, adjusted_parent)
         if carbonyl_name:
             carbonyl_key = (locants, 0, carbonyl_name)
-            if best_key is None or carbonyl_key < best_key:
-                best_key = carbonyl_key
+            if best_key is None or _p41_key(carbonyl_key) < best_key:
+                best_key = _p41_key(carbonyl_key)
                 best_name = carbonyl_name
                 best_seq = seq
                 best_suffix_kind = "ring_carbonyl_suffix"
         functional_suffix_name = _single_ring_functional_suffix_name(prefixes, adjusted_parent)
         if functional_suffix_name:
             suffix_key = (locants, 0, functional_suffix_name)
-            if best_key is None or suffix_key < best_key:
-                best_key = suffix_key
+            if best_key is None or _p41_key(suffix_key) < best_key:
+                best_key = _p41_key(suffix_key)
                 best_name = functional_suffix_name
                 best_seq = seq
                 best_suffix_kind = "ring_functional_suffix"
@@ -3747,10 +3766,9 @@ def _single_ring_functional_suffix_name(prefixes: Sequence[tuple[str, str]], par
         original_name = _functional_suffix_prefix_baseline(original_name)
         if (
             (
-                (len(name) > len(original_name)
-                 and not (suffix_base == "carboxylic acid"
-                          and principal_suffix == "carboxylic acid"))
-                or _tautomer_sensitive_single_ring_suffix_parent(parent_name, remaining)
+                # P-41/P-44.1.1: the principal group is cited as the suffix
+                # whatever the name length. Length was the old tie-break.
+                _tautomer_sensitive_single_ring_suffix_parent(parent_name, remaining)
             )
             and not (suffix_base == "carboxylate" and parent_name.endswith("ium"))
             and not _allow_simple_functional_suffix_parent(
@@ -4449,6 +4467,9 @@ def _supports_single_ring_functional_suffix_parent(parent_name: str) -> bool:
     if parent_name == "benzene":
         return False
     if parent_name.endswith(("ium", "ide")):
+        return True
+    if re.fullmatch(r"cyclo[a-z]+ane", parent_name):
+        # Saturated monocarbocycles take any principal suffix (P-31.1.4.2.4).
         return True
     return any(
         stem in parent_name
