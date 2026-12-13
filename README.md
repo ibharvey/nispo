@@ -4,23 +4,30 @@
 
 This is a fork of [oxpig/nispo](https://github.com/oxpig/nispo) by the Oxford Protein
 Informatics Group. Its goal is to make NISPO give the IUPAC **preferred** name (PIN) as
-defined in the 2013 IUPAC Recommendations (the "Blue Book"), not only a name that OPSIN
-can parse back to the same structure.
+defined in the 2013 IUPAC Recommendations (the "Blue Book"), while keeping what upstream
+already does well:
+
+- **Preferred names:** more cases named exactly as the Blue Book prefers.
+- **Round trip:** names that OPSIN parses back to the same structure; this must not fall.
+- **Speed:** time per molecule in full and fast mode; this must not grow noticeably.
 
 Progress is measured against a private test suite in which every case is tagged with the
 Blue Book rule it tests. Only aggregate scores are published here: counts overall, per
-chapter and per Blue Book section number. Each measured change adds a point to the chart.
+chapter and per Blue Book section number, plus the round-trip share and timings on the same
+cases. Each measured change adds a point to the chart.
 
 <p align="center">
-  <img src="benchmarks/bluebook/progress.svg" alt="Share of Blue Book test suite cases named exactly, overall and by chapter, for each measured version of this fork" width="760">
+  <img src="benchmarks/bluebook/progress.svg" alt="For each measured version of this fork: share of Blue Book test suite cases named exactly (overall and by chapter), share of names OPSIN parses back to the same structure, and naming time per molecule" width="760">
 </p>
 
 - Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
   code unchanged; later files are this fork's changes, each with its change from the run before).
 - History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv).
-- To add a run: `python tools/bluebook_baseline.py --suite PATH --label NAME` (needs read
-  access to the private suite), then `python tools/bluebook_progress.py add NAME --note "..."`,
-  which appends to the history and redraws the chart.
+- To add a run: `python tools/bluebook_baseline.py --suite PATH --label NAME --opsin OPSIN_JAR`
+  (needs read access to the private suite and an OPSIN 2.9.0 jar), then
+  `python tools/bluebook_progress.py add NAME --note "..." --fork-checks PASSED/TOTAL`,
+  which appends to the history and redraws the chart. Timings are only comparable between
+  runs on the same machine with the same `--jobs`.
 
 All credit for NISPO itself goes to its authors at oxpig. The original BSD 3-Clause license
 and notices are kept unchanged in [`LICENSE`](LICENSE) and

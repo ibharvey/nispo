@@ -1,3 +1,4 @@
-date_utc,label,fork_commit,suite_commit,cases,exact,typography_tolerant,no_name,chapters,note
-2026-12-13T15:51:50Z,baseline,0b0a881,541c4b1,2635,1736,1794,123,P-1:243/285;P-2:427/578;P-3:197/304;P-4:95/234;P-5:180/227;P-6:335/445;P-7:161/428;P-8:40/60;P-9:58/74,"oxpig 0.2.2, unchanged"
-2026-12-13T16:00:51Z,suffix-fix,e25e936,541c4b1,2635,1740,1798,123,P-1:243/285;P-2:427/578;P-3:198/304;P-4:96/234;P-5:180/227;P-6:337/445;P-7:161/428;P-8:40/60;P-9:58/74,suffix choice fix (P-41 senior class as suffix)
+date_utc,label,fork_commit,suite_commit,cases,exact,typography_tolerant,no_name,chapters,opsin_same_structure,opsin_named,full_median_ms,full_mean_ms,fast_median_ms,fast_mean_ms,fork_opsin_checks,note
+2026-12-13T15:51:50Z,baseline,0b0a881,541c4b1,2635,1736,1794,123,P-1:243/285;P-2:427/578;P-3:197/304;P-4:95/234;P-5:180/227;P-6:335/445;P-7:161/428;P-8:40/60;P-9:58/74,2289,2512,5.42,13.48,2.78,10.85,,"oxpig 0.2.2, unchanged"
+2026-12-13T16:00:51Z,suffix-fix,e25e936,541c4b1,2635,1740,1798,123,P-1:243/285;P-2:427/578;P-3:198/304;P-4:96/234;P-5:180/227;P-6:337/445;P-7:161/428;P-8:40/60;P-9:58/74,2289,2512,5.3,13.51,2.76,11.63,1958/1961,suffix choice fix (P-41 senior class as suffix)
+2026-12-13T16:42:55Z,roundtrip-fix,fae5ca6,541c4b1,2635,1740,1798,123,P-1:243/285;P-2:427/578;P-3:198/304;P-4:96/234;P-5:180/227;P-6:337/445;P-7:161/428;P-8:40/60;P-9:58/74,2289,2512,5.38,13.65,2.73,10.87,1961/1961,suffix fix kept from breaking 3 OPSIN round trips

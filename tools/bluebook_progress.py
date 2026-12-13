@@ -29,7 +29,9 @@ BENCH = REPO_ROOT / "benchmarks" / "bluebook"
 HISTORY = BENCH / "history.csv"
 CHART = BENCH / "progress.svg"
 FIELDS = ["date_utc", "label", "fork_commit", "suite_commit", "cases", "exact",
-          "typography_tolerant", "no_name", "chapters", "note"]
+          "typography_tolerant", "no_name", "chapters", "opsin_same_structure", "opsin_named",
+          "full_median_ms", "full_mean_ms", "fast_median_ms", "fast_mean_ms", "fork_opsin_checks",
+          "note"]
 STATUSES = ["all pass", "some pass", "none pass", "no cases yet", "exempt"]
 
 
@@ -79,7 +81,15 @@ def cmd_add(args) -> None:
         "fork_commit": run["fork_commit"][:7], "suite_commit": run["suite_commit"][:7],
         "cases": c["total"], "exact": c["exact"], "typography_tolerant": c["typography_tolerant"],
         "no_name": c["no_name"], "chapters": chapters_field(run), "note": args.note or "",
+        "fork_opsin_checks": args.fork_checks or "",
     })
+    rt, sp = run.get("opsin_roundtrip") or {}, run.get("speed") or {}
+    if rt:
+        rows[-1].update(opsin_same_structure=rt["same_structure"], opsin_named=rt["named"])
+    for mode in ("full", "fast"):
+        if sp.get(mode):
+            rows[-1][f"{mode}_median_ms"] = sp[mode]["median_ms"]
+            rows[-1][f"{mode}_mean_ms"] = sp[mode]["mean_ms"]
     rows.sort(key=lambda r: r["date_utc"])
     write_history(rows)
     print(f"history: {len(rows)} run(s); added {args.label}", file=sys.stderr)
@@ -91,72 +101,139 @@ CHAPTER_COLOURS = ["#E69F00", "#56B4E9", "#009E73", "#999933", "#0072B2", "#D55E
                    "#CC79A7", "#7F7F7F", "#A6761D", "#666666"]
 
 
+def _num(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def cmd_chart(args=None) -> None:
+    """Three stacked panels sharing one x axis (one column per run):
+    1. exact preferred names, overall and by chapter;
+    2. OPSIN round trip on the same cases (names that parse back to the input);
+    3. naming speed, median and mean milliseconds per molecule in full and fast mode.
+    """
     rows = read_history()
     if not rows:
         sys.exit("error: history is empty; add a run first")
-    W, H = 760, 420
-    left, right, top, bottom = 60, 150, 50, 80
-    pw, ph = W - left - right, H - top - bottom
+    W = 760
+    left, right = 60, 160
+    pw = W - left - right
     n = len(rows)
     xs = [left + (pw * (i + 0.5) / n) for i in range(n)]
+    svg_body: list[str] = []
 
-    def y(p):  # p in 0..100
-        return top + ph * (1 - p / 100)
+    def panel(top, ph, title, subtitle, lo, hi, ticks, fmt):
+        def y(v):
+            return top + ph * (1 - (v - lo) / (hi - lo))
+        svg_body.append(f'<text x="{left}" y="{top - 22}" font-size="14" font-weight="bold" '
+                        f'fill="#222">{escape(title)}</text>')
+        svg_body.append(f'<text x="{left}" y="{top - 8}" fill="#555">{escape(subtitle)}</text>')
+        for t in ticks:
+            svg_body.append(f'<line x1="{left}" x2="{left + pw}" y1="{y(t):.1f}" y2="{y(t):.1f}" '
+                            'stroke="#e3e3e3"/>')
+            svg_body.append(f'<text x="{left - 8}" y="{y(t) + 4:.1f}" text-anchor="end" '
+                            f'fill="#555">{fmt(t)}</text>')
+        return y
 
-    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
-           f'viewBox="0 0 {W} {H}" font-family="Helvetica, Arial, sans-serif" font-size="12">',
-           f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-           f'<text x="{left}" y="24" font-size="15" font-weight="bold" fill="#222">'
-           'Exact IUPAC preferred names on the Blue Book test suite</text>',
-           f'<text x="{left}" y="40" fill="#555">Share of suite cases named exactly; '
-           'thick line = all cases, thin lines = Blue Book chapters</text>']
-    for p in range(0, 101, 20):
-        svg.append(f'<line x1="{left}" x2="{left + pw}" y1="{y(p):.1f}" y2="{y(p):.1f}" '
-                   'stroke="#e3e3e3"/>')
-        svg.append(f'<text x="{left - 8}" y="{y(p) + 4:.1f}" text-anchor="end" fill="#555">{p}%</text>')
-    for i, r in enumerate(rows):
-        svg.append(f'<text x="{xs[i]:.1f}" y="{top + ph + 18}" text-anchor="middle" fill="#222">'
-                   f'{escape(r["label"])}</text>')
-        svg.append(f'<text x="{xs[i]:.1f}" y="{top + ph + 33}" text-anchor="middle" fill="#777">'
-                   f'{escape(r["date_utc"][:10])} · {escape(r["fork_commit"])}</text>')
-        svg.append(f'<text x="{xs[i]:.1f}" y="{top + ph + 48}" text-anchor="middle" fill="#777">'
-                   f'{escape(r["cases"])} cases</text>')
+    legend_rows: list[list] = []
 
-    def series(points, colour, width, label, dot):
-        pts = " ".join(f"{x:.1f},{y(p):.1f}" for x, p in points)
+    def series(y, points, colour, width, label, dot, value_fmt, dash=""):
+        points = [(x, v) for x, v in points if v is not None]
+        if not points:
+            return
+        pts = " ".join(f"{x:.1f},{y(v):.1f}" for x, v in points)
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
         if len(points) > 1:
-            svg.append(f'<polyline points="{pts}" fill="none" stroke="{colour}" '
-                       f'stroke-width="{width}" stroke-linejoin="round"/>')
-        for x, p in points:
-            svg.append(f'<circle cx="{x:.1f}" cy="{y(p):.1f}" r="{dot}" fill="{colour}"/>')
-        return points[-1][1], label, colour
+            svg_body.append(f'<polyline points="{pts}" fill="none" stroke="{colour}" '
+                            f'stroke-width="{width}" stroke-linejoin="round"{dash_attr}/>')
+        for x, v in points:
+            svg_body.append(f'<circle cx="{x:.1f}" cy="{y(v):.1f}" r="{dot}" fill="{colour}"/>')
+        legend_rows[-1].append((label, colour, width, dash, value_fmt(points[-1][1])))
 
-    ends = []
+    def legend(top):
+        for k, (label, colour, width, dash, value) in enumerate(legend_rows[-1]):
+            ly = top + 8 + 17 * k
+            dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+            weight = ' font-weight="bold"' if width > 3 else ""
+            svg_body.append(f'<line x1="{left + pw + 12}" x2="{left + pw + 32}" y1="{ly - 4}" '
+                            f'y2="{ly - 4}" stroke="{colour}" stroke-width="{width}"{dash_attr}/>')
+            svg_body.append(f'<text x="{left + pw + 38}" y="{ly}" fill="#222"{weight}>'
+                            f'{escape(label)} {escape(value)}</text>')
+
+    pct_fmt = lambda v: f"{v:.1f}%"  # noqa: E731
+
+    # Panel 1: exact preferred names.
+    top1, ph1 = 70, 230
+    y1 = panel(top1, ph1, "Exact IUPAC preferred names on the Blue Book test suite",
+               "Share of suite cases named exactly; thick line = all cases, thin lines = chapters",
+               0, 100, range(0, 101, 20), lambda t: f"{t:g}%")
+    legend_rows.append([])
+    overall = [(xs[i], 100 * int(r["exact"]) / int(r["cases"])) for i, r in enumerate(rows)]
+    series(y1, overall, "#111111", 3.5, "All cases", 4.5, pct_fmt)
     chapter_series: dict[str, list] = {}
     for i, r in enumerate(rows):
         for ch, (k, m) in parse_chapters(r["chapters"]).items():
             if m:
                 chapter_series.setdefault(ch, []).append((xs[i], 100 * k / m))
     for j, (ch, pts) in enumerate(sorted(chapter_series.items(), key=lambda kv: int(kv[0][2:]))):
-        ends.append(series(pts, CHAPTER_COLOURS[j % len(CHAPTER_COLOURS)], 1.5, ch, 2.5))
-    overall = [(xs[i], 100 * int(r["exact"]) / int(r["cases"])) for i, r in enumerate(rows)]
-    ends.append(series(overall, "#111111", 3.5, "All cases", 4.5))
-    for x, p in overall:
-        svg.append(f'<text x="{x:.1f}" y="{y(p) - 9:.1f}" text-anchor="middle" font-weight="bold" '
-                   f'fill="#111">{p:.1f}%</text>')
+        series(y1, pts, CHAPTER_COLOURS[j % len(CHAPTER_COLOURS)], 1.5, ch, 2.5, pct_fmt)
+    for x, v in overall:
+        svg_body.append(f'<text x="{x:.1f}" y="{y1(v) - 9:.1f}" text-anchor="middle" '
+                        f'font-weight="bold" fill="#111">{v:.1f}%</text>')
+    legend(top1)
 
-    # Legend at the right: overall first, then chapters in order, each with its latest value.
-    ends.sort(key=lambda e: (e[1] != "All cases", int(e[1][2:]) if e[1].startswith("P-") else 0))
-    for k, (p, label, colour) in enumerate(ends):
-        ly = top + 8 + 18 * k
-        width = 3.5 if label == "All cases" else 1.5
-        weight = ' font-weight="bold"' if label == "All cases" else ""
-        svg.append(f'<line x1="{left + pw + 12}" x2="{left + pw + 32}" y1="{ly - 4}" y2="{ly - 4}" '
-                   f'stroke="{colour}" stroke-width="{width}"/>')
-        svg.append(f'<text x="{left + pw + 38}" y="{ly}" fill="#222"{weight}>'
-                   f'{escape(label)} {p:.1f}%</text>')
-    svg.append("</svg>")
+    # Panel 2: OPSIN round trip.
+    top2, ph2 = top1 + ph1 + 75, 120
+    rt = [(xs[i], 100 * _num(r.get("opsin_same_structure")) / _num(r.get("opsin_named")))
+          if _num(r.get("opsin_same_structure")) is not None and _num(r.get("opsin_named")) else (xs[i], None)
+          for i, r in enumerate(rows)]
+    known = [v for _, v in rt if v is not None]
+    lo2 = max(0, (min(known) if known else 80) - 5)
+    lo2 = 5 * int(lo2 // 5)
+    y2 = panel(top2, ph2, "OPSIN round trip on the same cases",
+               "Share of returned names that OPSIN parses back to the input structure (should not fall)",
+               lo2, 100, range(lo2, 101, 5), lambda t: f"{t:g}%")
+    legend_rows.append([])
+    series(y2, rt, "#0072B2", 3, "Round trip", 4, pct_fmt)
+    for x, v in rt:
+        if v is not None:
+            svg_body.append(f'<text x="{x:.1f}" y="{y2(v) - 9:.1f}" text-anchor="middle" '
+                            f'fill="#0072B2">{v:.1f}%</text>')
+    legend(top2)
+
+    # Panel 3: speed.
+    top3, ph3 = top2 + ph2 + 75, 120
+    speed_cols = [("full_median_ms", "Full, median", "#D55E00", ""), ("full_mean_ms", "Full, mean", "#D55E00", "5,4"),
+                  ("fast_median_ms", "Fast, median", "#009E73", ""), ("fast_mean_ms", "Fast, mean", "#009E73", "5,4")]
+    vals = [_num(r.get(c)) for r in rows for c, *_ in speed_cols]
+    vals = [v for v in vals if v is not None]
+    hi3 = max(vals) * 1.25 if vals else 10
+    step = next(s for s in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000) if hi3 / s <= 6)
+    hi3 = step * (int(hi3 // step) + 1)
+    y3 = panel(top3, ph3, "Naming speed on the same cases",
+               "Milliseconds per molecule (lower is better); same machine and job count for every run",
+               0, hi3, range(0, int(hi3) + 1, step), lambda t: f"{t:g} ms")
+    legend_rows.append([])
+    for col, label, colour, dash in speed_cols:
+        series(y3, [(xs[i], _num(r.get(col))) for i, r in enumerate(rows)], colour, 2, label, 3,
+               lambda v: f"{v:.1f} ms", dash)
+    legend(top3)
+
+    # Shared x labels under the last panel.
+    base = top3 + ph3
+    for i, r in enumerate(rows):
+        svg_body.append(f'<text x="{xs[i]:.1f}" y="{base + 18}" text-anchor="middle" fill="#222">'
+                        f'{escape(r["label"])}</text>')
+        svg_body.append(f'<text x="{xs[i]:.1f}" y="{base + 33}" text-anchor="middle" fill="#777">'
+                        f'{escape(r["date_utc"][:10])} · {escape(r["fork_commit"])}</text>')
+        svg_body.append(f'<text x="{xs[i]:.1f}" y="{base + 48}" text-anchor="middle" fill="#777">'
+                        f'{escape(r["cases"])} cases</text>')
+    H = base + 62
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
+           f'viewBox="0 0 {W} {H}" font-family="Helvetica, Arial, sans-serif" font-size="12">',
+           f'<rect width="{W}" height="{H}" fill="#ffffff"/>', *svg_body, "</svg>"]
     CHART.write_text("\n".join(svg) + "\n", encoding="utf-8")
     print(f"wrote {CHART}", file=sys.stderr)
 
@@ -172,6 +249,17 @@ def cmd_compare(args) -> None:
     for key, name in [("exact", "Exact"), ("typography_tolerant", "Typography-tolerant"),
                       ("no_name", "No name returned")]:
         lines.append(f"| {name} | {co[key]} | {cn[key]} | {cn[key] - co[key]:+d} |")
+    ro, rn = old.get("opsin_roundtrip"), new.get("opsin_roundtrip")
+    if ro and rn:
+        lines.append(f"| OPSIN round trip (same structure) | {ro['same_structure']} of {ro['named']} "
+                     f"| {rn['same_structure']} of {rn['named']} "
+                     f"| {rn['same_structure'] - ro['same_structure']:+d} |")
+    for mode in ("full", "fast"):
+        so_, sn_ = (old.get("speed") or {}).get(mode), (new.get("speed") or {}).get(mode)
+        if so_ and sn_:
+            for k, label in (("median_ms", "median"), ("mean_ms", "mean")):
+                lines.append(f"| {mode.capitalize()} mode {label} ms per molecule | {so_[k]:g} | {sn_[k]:g} "
+                             f"| {100 * (sn_[k] - so_[k]) / so_[k]:+.1f}% |")
     lines += ["", "### By chapter (exact)", "", "| Chapter | " + args.old + " | " + args.new
               + " | change |", "|---|---:|---:|---:|"]
     for ch, d in new["chapters"].items():
@@ -203,6 +291,7 @@ def main(argv=None) -> int:
     a = sub.add_parser("add", help="append a scored run to the history and redraw the chart")
     a.add_argument("label")
     a.add_argument("--note", help="short description of the change, e.g. 'suffix choice fix'")
+    a.add_argument("--fork-checks", help="the fork's own OPSIN checks for this commit, as passed/total")
     a.set_defaults(func=cmd_add)
     c = sub.add_parser("chart", help="redraw the chart from the history")
     c.set_defaults(func=cmd_chart)

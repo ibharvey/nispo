@@ -7236,5 +7236,41 @@
   "P-107.4.3.3": {
    "status": "no cases yet"
   }
+ },
+ "opsin_roundtrip": {
+  "named": 2512,
+  "parsed": 2336,
+  "same_structure": 2289,
+  "opsin": "opsin-cli-2.9.0-jar-with-dependencies.jar",
+  "comparison": "RDKit canonical isomeric SMILES of OPSIN's parse vs the input"
+ },
+ "speed": {
+  "full": {
+   "molecules": 2635,
+   "median_ms": 5.3,
+   "p95_ms": 45.63,
+   "max_ms": 760.65,
+   "mean_ms": 13.51,
+   "total_s": 35.59
+  },
+  "fast": {
+   "molecules": 2635,
+   "median_ms": 2.76,
+   "p95_ms": 14.73,
+   "max_ms": 3229.14,
+   "mean_ms": 11.63,
+   "total_s": 30.64
+  },
+  "jobs": 4,
+  "cpu_count": 4,
+  "note": "per-molecule wall time inside the worker; compare runs only on the same machine and job count"
+ },
+ "backfilled": {
+  "fields": [
+   "opsin_roundtrip",
+   "speed"
+  ],
+  "date_utc": "2026-12-13T16:42:34Z",
+  "note": "measured later on the same namer code and suite commit, same machine and job count as the newer runs"
  }
 }

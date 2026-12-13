@@ -1,75 +1,144 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="420" viewBox="0 0 760 420" font-family="Helvetica, Arial, sans-serif" font-size="12">
-<rect width="760" height="420" fill="#ffffff"/>
-<text x="60" y="24" font-size="15" font-weight="bold" fill="#222">Exact IUPAC preferred names on the Blue Book test suite</text>
-<text x="60" y="40" fill="#555">Share of suite cases named exactly; thick line = all cases, thin lines = Blue Book chapters</text>
-<line x1="60" x2="610" y1="340.0" y2="340.0" stroke="#e3e3e3"/>
-<text x="52" y="344.0" text-anchor="end" fill="#555">0%</text>
-<line x1="60" x2="610" y1="282.0" y2="282.0" stroke="#e3e3e3"/>
-<text x="52" y="286.0" text-anchor="end" fill="#555">20%</text>
-<line x1="60" x2="610" y1="224.0" y2="224.0" stroke="#e3e3e3"/>
-<text x="52" y="228.0" text-anchor="end" fill="#555">40%</text>
-<line x1="60" x2="610" y1="166.0" y2="166.0" stroke="#e3e3e3"/>
-<text x="52" y="170.0" text-anchor="end" fill="#555">60%</text>
-<line x1="60" x2="610" y1="108.0" y2="108.0" stroke="#e3e3e3"/>
-<text x="52" y="112.0" text-anchor="end" fill="#555">80%</text>
-<line x1="60" x2="610" y1="50.0" y2="50.0" stroke="#e3e3e3"/>
-<text x="52" y="54.0" text-anchor="end" fill="#555">100%</text>
-<text x="197.5" y="358" text-anchor="middle" fill="#222">baseline</text>
-<text x="197.5" y="373" text-anchor="middle" fill="#777">2026-12-13 · 0b0a881</text>
-<text x="197.5" y="388" text-anchor="middle" fill="#777">2635 cases</text>
-<text x="472.5" y="358" text-anchor="middle" fill="#222">suffix-fix</text>
-<text x="472.5" y="373" text-anchor="middle" fill="#777">2026-12-13 · e25e936</text>
-<text x="472.5" y="388" text-anchor="middle" fill="#777">2635 cases</text>
-<polyline points="197.5,92.7 472.5,92.7" fill="none" stroke="#E69F00" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="92.7" r="2.5" fill="#E69F00"/>
-<circle cx="472.5" cy="92.7" r="2.5" fill="#E69F00"/>
-<polyline points="197.5,125.8 472.5,125.8" fill="none" stroke="#56B4E9" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="125.8" r="2.5" fill="#56B4E9"/>
-<circle cx="472.5" cy="125.8" r="2.5" fill="#56B4E9"/>
-<polyline points="197.5,152.1 472.5,151.1" fill="none" stroke="#009E73" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="152.1" r="2.5" fill="#009E73"/>
-<circle cx="472.5" cy="151.1" r="2.5" fill="#009E73"/>
-<polyline points="197.5,222.3 472.5,221.0" fill="none" stroke="#999933" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="222.3" r="2.5" fill="#999933"/>
-<circle cx="472.5" cy="221.0" r="2.5" fill="#999933"/>
-<polyline points="197.5,110.0 472.5,110.0" fill="none" stroke="#0072B2" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="110.0" r="2.5" fill="#0072B2"/>
-<circle cx="472.5" cy="110.0" r="2.5" fill="#0072B2"/>
-<polyline points="197.5,121.7 472.5,120.4" fill="none" stroke="#D55E00" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="121.7" r="2.5" fill="#D55E00"/>
-<circle cx="472.5" cy="120.4" r="2.5" fill="#D55E00"/>
-<polyline points="197.5,230.9 472.5,230.9" fill="none" stroke="#CC79A7" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="230.9" r="2.5" fill="#CC79A7"/>
-<circle cx="472.5" cy="230.9" r="2.5" fill="#CC79A7"/>
-<polyline points="197.5,146.7 472.5,146.7" fill="none" stroke="#7F7F7F" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="146.7" r="2.5" fill="#7F7F7F"/>
-<circle cx="472.5" cy="146.7" r="2.5" fill="#7F7F7F"/>
-<polyline points="197.5,112.7 472.5,112.7" fill="none" stroke="#A6761D" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="112.7" r="2.5" fill="#A6761D"/>
-<circle cx="472.5" cy="112.7" r="2.5" fill="#A6761D"/>
-<polyline points="197.5,148.9 472.5,148.5" fill="none" stroke="#111111" stroke-width="3.5" stroke-linejoin="round"/>
-<circle cx="197.5" cy="148.9" r="4.5" fill="#111111"/>
-<circle cx="472.5" cy="148.5" r="4.5" fill="#111111"/>
-<text x="197.5" y="139.9" text-anchor="middle" font-weight="bold" fill="#111">65.9%</text>
-<text x="472.5" y="139.5" text-anchor="middle" font-weight="bold" fill="#111">66.0%</text>
-<line x1="622" x2="642" y1="54" y2="54" stroke="#111111" stroke-width="3.5"/>
-<text x="648" y="58" fill="#222" font-weight="bold">All cases 66.0%</text>
-<line x1="622" x2="642" y1="72" y2="72" stroke="#E69F00" stroke-width="1.5"/>
-<text x="648" y="76" fill="#222">P-1 85.3%</text>
-<line x1="622" x2="642" y1="90" y2="90" stroke="#56B4E9" stroke-width="1.5"/>
-<text x="648" y="94" fill="#222">P-2 73.9%</text>
-<line x1="622" x2="642" y1="108" y2="108" stroke="#009E73" stroke-width="1.5"/>
-<text x="648" y="112" fill="#222">P-3 65.1%</text>
-<line x1="622" x2="642" y1="126" y2="126" stroke="#999933" stroke-width="1.5"/>
-<text x="648" y="130" fill="#222">P-4 41.0%</text>
-<line x1="622" x2="642" y1="144" y2="144" stroke="#0072B2" stroke-width="1.5"/>
-<text x="648" y="148" fill="#222">P-5 79.3%</text>
-<line x1="622" x2="642" y1="162" y2="162" stroke="#D55E00" stroke-width="1.5"/>
-<text x="648" y="166" fill="#222">P-6 75.7%</text>
-<line x1="622" x2="642" y1="180" y2="180" stroke="#CC79A7" stroke-width="1.5"/>
-<text x="648" y="184" fill="#222">P-7 37.6%</text>
-<line x1="622" x2="642" y1="198" y2="198" stroke="#7F7F7F" stroke-width="1.5"/>
-<text x="648" y="202" fill="#222">P-8 66.7%</text>
-<line x1="622" x2="642" y1="216" y2="216" stroke="#A6761D" stroke-width="1.5"/>
-<text x="648" y="220" fill="#222">P-9 78.4%</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="752" viewBox="0 0 760 752" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<rect width="760" height="752" fill="#ffffff"/>
+<text x="60" y="48" font-size="14" font-weight="bold" fill="#222">Exact IUPAC preferred names on the Blue Book test suite</text>
+<text x="60" y="62" fill="#555">Share of suite cases named exactly; thick line = all cases, thin lines = chapters</text>
+<line x1="60" x2="600" y1="300.0" y2="300.0" stroke="#e3e3e3"/>
+<text x="52" y="304.0" text-anchor="end" fill="#555">0%</text>
+<line x1="60" x2="600" y1="254.0" y2="254.0" stroke="#e3e3e3"/>
+<text x="52" y="258.0" text-anchor="end" fill="#555">20%</text>
+<line x1="60" x2="600" y1="208.0" y2="208.0" stroke="#e3e3e3"/>
+<text x="52" y="212.0" text-anchor="end" fill="#555">40%</text>
+<line x1="60" x2="600" y1="162.0" y2="162.0" stroke="#e3e3e3"/>
+<text x="52" y="166.0" text-anchor="end" fill="#555">60%</text>
+<line x1="60" x2="600" y1="116.0" y2="116.0" stroke="#e3e3e3"/>
+<text x="52" y="120.0" text-anchor="end" fill="#555">80%</text>
+<line x1="60" x2="600" y1="70.0" y2="70.0" stroke="#e3e3e3"/>
+<text x="52" y="74.0" text-anchor="end" fill="#555">100%</text>
+<polyline points="150.0,148.5 330.0,148.1 510.0,148.1" fill="none" stroke="#111111" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="148.5" r="4.5" fill="#111111"/>
+<circle cx="330.0" cy="148.1" r="4.5" fill="#111111"/>
+<circle cx="510.0" cy="148.1" r="4.5" fill="#111111"/>
+<polyline points="150.0,103.9 330.0,103.9 510.0,103.9" fill="none" stroke="#E69F00" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="103.9" r="2.5" fill="#E69F00"/>
+<circle cx="330.0" cy="103.9" r="2.5" fill="#E69F00"/>
+<circle cx="510.0" cy="103.9" r="2.5" fill="#E69F00"/>
+<polyline points="150.0,130.1 330.0,130.1 510.0,130.1" fill="none" stroke="#56B4E9" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="130.1" r="2.5" fill="#56B4E9"/>
+<circle cx="330.0" cy="130.1" r="2.5" fill="#56B4E9"/>
+<circle cx="510.0" cy="130.1" r="2.5" fill="#56B4E9"/>
+<polyline points="150.0,151.0 330.0,150.2 510.0,150.2" fill="none" stroke="#009E73" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="151.0" r="2.5" fill="#009E73"/>
+<circle cx="330.0" cy="150.2" r="2.5" fill="#009E73"/>
+<circle cx="510.0" cy="150.2" r="2.5" fill="#009E73"/>
+<polyline points="150.0,206.6 330.0,205.6 510.0,205.6" fill="none" stroke="#999933" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="206.6" r="2.5" fill="#999933"/>
+<circle cx="330.0" cy="205.6" r="2.5" fill="#999933"/>
+<circle cx="510.0" cy="205.6" r="2.5" fill="#999933"/>
+<polyline points="150.0,117.6 330.0,117.6 510.0,117.6" fill="none" stroke="#0072B2" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="117.6" r="2.5" fill="#0072B2"/>
+<circle cx="330.0" cy="117.6" r="2.5" fill="#0072B2"/>
+<circle cx="510.0" cy="117.6" r="2.5" fill="#0072B2"/>
+<polyline points="150.0,126.9 330.0,125.8 510.0,125.8" fill="none" stroke="#D55E00" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="126.9" r="2.5" fill="#D55E00"/>
+<circle cx="330.0" cy="125.8" r="2.5" fill="#D55E00"/>
+<circle cx="510.0" cy="125.8" r="2.5" fill="#D55E00"/>
+<polyline points="150.0,213.5 330.0,213.5 510.0,213.5" fill="none" stroke="#CC79A7" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="213.5" r="2.5" fill="#CC79A7"/>
+<circle cx="330.0" cy="213.5" r="2.5" fill="#CC79A7"/>
+<circle cx="510.0" cy="213.5" r="2.5" fill="#CC79A7"/>
+<polyline points="150.0,146.7 330.0,146.7 510.0,146.7" fill="none" stroke="#7F7F7F" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="146.7" r="2.5" fill="#7F7F7F"/>
+<circle cx="330.0" cy="146.7" r="2.5" fill="#7F7F7F"/>
+<circle cx="510.0" cy="146.7" r="2.5" fill="#7F7F7F"/>
+<polyline points="150.0,119.7 330.0,119.7 510.0,119.7" fill="none" stroke="#A6761D" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="150.0" cy="119.7" r="2.5" fill="#A6761D"/>
+<circle cx="330.0" cy="119.7" r="2.5" fill="#A6761D"/>
+<circle cx="510.0" cy="119.7" r="2.5" fill="#A6761D"/>
+<text x="150.0" y="139.5" text-anchor="middle" font-weight="bold" fill="#111">65.9%</text>
+<text x="330.0" y="139.1" text-anchor="middle" font-weight="bold" fill="#111">66.0%</text>
+<text x="510.0" y="139.1" text-anchor="middle" font-weight="bold" fill="#111">66.0%</text>
+<line x1="612" x2="632" y1="74" y2="74" stroke="#111111" stroke-width="3.5"/>
+<text x="638" y="78" fill="#222" font-weight="bold">All cases 66.0%</text>
+<line x1="612" x2="632" y1="91" y2="91" stroke="#E69F00" stroke-width="1.5"/>
+<text x="638" y="95" fill="#222">P-1 85.3%</text>
+<line x1="612" x2="632" y1="108" y2="108" stroke="#56B4E9" stroke-width="1.5"/>
+<text x="638" y="112" fill="#222">P-2 73.9%</text>
+<line x1="612" x2="632" y1="125" y2="125" stroke="#009E73" stroke-width="1.5"/>
+<text x="638" y="129" fill="#222">P-3 65.1%</text>
+<line x1="612" x2="632" y1="142" y2="142" stroke="#999933" stroke-width="1.5"/>
+<text x="638" y="146" fill="#222">P-4 41.0%</text>
+<line x1="612" x2="632" y1="159" y2="159" stroke="#0072B2" stroke-width="1.5"/>
+<text x="638" y="163" fill="#222">P-5 79.3%</text>
+<line x1="612" x2="632" y1="176" y2="176" stroke="#D55E00" stroke-width="1.5"/>
+<text x="638" y="180" fill="#222">P-6 75.7%</text>
+<line x1="612" x2="632" y1="193" y2="193" stroke="#CC79A7" stroke-width="1.5"/>
+<text x="638" y="197" fill="#222">P-7 37.6%</text>
+<line x1="612" x2="632" y1="210" y2="210" stroke="#7F7F7F" stroke-width="1.5"/>
+<text x="638" y="214" fill="#222">P-8 66.7%</text>
+<line x1="612" x2="632" y1="227" y2="227" stroke="#A6761D" stroke-width="1.5"/>
+<text x="638" y="231" fill="#222">P-9 78.4%</text>
+<text x="60" y="353" font-size="14" font-weight="bold" fill="#222">OPSIN round trip on the same cases</text>
+<text x="60" y="367" fill="#555">Share of returned names that OPSIN parses back to the input structure (should not fall)</text>
+<line x1="60" x2="600" y1="495.0" y2="495.0" stroke="#e3e3e3"/>
+<text x="52" y="499.0" text-anchor="end" fill="#555">85%</text>
+<line x1="60" x2="600" y1="455.0" y2="455.0" stroke="#e3e3e3"/>
+<text x="52" y="459.0" text-anchor="end" fill="#555">90%</text>
+<line x1="60" x2="600" y1="415.0" y2="415.0" stroke="#e3e3e3"/>
+<text x="52" y="419.0" text-anchor="end" fill="#555">95%</text>
+<line x1="60" x2="600" y1="375.0" y2="375.0" stroke="#e3e3e3"/>
+<text x="52" y="379.0" text-anchor="end" fill="#555">100%</text>
+<polyline points="150.0,446.0 330.0,446.0 510.0,446.0" fill="none" stroke="#0072B2" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="150.0" cy="446.0" r="4" fill="#0072B2"/>
+<circle cx="330.0" cy="446.0" r="4" fill="#0072B2"/>
+<circle cx="510.0" cy="446.0" r="4" fill="#0072B2"/>
+<text x="150.0" y="437.0" text-anchor="middle" fill="#0072B2">91.1%</text>
+<text x="330.0" y="437.0" text-anchor="middle" fill="#0072B2">91.1%</text>
+<text x="510.0" y="437.0" text-anchor="middle" fill="#0072B2">91.1%</text>
+<line x1="612" x2="632" y1="379" y2="379" stroke="#0072B2" stroke-width="3"/>
+<text x="638" y="383" fill="#222">Round trip 91.1%</text>
+<text x="60" y="548" font-size="14" font-weight="bold" fill="#222">Naming speed on the same cases</text>
+<text x="60" y="562" fill="#555">Milliseconds per molecule (lower is better); same machine and job count for every run</text>
+<line x1="60" x2="600" y1="690.0" y2="690.0" stroke="#e3e3e3"/>
+<text x="52" y="694.0" text-anchor="end" fill="#555">0 ms</text>
+<line x1="60" x2="600" y1="660.0" y2="660.0" stroke="#e3e3e3"/>
+<text x="52" y="664.0" text-anchor="end" fill="#555">5 ms</text>
+<line x1="60" x2="600" y1="630.0" y2="630.0" stroke="#e3e3e3"/>
+<text x="52" y="634.0" text-anchor="end" fill="#555">10 ms</text>
+<line x1="60" x2="600" y1="600.0" y2="600.0" stroke="#e3e3e3"/>
+<text x="52" y="604.0" text-anchor="end" fill="#555">15 ms</text>
+<line x1="60" x2="600" y1="570.0" y2="570.0" stroke="#e3e3e3"/>
+<text x="52" y="574.0" text-anchor="end" fill="#555">20 ms</text>
+<polyline points="150.0,657.5 330.0,658.2 510.0,657.7" fill="none" stroke="#D55E00" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="150.0" cy="657.5" r="3" fill="#D55E00"/>
+<circle cx="330.0" cy="658.2" r="3" fill="#D55E00"/>
+<circle cx="510.0" cy="657.7" r="3" fill="#D55E00"/>
+<polyline points="150.0,609.1 330.0,608.9 510.0,608.1" fill="none" stroke="#D55E00" stroke-width="2" stroke-linejoin="round" stroke-dasharray="5,4"/>
+<circle cx="150.0" cy="609.1" r="3" fill="#D55E00"/>
+<circle cx="330.0" cy="608.9" r="3" fill="#D55E00"/>
+<circle cx="510.0" cy="608.1" r="3" fill="#D55E00"/>
+<polyline points="150.0,673.3 330.0,673.4 510.0,673.6" fill="none" stroke="#009E73" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="150.0" cy="673.3" r="3" fill="#009E73"/>
+<circle cx="330.0" cy="673.4" r="3" fill="#009E73"/>
+<circle cx="510.0" cy="673.6" r="3" fill="#009E73"/>
+<polyline points="150.0,624.9 330.0,620.2 510.0,624.8" fill="none" stroke="#009E73" stroke-width="2" stroke-linejoin="round" stroke-dasharray="5,4"/>
+<circle cx="150.0" cy="624.9" r="3" fill="#009E73"/>
+<circle cx="330.0" cy="620.2" r="3" fill="#009E73"/>
+<circle cx="510.0" cy="624.8" r="3" fill="#009E73"/>
+<line x1="612" x2="632" y1="574" y2="574" stroke="#D55E00" stroke-width="2"/>
+<text x="638" y="578" fill="#222">Full, median 5.4 ms</text>
+<line x1="612" x2="632" y1="591" y2="591" stroke="#D55E00" stroke-width="2" stroke-dasharray="5,4"/>
+<text x="638" y="595" fill="#222">Full, mean 13.7 ms</text>
+<line x1="612" x2="632" y1="608" y2="608" stroke="#009E73" stroke-width="2"/>
+<text x="638" y="612" fill="#222">Fast, median 2.7 ms</text>
+<line x1="612" x2="632" y1="625" y2="625" stroke="#009E73" stroke-width="2" stroke-dasharray="5,4"/>
+<text x="638" y="629" fill="#222">Fast, mean 10.9 ms</text>
+<text x="150.0" y="708" text-anchor="middle" fill="#222">baseline</text>
+<text x="150.0" y="723" text-anchor="middle" fill="#777">2026-12-13 · 0b0a881</text>
+<text x="150.0" y="738" text-anchor="middle" fill="#777">2635 cases</text>
+<text x="330.0" y="708" text-anchor="middle" fill="#222">suffix-fix</text>
+<text x="330.0" y="723" text-anchor="middle" fill="#777">2026-12-13 · e25e936</text>
+<text x="330.0" y="738" text-anchor="middle" fill="#777">2635 cases</text>
+<text x="510.0" y="708" text-anchor="middle" fill="#222">roundtrip-fix</text>
+<text x="510.0" y="723" text-anchor="middle" fill="#777">2026-12-13 · fae5ca6</text>
+<text x="510.0" y="738" text-anchor="middle" fill="#777">2635 cases</text>
 </svg>

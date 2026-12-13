@@ -6,6 +6,12 @@
 
 **Exact preferred-name matches: 1740 of 2635 cases (66.0%).** Ignoring typography (primes, caret locants): 1798. No name returned: 123.
 
+The OPSIN round trip and speed lines were measured later on the same code and suite commit (see `backfilled` in the JSON).
+
+**OPSIN round trip: 2289 of 2512 returned names (91.1%) parse back to the input structure** (opsin-cli-2.9.0-jar-with-dependencies.jar; 2336 parsed at all).
+
+**Speed (per molecule):** full mode median 5.3 ms, mean 13.51 ms, 95th percentile 45.63 ms, total 35.59 s; fast mode median 2.76 ms, mean 11.63 ms, total 30.64 s (4 jobs on 4 CPUs).
+
 ## By chapter (cases)
 
 | Chapter | Cases | Exact | % | Typography-tolerant |
@@ -96,4 +102,4 @@ Those names were not checked with OPSIN.
 
 ## Fork tests
 
-The fork's own tests pass with this change (tests/core and tests/integration in full and fast mode, and the release priority set). The OPSIN graph-equivalence checks were skipped in this run because no OPSIN jar was available, so they still need a run with OPSIN 2.9.0.
+Correction (Dec 13, 2026): this commit was first tested without OPSIN, and its notes said the fork's tests pass. With OPSIN 2.9.0, 3 of 1,961 full-mode checks (and 1 of 1,630 fast-mode checks) fail at this commit: 3 names no longer parse back to the input structure. All 3 pass at baseline. They are fixed in `fae5ca6`; see `roundtrip-fix.md`.

@@ -100,18 +100,74 @@ def _init(timeout):
     _TIMEOUT = timeout
 
 
-def _name(smiles: str) -> str:
+def _name_timed(smiles: str, mode: str = "full") -> tuple[str, float]:
     import nispo
+    t0 = time.perf_counter()
     try:
-        return nispo.smiles_to_iupac(smiles, mode="full", timeout_seconds=_TIMEOUT)
+        name = nispo.smiles_to_iupac(smiles, mode=mode, timeout_seconds=_TIMEOUT)
     except Exception as exc:  # NISPO normally returns "" rather than raising
-        return "\x00ERR:" + type(exc).__name__
+        name = "\x00ERR:" + type(exc).__name__
+    return name, time.perf_counter() - t0
+
+
+def _name(smiles: str) -> tuple[str, float]:
+    return _name_timed(smiles, "full")
+
+
+def _name_fast(smiles: str) -> tuple[str, float]:
+    return _name_timed(smiles, "fast")
+
+
+def timing_summary(seconds: list[float]) -> dict:
+    """Per-molecule wall time inside the worker, in milliseconds."""
+    ms = sorted(1000 * s for s in seconds)
+    if not ms:
+        return {}
+    def q(f):
+        return round(ms[min(len(ms) - 1, int(f * len(ms)))], 2)
+    return {"molecules": len(ms), "median_ms": q(0.5), "p95_ms": q(0.95), "max_ms": round(ms[-1], 2),
+            "mean_ms": round(sum(ms) / len(ms), 2), "total_s": round(sum(ms) / 1000, 2)}
 
 
 def typography(name: str) -> str:
     """Fold differences that are only typography: primes and caret superscript locants."""
     name = name.replace("′", "'").replace("″", "''").replace("‴", "'''")
     return re.sub(r"\^\{([^}]*)\}|\^\(([^)]*)\)", lambda m: "^" + (m.group(1) or m.group(2)), name)
+
+
+def _canonical(smiles: str):
+    from rdkit import Chem, RDLogger
+    RDLogger.DisableLog("rdApp.*")
+    mol = Chem.MolFromSmiles(smiles) if smiles else None
+    return Chem.MolToSmiles(mol) if mol is not None else None
+
+
+def opsin_roundtrip(jar: str, inputs: list[str], names: list[str]) -> dict:
+    """Parse every returned name with OPSIN and count those that give the input structure.
+
+    Structures are compared as RDKit canonical isomeric SMILES (stereo, isotopes and
+    charges included). A name OPSIN cannot parse counts as not recovered.
+    """
+    jar_path = Path(jar).expanduser().resolve()
+    if not jar_path.exists():
+        fail(f"OPSIN jar not found: {jar_path}")
+    named = [i for i, n in enumerate(names) if n and not n.startswith("\x00ERR:")]
+    with tempfile.TemporaryDirectory(prefix="nispo-opsin-") as tmp:
+        src, dst = Path(tmp) / "names.txt", Path(tmp) / "smiles.txt"
+        src.write_text("\n".join(names[i].replace("\n", " ") for i in named) + "\n", encoding="utf-8")
+        subprocess.run(["java", "-jar", str(jar_path), "-osmi", str(src), str(dst)],
+                       check=True, capture_output=True)
+        parsed = dst.read_text(encoding="utf-8").split("\n")[:len(named)]
+    parsed += [""] * (len(named) - len(parsed))
+    same = sum(1 for i, smi in zip(named, parsed)
+               if smi and _canonical(smi) is not None and _canonical(smi) == _canonical(inputs[i]))
+    return {
+        "named": len(named),
+        "parsed": sum(1 for smi in parsed if smi),
+        "same_structure": same,
+        "opsin": jar_path.name,
+        "comparison": "RDKit canonical isomeric SMILES of OPSIN's parse vs the input",
+    }
 
 
 def chapter_label(n: int) -> str:
@@ -129,6 +185,8 @@ def main(argv=None) -> int:
                     help="per-molecule full-mode timeout in seconds (NISPO's default is 10)")
     ap.add_argument("--label", default="baseline", help="output file stem")
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--opsin", help="path to an OPSIN jar (or set NISPO_OPSIN_JAR); also scores "
+                    "how many of NISPO's names OPSIN parses back to the input structure")
     args = ap.parse_args(argv)
 
     suite, tmp = find_suite(args)
@@ -144,13 +202,25 @@ def main(argv=None) -> int:
           file=sys.stderr)
     t0 = time.time()
     with Pool(args.jobs, initializer=_init, initargs=(args.timeout,)) as pool:
-        got = pool.map(_name, [c.smiles for c in cases], chunksize=4)
+        # Warm each worker (imports, caches) so the first molecules are not billed for it.
+        pool.map(_name, ["CCO"] * args.jobs * 2, chunksize=1)
+        timed = pool.map(_name, [c.smiles for c in cases], chunksize=4)
+        timed_fast = pool.map(_name_fast, [c.smiles for c in cases], chunksize=4)
     elapsed = time.time() - t0
+    got = [name for name, _ in timed]
+    speed = {"full": timing_summary([t for _, t in timed]),
+             "fast": timing_summary([t for _, t in timed_fast]),
+             "jobs": args.jobs, "cpu_count": os.cpu_count(),
+             "note": "per-molecule wall time inside the worker; compare runs only on the same machine "
+                     "and job count"}
 
     exact = [g == c.name for c, g in zip(cases, got)]
     tolerant = [typography(g) == typography(c.name) for c, g in zip(cases, got)]
     errors = sum(g.startswith("\x00ERR:") for g in got)
     empty = sum(g == "" for g in got)
+
+    opsin_jar = args.opsin or os.environ.get("NISPO_OPSIN_JAR") or os.environ.get("OPSIN_JAR")
+    roundtrip = opsin_roundtrip(opsin_jar, [c.smiles for c in cases], got) if opsin_jar else None
 
     per_chapter = defaultdict(Counter)
     for c, ok, tol in zip(cases, exact, tolerant):
@@ -201,6 +271,8 @@ def main(argv=None) -> int:
             "no_name": empty,
             "errors": errors,
         },
+        "opsin_roundtrip": roundtrip,
+        "speed": speed,
         "chapters": {ch: dict(per_chapter[ch]) for ch in sorted(per_chapter, key=lambda s: int(s[2:]))},
         "sections_summary": dict(total_sections),
         "sections_by_chapter": {ch: dict(section_counts[ch])
@@ -244,6 +316,27 @@ def render_md(out: dict) -> str:
         f"({pct(c['exact'], c['total'])}).** Ignoring typography (primes, caret locants): "
         f"{c['typography_tolerant']}. No name returned: {c['no_name']}.",
         "",
+    ]
+    rt = out.get("opsin_roundtrip")
+    if rt:
+        lines += [
+            f"**OPSIN round trip: {rt['same_structure']} of {rt['named']} returned names "
+            f"({pct(rt['same_structure'], rt['named'])}) parse back to the input structure** "
+            f"({rt['opsin']}; {rt['parsed']} parsed at all).",
+            "",
+        ]
+    sp = out.get("speed")
+    if sp and sp.get("full"):
+        f, q = sp["full"], sp.get("fast") or {}
+        lines += [
+            f"**Speed (per molecule):** full mode median {f['median_ms']:g} ms, mean {f['mean_ms']:g} ms, "
+            f"95th percentile {f['p95_ms']:g} ms, total {f['total_s']:g} s"
+            + (f"; fast mode median {q['median_ms']:g} ms, mean {q['mean_ms']:g} ms, total {q['total_s']:g} s"
+               if q else "")
+            + f" ({sp['jobs']} jobs on {sp['cpu_count']} CPUs).",
+            "",
+        ]
+    lines += [
         "## By chapter (cases)",
         "",
         "| Chapter | Cases | Exact | % | Typography-tolerant |",

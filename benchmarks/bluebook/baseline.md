@@ -6,6 +6,12 @@
 
 **Exact preferred-name matches: 1736 of 2635 cases (65.9%).** Ignoring typography (primes, caret locants): 1794. No name returned: 123.
 
+The OPSIN round trip and speed lines were measured later on the same code and suite commit (see `backfilled` in the JSON).
+
+**OPSIN round trip: 2289 of 2512 returned names (91.1%) parse back to the input structure** (opsin-cli-2.9.0-jar-with-dependencies.jar; 2336 parsed at all).
+
+**Speed (per molecule):** full mode median 5.42 ms, mean 13.48 ms, 95th percentile 45.08 ms, total 35.52 s; fast mode median 2.78 ms, mean 10.85 ms, total 28.6 s (4 jobs on 4 CPUs).
+
 ## By chapter (cases)
 
 | Chapter | Cases | Exact | % | Typography-tolerant |
