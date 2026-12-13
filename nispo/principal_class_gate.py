@@ -128,6 +128,17 @@ def name_suffix_class(name: str):
     return (HYDRIDE, 0)
 
 
+_PSEUDOKETONE = None
+
+
+def _pseudoketone_query():
+    global _PSEUDOKETONE
+    if _PSEUDOKETONE is None:
+        from rdkit import Chem
+        _PSEUDOKETONE = Chem.MolFromSmarts("[#6;R;+0](=[O,S,Se,Te;+0;!R])@[!#6;!#1;R]")
+    return _PSEUDOKETONE
+
+
 _SPECTATOR_SMARTS = ("[N+](=O)[O-]", "[N+]=[N-]", "[N-]=[N+]=[N-]", "[N+]#[N]")
 
 
@@ -153,6 +164,17 @@ def gate_principal_class(mol, Chem, items, name_of):
     its suffix; otherwise the pool is returned unchanged.
     """
     if len(items) < 2 or not _neutral_or_spectator_charges(mol, Chem):
+        return items
+    if mol.HasSubstructMatch(_pseudoketone_query()):
+        # A ring carbon with an exocyclic =O/=S/=Se/=Te next to a ring
+        # heteroatom (lactam, heterocyclic thione: P-64.1.2) is a
+        # pseudoketone, senior to the classes below it, but the patterns
+        # above do not model it. Leave such molecules to the ranker.
+        return items
+    if any(atom.GetIsotope() for atom in mol.GetAtoms()):
+        # The class check reads only the name ending, not its isotope
+        # descriptors, so it cannot tell a candidate that keeps every label
+        # from one that drops some. Leave labelled molecules to the ranker.
         return items
     try:
         senior = graph_senior_class(mol, Chem)

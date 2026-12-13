@@ -3781,6 +3781,12 @@ def _single_ring_functional_suffix_name(prefixes: Sequence[tuple[str, str]], par
             )
         ):
             continue
+        if parent_name.endswith("ium") and not re.search(r"\d", parent_name):
+            # A cationic parent written without its charge locant (for example
+            # "tetrazolium") does not fix where the charge sits, so a suffix
+            # name built on it can describe a different ion. Leave such rings
+            # to the writers that keep the located "-N-ium" parent.
+            continue
         key = (len(remaining), len(name), locants, name)
         if best_key is None or key < best_key:
             best_key = key
