@@ -1,14 +1,16 @@
 # Blue Book suite score: zwitterion-fix
 
-- Fork commit: `3de58b7abdd69afcb17a21b611ac5365ccd2c3ee`
+- Fork commit: `1ac552287ddc402686277dd9e815d254306b67cc`
 - Suite commit: `26e36e3361c26cd971183418dd51323458d92887` (private: https://github.com/ibharvey/nispo-test-suite)
-- NISPO 0.2.2, full mode, 10 s timeout with fast fallback; RDKit 2026.09.3, Python 3.13.18; run 2026-12-14T22:54:39Z
+- NISPO 0.2.2, full mode, 10 s timeout with fast fallback; RDKit 2026.09.3, Python 3.13.18; run 2026-12-14T23:01:32Z
 
 **Exact preferred-name matches: 2151 of 2635 cases (81.6%).** Ignoring typography (primes, caret locants): 2151. No name returned: 70.
 
 **OPSIN round trip: 2362 of 2565 returned names (92.1%) parse back to the input structure** (opsin.jar; 2378 parsed at all).
 
-**Speed (per molecule):** full mode median 5.63 ms, mean 13.74 ms, 95th percentile 41.85 ms, total 36.21 s; fast mode median 3.13 ms, mean 11.9 ms, total 31.37 s (4 jobs on 4 CPUs).
+Of the 203 that do not come back: 189 are cases where OPSIN cannot get the structure back from the suite's own preferred IUPAC name either; 10 are true breaks (OPSIN reads this fork's name but gets another structure); 4 are names OPSIN cannot parse although it reads the preferred name.
+
+**Speed (per molecule):** full mode median 5.74 ms, mean 14.02 ms, 95th percentile 42.09 ms, total 36.94 s; fast mode median 3.01 ms, mean 11.54 ms, total 30.42 s (4 jobs on 4 CPUs).
 
 ## By chapter (cases)
 

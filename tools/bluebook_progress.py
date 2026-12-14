@@ -30,6 +30,7 @@ HISTORY = BENCH / "history.csv"
 CHART = BENCH / "progress.svg"
 FIELDS = ["date_utc", "label", "fork_commit", "suite_commit", "cases", "exact",
           "typography_tolerant", "no_name", "chapters", "opsin_same_structure", "opsin_named",
+          "opsin_standard_unreadable", "opsin_true_breaks", "opsin_name_unparsed",
           "full_median_ms", "full_mean_ms", "fast_median_ms", "fast_mean_ms", "fork_opsin_checks",
           "note"]
 STATUSES = ["all pass", "some pass", "none pass", "no cases yet", "exempt"]
@@ -86,6 +87,10 @@ def cmd_add(args) -> None:
     rt, sp = run.get("opsin_roundtrip") or {}, run.get("speed") or {}
     if rt:
         rows[-1].update(opsin_same_structure=rt["same_structure"], opsin_named=rt["named"])
+        if "standard_name_unreadable" in rt:
+            rows[-1].update(opsin_standard_unreadable=rt["standard_name_unreadable"],
+                            opsin_true_breaks=rt["true_breaks"],
+                            opsin_name_unparsed=rt["name_unparsed"])
     for mode in ("full", "fast"):
         if sp.get(mode):
             rows[-1][f"{mode}_median_ms"] = sp[mode]["median_ms"]
@@ -111,7 +116,8 @@ def _num(value):
 def cmd_chart(args=None) -> None:
     """Three stacked panels sharing one x axis (one column per run):
     1. exact preferred names, overall and by chapter;
-    2. OPSIN round trip on the same cases (names that parse back to the input);
+    2. OPSIN round trip on the same cases (names that parse back to the input), with a band
+       for cases whose standard IUPAC name OPSIN cannot read;
     3. naming speed, median and mean milliseconds per molecule in full and fast mode.
     """
     rows = read_history()
@@ -155,12 +161,16 @@ def cmd_chart(args=None) -> None:
     def legend(top):
         for k, (label, colour, width, dash, value) in enumerate(legend_rows[-1]):
             ly = top + 8 + 17 * k
-            dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
-            weight = ' font-weight="bold"' if width > 3 else ""
-            svg_body.append(f'<line x1="{left + pw + 12}" x2="{left + pw + 32}" y1="{ly - 4}" '
-                            f'y2="{ly - 4}" stroke="{colour}" stroke-width="{width}"{dash_attr}/>')
+            dash_attr = f' stroke-dasharray="{dash}"' if dash and dash != "box" else ""
+            weight = ' font-weight="bold"' if width > 3 and dash != "box" else ""
+            if dash == "box":
+                svg_body.append(f'<rect x="{left + pw + 12}" y="{ly - 10}" width="20" height="12" '
+                                f'fill="{colour}"/>')
+            elif width:
+                svg_body.append(f'<line x1="{left + pw + 12}" x2="{left + pw + 32}" y1="{ly - 4}" '
+                                f'y2="{ly - 4}" stroke="{colour}" stroke-width="{width}"{dash_attr}/>')
             svg_body.append(f'<text x="{left + pw + 38}" y="{ly}" fill="#222"{weight}>'
-                            f'{escape(label)} {escape(value)}</text>')
+                            f'{escape((label + " " + value).strip())}</text>')
 
     pct_fmt = lambda v: f"{v:.1f}%"  # noqa: E731
 
@@ -184,22 +194,46 @@ def cmd_chart(args=None) -> None:
                         f'font-weight="bold" fill="#111">{v:.1f}%</text>')
     legend(top1)
 
-    # Panel 2: OPSIN round trip.
-    top2, ph2 = top1 + ph1 + 75, 120
-    rt = [(xs[i], 100 * _num(r.get("opsin_same_structure")) / _num(r.get("opsin_named")))
-          if _num(r.get("opsin_same_structure")) is not None and _num(r.get("opsin_named")) else (xs[i], None)
-          for i, r in enumerate(rows)]
+    # Panel 2: OPSIN round trip, with a band on top for cases whose standard name OPSIN
+    # cannot read (so no correct name for them can come back with this OPSIN).
+    top2, ph2 = top1 + ph1 + 75, 140
+
+    def share(r, col):
+        v, named = _num(r.get(col)), _num(r.get("opsin_named"))
+        return 100 * v / named if v is not None and named else None
+
+    rt = [(xs[i], share(r, "opsin_same_structure")) for i, r in enumerate(rows)]
+    band = [(xs[i], share(r, "opsin_standard_unreadable")) for i, r in enumerate(rows)]
     known = [v for _, v in rt if v is not None]
     lo2 = max(0, (min(known) if known else 80) - 5)
     lo2 = 5 * int(lo2 // 5)
     y2 = panel(top2, ph2, "OPSIN round trip on the same cases",
-               "Share of returned names that OPSIN parses back to the input structure (should not fall)",
+               "Names OPSIN parses back to the input (should not fall); shaded: standard name OPSIN can't read",
                lo2, 100, range(lo2, 101, 5), lambda t: f"{t:g}%")
     legend_rows.append([])
+    stacked = [(x, v, b) for (x, v), (_, b) in zip(rt, band) if v is not None and b is not None]
+    band_colour = "#9ecae1"
+    if stacked:
+        upper = " ".join(f"{x:.1f},{y2(min(100, v + b)):.1f}" for x, v, b in stacked)
+        lower = " ".join(f"{x:.1f},{y2(v):.1f}" for x, v, _ in reversed(stacked))
+        if len(stacked) > 1:
+            svg_body.append(f'<polygon points="{upper} {lower}" fill="{band_colour}" '
+                            'fill-opacity="0.75" stroke="none"/>')
+        else:
+            x, v, b = stacked[0]
+            svg_body.append(f'<rect x="{x - 6:.1f}" y="{y2(min(100, v + b)):.1f}" width="12" '
+                            f'height="{y2(v) - y2(min(100, v + b)):.1f}" fill="{band_colour}"/>')
     series(y2, rt, "#0072B2", 3, "Round trip", 4, pct_fmt)
+    if stacked:
+        legend_rows[-1].append(("OPSIN can't read", band_colour, 1, "box", ""))
+        legend_rows[-1].append(("the standard name", band_colour, 0, "",
+                                f"+{stacked[-1][2]:.1f}%"))
+        breaks = _num(rows[-1].get("opsin_true_breaks"))
+        if breaks is not None:
+            legend_rows[-1].append((f"True breaks: {int(breaks)}", band_colour, 0, "", ""))
     for x, v in rt:
         if v is not None:
-            svg_body.append(f'<text x="{x:.1f}" y="{y2(v) - 9:.1f}" text-anchor="middle" '
+            svg_body.append(f'<text x="{x:.1f}" y="{y2(v) + 16:.1f}" text-anchor="middle" '
                             f'fill="#0072B2">{v:.1f}%</text>')
     legend(top2)
 

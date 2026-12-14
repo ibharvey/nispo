@@ -1,7 +1,7 @@
 {
  "label": "zwitterion-fix",
- "date_utc": "2026-12-14T22:54:39Z",
- "fork_commit": "3de58b7abdd69afcb17a21b611ac5365ccd2c3ee",
+ "date_utc": "2026-12-14T23:01:32Z",
+ "fork_commit": "1ac552287ddc402686277dd9e815d254306b67cc",
  "fork_namer_uncommitted_changes": false,
  "suite_repo": "https://github.com/ibharvey/nispo-test-suite",
  "suite_commit": "26e36e3361c26cd971183418dd51323458d92887",
@@ -26,24 +26,27 @@
   "parsed": 2378,
   "same_structure": 2362,
   "opsin": "opsin.jar",
-  "comparison": "RDKit canonical isomeric SMILES of OPSIN's parse vs the input"
+  "comparison": "RDKit canonical isomeric SMILES of OPSIN's parse vs the input",
+  "standard_name_unreadable": 189,
+  "true_breaks": 10,
+  "name_unparsed": 4
  },
  "speed": {
   "full": {
    "molecules": 2635,
-   "median_ms": 5.63,
-   "p95_ms": 41.85,
-   "max_ms": 798.89,
-   "mean_ms": 13.74,
-   "total_s": 36.21
+   "median_ms": 5.74,
+   "p95_ms": 42.09,
+   "max_ms": 855.16,
+   "mean_ms": 14.02,
+   "total_s": 36.94
   },
   "fast": {
    "molecules": 2635,
-   "median_ms": 3.13,
-   "p95_ms": 17.17,
-   "max_ms": 2609.81,
-   "mean_ms": 11.9,
-   "total_s": 31.37
+   "median_ms": 3.01,
+   "p95_ms": 17.19,
+   "max_ms": 2625.07,
+   "mean_ms": 11.54,
+   "total_s": 30.42
   },
   "jobs": 4,
   "cpu_count": 4,

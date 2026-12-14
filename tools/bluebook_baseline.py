@@ -142,32 +142,62 @@ def _canonical(smiles: str):
     return Chem.MolToSmiles(mol) if mol is not None else None
 
 
-def opsin_roundtrip(jar: str, inputs: list[str], names: list[str]) -> dict:
+def _opsin_parse(jar_path: Path, names: list[str]) -> list[str]:
+    with tempfile.TemporaryDirectory(prefix="nispo-opsin-") as tmp:
+        src, dst = Path(tmp) / "names.txt", Path(tmp) / "smiles.txt"
+        src.write_text("\n".join(n.replace("\n", " ") for n in names) + "\n", encoding="utf-8")
+        subprocess.run(["java", "-jar", str(jar_path), "-osmi", str(src), str(dst)],
+                       check=True, capture_output=True)
+        parsed = dst.read_text(encoding="utf-8").split("\n")[:len(names)]
+    return parsed + [""] * (len(names) - len(parsed))
+
+
+def opsin_roundtrip(jar: str, inputs: list[str], names: list[str],
+                    preferred: list[str] | None = None) -> dict:
     """Parse every returned name with OPSIN and count those that give the input structure.
 
     Structures are compared as RDKit canonical isomeric SMILES (stereo, isotopes and
     charges included). A name OPSIN cannot parse counts as not recovered.
+
+    With ``preferred`` (the suite's preferred IUPAC names), each name that does not come
+    back is put in one of three groups, so that a fall caused by OPSIN rather than by
+    this fork can be told apart:
+      standard_name_unreadable  OPSIN does not get the input structure back from the
+                                suite's own preferred name either, so no correctly
+                                named case here can round trip with this OPSIN;
+      true_breaks               OPSIN reads this fork's name but gets another structure;
+      name_unparsed             OPSIN cannot parse this fork's name, though it reads the
+                                preferred name.
     """
     jar_path = Path(jar).expanduser().resolve()
     if not jar_path.exists():
         fail(f"OPSIN jar not found: {jar_path}")
     named = [i for i, n in enumerate(names) if n and not n.startswith("\x00ERR:")]
-    with tempfile.TemporaryDirectory(prefix="nispo-opsin-") as tmp:
-        src, dst = Path(tmp) / "names.txt", Path(tmp) / "smiles.txt"
-        src.write_text("\n".join(names[i].replace("\n", " ") for i in named) + "\n", encoding="utf-8")
-        subprocess.run(["java", "-jar", str(jar_path), "-osmi", str(src), str(dst)],
-                       check=True, capture_output=True)
-        parsed = dst.read_text(encoding="utf-8").split("\n")[:len(named)]
-    parsed += [""] * (len(named) - len(parsed))
-    same = sum(1 for i, smi in zip(named, parsed)
-               if smi and _canonical(smi) is not None and _canonical(smi) == _canonical(inputs[i]))
-    return {
+    parsed = _opsin_parse(jar_path, [names[i] for i in named])
+    canon_in = {i: _canonical(inputs[i]) for i in named}
+    back = [bool(smi) and _canonical(smi) is not None and _canonical(smi) == canon_in[i]
+            for i, smi in zip(named, parsed)]
+    out = {
         "named": len(named),
         "parsed": sum(1 for smi in parsed if smi),
-        "same_structure": same,
+        "same_structure": sum(back),
         "opsin": jar_path.name,
         "comparison": "RDKit canonical isomeric SMILES of OPSIN's parse vs the input",
     }
+    if preferred is not None:
+        missed = [(i, smi) for i, smi, ok in zip(named, parsed, back) if not ok]
+        standard = _opsin_parse(jar_path, [preferred[i] for i, _ in missed])
+        unreadable = breaks = unparsed = 0
+        for (i, smi), std in zip(missed, standard):
+            if not (std and _canonical(std) == canon_in[i]):
+                unreadable += 1
+            elif smi:
+                breaks += 1
+            else:
+                unparsed += 1
+        out.update(standard_name_unreadable=unreadable, true_breaks=breaks,
+                   name_unparsed=unparsed)
+    return out
 
 
 def chapter_label(n: int) -> str:
@@ -220,7 +250,8 @@ def main(argv=None) -> int:
     empty = sum(g == "" for g in got)
 
     opsin_jar = args.opsin or os.environ.get("NISPO_OPSIN_JAR") or os.environ.get("OPSIN_JAR")
-    roundtrip = opsin_roundtrip(opsin_jar, [c.smiles for c in cases], got) if opsin_jar else None
+    roundtrip = opsin_roundtrip(opsin_jar, [c.smiles for c in cases], got,
+                                [c.name for c in cases]) if opsin_jar else None
 
     per_chapter = defaultdict(Counter)
     for c, ok, tol in zip(cases, exact, tolerant):
@@ -325,6 +356,16 @@ def render_md(out: dict) -> str:
             f"({rt['opsin']}; {rt['parsed']} parsed at all).",
             "",
         ]
+        if "standard_name_unreadable" in rt:
+            lines += [
+                f"Of the {rt['named'] - rt['same_structure']} that do not come back: "
+                f"{rt['standard_name_unreadable']} are cases where OPSIN cannot get the structure "
+                f"back from the suite's own preferred IUPAC name either; {rt['true_breaks']} are "
+                f"true breaks (OPSIN reads this fork's name but gets another structure); "
+                f"{rt['name_unparsed']} are names OPSIN cannot parse although it reads the "
+                f"preferred name.",
+                "",
+            ]
     sp = out.get("speed")
     if sp and sp.get("full"):
         f, q = sp["full"], sp.get("fast") or {}

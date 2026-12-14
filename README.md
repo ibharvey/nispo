@@ -20,9 +20,14 @@ cases. Each measured change adds a point to the chart.
   <img src="benchmarks/bluebook/progress.svg" alt="For each measured version of this fork: share of Blue Book test suite cases named exactly (overall and by chapter), share of names OPSIN parses back to the same structure, and naming time per molecule" width="760">
 </p>
 
-- The round-trip dip at the `phane-fix` run (2,327 to 2,308) is not a structure break. OPSIN 2.9
-  cannot read phane names (P-26) at all, so the 19 correct phane names that replaced older wrong
-  names cannot be parsed back. None of them parses to a wrong structure.
+- The shaded band on the round-trip panel counts cases where OPSIN 2.9 cannot get the
+  structure back from the suite's own preferred IUPAC name, so no correctly named case there can
+  complete the round trip with this OPSIN (examples: phane names, P-26; radicals such as
+  aminylidene and acyl radicals, P-71; 2013 forms such as phenarsazine). Names that OPSIN reads
+  but turns into another structure are counted separately as true breaks: 41 in oxpig's code,
+  10 now. Every run in the history was renamed at its own commit to fill in these counts.
+- The round-trip dip at the `phane-fix` run (2,327 to 2,308) is not a structure break: the band
+  grows from 156 to 178 cases at that run, because OPSIN cannot read phane names at all.
 - Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
   code unchanged; later files are this fork's changes, each with its change from the run before).
 - History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv).
