@@ -5,6 +5,7 @@ numbered constructions. General fusion resources provide additional frames.
 Neither supplies whole-molecule answers. This adapter bypasses historical
 alias-length budgets; unproved ties remain barriers.
 """
+from collections import Counter
 from functools import lru_cache
 from itertools import combinations
 import json
@@ -224,6 +225,33 @@ def peri_benzo_perimeter(parent, edges, size):
     return frozenset(proof.perimeter_cycle) if proof.admitted else None
 
 
+def _replacement_mancude_monocycle(numbers):
+    """P-25.2.2.4/P-22.2.4: 'oxazacyclotridecine' for an 11+ membered ring.
+
+    Only the prefixes and the mancude 'cyclo...ine' stem are needed; the
+    heteroatom locants of the fused name come from the bicyclic numbering.
+    """
+    from .heteromonocycle_parents import _ALKANE
+    from .ring_state_parent import _HW_DESCRIPTORS
+    from .constants import MULT
+    alkane = _ALKANE.get(len(numbers))
+    if not alkane or not alkane.endswith('ane'):
+        return ''
+    counts = Counter(numbers)
+    words = []
+    for e, prefix in _HW_DESCRIPTORS.items():
+        if counts[e]:
+            multiplier = MULT.get(counts[e], '') if counts[e] > 1 else ''
+            if multiplier.endswith('a') and prefix.startswith('a'):
+                multiplier = multiplier[:-1]
+            words.append(multiplier + prefix)
+    if not words or any(n != 6 and n not in _HW_DESCRIPTORS for n in numbers):
+        return ''
+    stem = 'cyclo' + alkane[:-3] + 'ine'
+    return ''.join(w[:-1] if w.endswith('a') and nxt[0] in 'aeiou' else w
+                   for w, nxt in zip(words, words[1:] + [stem])) + stem
+
+
 def benzo_heterocycle_skeletons(mol):
     """P-25.2.2.4 numbering and vocabulary from two actual annular faces."""
     from .ring_state_parent import _hw_name, _monocyclic_skeletons
@@ -240,7 +268,10 @@ def benzo_heterocycle_skeletons(mol):
         return
     hetero = next(ring for ring in rings if ring != benzene)
     numbers = [mol.GetAtomWithIdx(i).GetAtomicNum() for i in hetero]
-    if (len(hetero) not in {5, 6, 7} or any(n not in {6,7,8,16} for n in numbers)
+    # P-25.2.2.4: benzo + a Hantzsch-Widman ring (5 to 10 members) or, for
+    # 11 and more members, benzo + a replacement name of the mancude
+    # monocycle (3-benzoxacycloundecine).
+    if (not 5 <= len(hetero) <= 24 or any(n not in {6,7,8,16} for n in numbers)
             or not 1 <= sum(n != 6 for n in numbers) <= 4):
         return
     def outer_path(face, start, end):
@@ -277,8 +308,10 @@ def benzo_heterocycle_skeletons(mol):
                         for e in (8,16,7))
         # Only the HW ending/counts are needed: the compulsory locants belong
         # to this bicyclic graph, not the isolated monocycle numbering.
-        component_numbers = next(_monocyclic_skeletons(mol, first))[3]
-        component = _hw_name(component_numbers,False)
+        component = (_hw_name(next(_monocyclic_skeletons(mol, first))[3], False)
+                     if len(hetero) <= 10 else _replacement_mancude_monocycle(numbers))
+        if not component:
+            return
         stem = re.sub(r'^[0-9,]+-', '', component)
         prefix = 'benz' if stem[0] in 'aeiou' else 'benzo'
         locations = tuple(loc for group in ordered for loc in group)
