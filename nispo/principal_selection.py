@@ -38,6 +38,7 @@ from .naming_result import SelectionLimitation
 # P-65 supplies class-specific functional-class proofs before the generic
 # P-51 search. A decline leaves multiplication/replacement eligibility intact.
 PRINCIPAL_SELECTION_STAGES = (
+    ("phane-parent-method", "_phane_parent_method"),
     ("native-ocene-parent-method", "_native_ocene_parent_method"),
     ("preferred-functional-class-method", "_preferred_functional_class_method"),
     ("full-bluebook-frontier", "_full_bluebook_frontier"),
@@ -2006,6 +2007,21 @@ class PrincipalSelectionPipeline:
         return PrincipalDecision(stage,PrincipalRequirement('retained-hydrocarbon-derivative'),
             output_name=decision.name,direct_route='retained_hydrocarbon_derivative:'+decision.rule,
             atom_locants=decision.atom_locants,comparison=decision,preference_issues=decision.preference_issues)
+
+    def _phane_parent_method(self, b, stage):
+        """P-52.2.5: cyclic and linear phane parents with substituent prefixes."""
+        from .phane_names import phane_name
+
+        decision = phane_name(b.mol, b.Chem)
+        if decision is None:
+            return None
+        if b.ctx.telemetry is not None:
+            b.ctx.telemetry.naming_method_selected_rule[decision.rule] += 1
+        return PrincipalDecision(
+            stage, PrincipalRequirement('phane-parent'),
+            output_name=decision.name,
+            direct_route='phane_parent:' + decision.rule,
+            atom_locants=decision.atom_locants)
 
     def _linear_phane_parent_method(self, b, stage):
         from .linear_phane_methods import linear_phane_frontier

@@ -239,11 +239,20 @@ def _stereo_before(text, end):
     return start >= 0 and _STEREODESCRIPTOR.fullmatch(text[start + 1 : end - 1]) is not None
 
 
+_PHANE_AMPLIFICANT_TAIL = re.compile(
+    r"(?:,[\d,]+(?:\([\d,a-z]+\))?)*-[a-z]+?a(?:-\d|[a-z]*phan)")
+
+
 def _parse_groups(name):
+    # P-26.3.2: the attachment locants of a phane amplificant, as in
+    # 1,4(1,3)-dibenzena, are not enclosing marks of a prefix.
+    phane = "phan" in name
     stack = [([], "", "")]
+    position = -1
     closing = {")": "(", "]": "[", "}": "{"}
     text = ""
     for char in name:
+        position += 1
         if char in "([{":
             if text:
                 stack[-1][0].append(text)
@@ -263,6 +272,10 @@ def _parse_groups(name):
             # though its characters can also match the digit-plus-H grammar.
             ignored = (opening == "(" and _FIXED_HYDROGEN.fullmatch(raw) is not None
                        and re.search(r"\d+[a-z']*$", before) is not None)
+            ignored = ignored or (phane and opening == "("
+                                  and re.fullmatch(r"\d+[a-z]?(?:,\d+[a-z]?)*", raw) is not None
+                                  and re.search(r"\d$", before) is not None
+                                  and _PHANE_AMPLIFICANT_TAIL.match(name, position + 1) is not None)
             numeric_superscript = (opening in {'{', '('} and re.fullmatch(r'\d+',raw) is not None
                                    and re.search(r'\d+\^$',before) is not None)
             n_site_qualifier = (opening == '(' and re.fullmatch(r"\d+'*(?:\^\d+)?",raw) is not None
