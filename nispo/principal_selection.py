@@ -1511,7 +1511,8 @@ class PrincipalSelectionPipeline:
         if decision is None and view.elements['N'] == 2 and view.elements['C']:
             from .hydrazine_methods import hydrocarbyl_hydrazine_decision
             decision = hydrocarbyl_hydrazine_decision(b.mol, b.Chem)
-        if decision is None and view.ring_count >= 2 and any(view.elements[e] for e in ('N', 'Se', 'Te')):
+        if decision is None and view.ring_count >= 2 and any(view.elements[e] for e in
+                                                             ('N', 'O', 'S', 'Se', 'Te', 'P', 'As', 'Sb')):
             from .retained_fused_closed_methods import retained_fused_closed_decision
             decision = retained_fused_closed_decision(b.mol, b.Chem)
         if decision is None:

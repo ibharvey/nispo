@@ -21,6 +21,8 @@ RETAINED_FUSED_HYDRIDES = frozenset({
     # P-25.2.1 Table 2.8 retains these complete fused parent families.
     'phenazine', 'phenanthridine', 'phenoxazine', 'phenothiazine', 'perimidine', 'quinolizine',
     'indolizine', 'pyrrolizine', 'thioxanthene',
+    # P-25.2.2.2: chalcogen "pheno" parents with O and S only.
+    'oxanthrene', 'thianthrene', 'phenoxathiine',
     '1,7-phenanthroline', '1,8-phenanthroline', '1,9-phenanthroline',
     '1,10-phenanthroline', '2,7-phenanthroline', '2,8-phenanthroline',
     '2,9-phenanthroline', '3,7-phenanthroline', '3,8-phenanthroline',
@@ -54,11 +56,21 @@ _RETAINED_FUSED_ALIASES = {
     'boranthren': 'boranthrene', 'silanthren': 'silanthrene',
     'phenoselenazin': 'phenoselenazine', 'phenotellurazin': 'phenotellurazine',
     'phenoxaselenin': 'phenoxaselenine', 'phenoxatellurin': 'phenoxatellurine',
-    'phenoxathiin': 'phenoxathiine', 'phenoxaphosphin': 'phenoxaphosphine',
-    'phenoxarsin': 'phenoxarsine', 'phenothiarsin': 'phenothiarsine',
-    'phenoxantimonin': 'phenoxantimonine',
-    'phenarsazin': 'phenarsazine', 'phenophosphazin': 'phenophosphazine',
+    'phenoxaphosphin': 'phenoxaphosphinine',
+    'phenoxarsin': 'phenoxarsinine', 'phenothiarsin': 'phenothiarsinine',
+    'phenoxantimonin': 'phenoxastibinine',
+    'phenarsazin': 'phenazarsinine', 'phenophosphazin': 'phenazaphosphinine',
     'phenoxastibinin': 'phenoxastibinine',
+    # P-25.2.2.2 (2013): the "pheno" names follow the Hantzsch-Widman
+    # stems of the central ring (phenoxarsinine, not phenoxarsine).  The
+    # resources also carry the older complete spellings; normalize those
+    # whole words so every alias of one frame gets the preferred name.
+    'phenoxarsine': 'phenoxarsinine', 'phenothiarsine': 'phenothiarsinine',
+    'phenoxaphosphine': 'phenoxaphosphinine', 'phenoxantimonine': 'phenoxastibinine',
+    'phenarsazine': 'phenazarsinine', 'phenarsazinin': 'phenazarsinine',
+    'phenarsazinine': 'phenazarsinine', 'phenophosphazine': 'phenazaphosphinine',
+    'phenophosphazinin': 'phenazaphosphinine', 'phenophosphazinine': 'phenazaphosphinine',
+    'phenoxathiin': 'phenoxathiine',
     'selenoxanthen': 'selenoxanthene', 'telluroxanthen': 'telluroxanthene',
     'selenochromen': 'selenochromene', 'tellurochromen': 'tellurochromene',
     'isoselenochromen': 'isoselenochromene',

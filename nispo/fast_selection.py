@@ -576,6 +576,17 @@ def _fast_dispatch(smiles, *, structured, allow_full_fallback=True, _provisional
 
 
 @placement_proof_scope()
+def _may_have_closed_hetero_frame(mol):
+    """Cheap pre-check for the P-25.2 retained frames fast mode can name."""
+    info = mol.GetRingInfo()
+    if any(atom.GetAtomicNum() in (15, 33, 34, 51, 52) and info.NumAtomRings(atom.GetIdx())
+           for atom in mol.GetAtoms()):
+        return True
+    return any(len(ring) == 6 and sum(mol.GetAtomWithIdx(i).GetAtomicNum() in (8, 16)
+                                      for i in ring) == 2
+               for ring in info.AtomRings())
+
+
 def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional_callback=None):
     Chem = _public.Chem
 
@@ -607,6 +618,18 @@ def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional
         if ring:
             result = NamingResult(ring, 'available', 'unresolved', (_LIMITATION,),
                                   'fast:heteromonocycle-parent')
+            if _provisional_callback is not None:
+                _provisional_callback(result)
+            return result if structured else result.name
+    if mol.GetRingInfo().NumRings() >= 2 and _may_have_closed_hetero_frame(mol):
+        # P-25.2.1/P-25.2.2: the same fixed retained and "pheno" parents
+        # (with indicated H and simple prefixes) as full mode.  The gate
+        # keeps ordinary fast calls from importing the full template set.
+        from .retained_fused_closed_methods import retained_fused_closed_decision
+        closed = retained_fused_closed_decision(mol, Chem)
+        if closed is not None:
+            result = NamingResult(closed.name, 'available', 'unresolved', (_LIMITATION,),
+                                  'fast:retained-fused-closed-parent')
             if _provisional_callback is not None:
                 _provisional_callback(result)
             return result if structured else result.name
