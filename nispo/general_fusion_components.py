@@ -62,6 +62,21 @@ def _component_index():
     return {k: tuple(v) for k, v in supported.items()}, frozenset(known)
 
 
+@lru_cache(maxsize=4)
+def _whole_retained_parent_topologies(Chem):
+    """Topologies of retained fused parents that lack a fusion-component token.
+
+    The ten phenanthrolines (P-25.2.1, Table 2.8) are whole retained parents
+    with their own numbering, but OPSIN has no fusion prefix for them, so the
+    component index above cannot see them.  The ring-state selector names them
+    from their numbered templates; component construction must defer to it.
+    """
+    from .primitive_three_face_fusion import _topology
+    from .ring_state_parent import _fused_templates
+    return frozenset(_topology(t['mol'], range(t['mol'].GetNumAtoms()))
+                     for t in _fused_templates(Chem) if t['name'].endswith('-phenanthroline'))
+
+
 def _skeleton(mol, Chem):
     graph = Chem.RWMol()
     for atom in mol.GetAtoms():
@@ -319,6 +334,8 @@ def candidate_networks(core, faces, Chem, *, allow_peri_fused=False, _prune=True
             symmetric_benzo = (center, leaves)
             break
     retained, known = _component_index()
+    if _topology(core, range(core.GetNumAtoms())) in _whole_retained_parent_topologies(Chem):
+        return ()  # P-25.2.1: a retained whole parent (e.g. a phenanthroline) is not split.
     target = _skeleton(core, Chem)
     # The core graph is invariant across every decomposition. Compute its
     # topology and tetravalent-junction proof once, rather than rebuilding a
