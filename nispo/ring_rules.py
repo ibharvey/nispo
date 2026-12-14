@@ -136,7 +136,8 @@ _AROMATIC_5_SINGLE_HETERO_NAMES = {
     # replaced by a substituent in the named derivative.
     "P": "1H-phosphole",
     "S": "thiophene",
-    "Se": "selenole",
+    # P-22.2.1: selenophene is retained as the preferred name.
+    "Se": "selenophene",
     "Si": "silole",
 }
 _AROMATIC_5_DIAZOLE_NAMES = {2: "pyrazole", 3: "imidazole"}
