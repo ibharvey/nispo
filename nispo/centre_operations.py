@@ -338,6 +338,10 @@ def _carbanion(mol, Chem, charged):
     return CentreName(match.group(1) + match.group(2) + '-' + count + 'ide', 'P-72.2.2.1')
 
 
+_CARBON_ACIDS = {'benzoic', 'acetic', 'formic', 'oxalic', 'phthalic', 'isophthalic',
+                 'terephthalic', 'acrylic', 'methacrylic', 'cinnamic'}
+
+
 def _anion(mol, Chem):
     """P-72.2.2: anions from acids and hydroxy compounds by hydron loss."""
     charged = [a for a in mol.GetAtoms() if a.GetFormalCharge()]
@@ -380,7 +384,16 @@ def _anion(mol, Chem):
     changed = set()
     match = re.fullmatch(r'(.*?)((?:di|tri|tetra)?)((?:carboxylic|sulfonic|[a-z]*oic|[a-z]+ic) acid)', name)
     if match:
-        kind = 'sulfonic' if match.group(3).startswith('sulfonic') else 'carboxylic'
+        acid = match.group(3)
+        if acid.startswith('sulfonic'):
+            kind = 'sulfonic'
+        elif ((acid.endswith(('carboxylic acid', 'oic acid'))
+               and not re.search(r'(?:thi|selen|tellur|imid|hydrazon|hydrazid|nitr)oic acid$',
+                                 acid))
+              or acid.split()[0] in _CARBON_ACIDS):
+            kind = 'carboxylic'
+        else:
+            return None
         if kind not in classes:
             return None
         name = match.group(1) + match.group(2) + match.group(3)[:-len('ic acid')] + 'ate'
