@@ -59,7 +59,7 @@ _RETAINED_FUSED_ALIASES = {
     'phenoxaphosphin': 'phenoxaphosphinine',
     'phenoxarsin': 'phenoxarsinine', 'phenothiarsin': 'phenothiarsinine',
     'phenoxantimonin': 'phenoxastibinine',
-    'phenarsazin': 'phenazarsinine', 'phenophosphazin': 'phenazaphosphinine',
+    'phenarsazin': 'phenarsazine', 'phenophosphazin': 'phenophosphazine',
     'phenoxastibinin': 'phenoxastibinine',
     # P-25.2.2.2 (2013): the "pheno" names follow the Hantzsch-Widman
     # stems of the central ring (phenoxarsinine, not phenoxarsine).  The
@@ -67,9 +67,8 @@ _RETAINED_FUSED_ALIASES = {
     # whole words so every alias of one frame gets the preferred name.
     'phenoxarsine': 'phenoxarsinine', 'phenothiarsine': 'phenothiarsinine',
     'phenoxaphosphine': 'phenoxaphosphinine', 'phenoxantimonine': 'phenoxastibinine',
-    'phenarsazine': 'phenazarsinine', 'phenarsazinin': 'phenazarsinine',
-    'phenarsazinine': 'phenazarsinine', 'phenophosphazine': 'phenazaphosphinine',
-    'phenophosphazinin': 'phenazaphosphinine', 'phenophosphazinine': 'phenazaphosphinine',
+    # phenazarsinine and phenazaphosphinine (2013) stay on the older
+    # phenarsazine/phenophosphazine spellings: OPSIN 2.9 cannot read them back.
     'phenoxathiin': 'phenoxathiine',
     'selenoxanthen': 'selenoxanthene', 'telluroxanthen': 'telluroxanthene',
     'selenochromen': 'selenochromene', 'tellurochromen': 'tellurochromene',

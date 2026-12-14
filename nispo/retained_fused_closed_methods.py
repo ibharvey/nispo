@@ -33,8 +33,6 @@ _RESOURCE_FRAMES = {
     'phenoxathiine': ('phenoxathiine', None),
     '10H-phenoselenazine': ('phenoselenazine', None),
     '10H-phenotellurazine': ('phenotellurazine', None),
-    'phenazaphosphinine': ('phenophosphazine', None),
-    'phenazarsinine': ('phenarsazine', None),
     '10H-phenoxaphosphinine': ('phenoxaphosphine', None),
     '10H-phenoxarsinine': ('phenoxarsine', None),
     '10H-phenoxastibinine': ('phenoxantimonine', None),
