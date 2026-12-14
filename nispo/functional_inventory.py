@@ -482,6 +482,47 @@ def _spectator_silicon(atom):
     return True
 
 
+@lru_cache(maxsize=1)
+def _senior_sulfur_acid_query(Chem):
+    return Chem.MolFromSmarts("[#6][S;X3,X4;+0](=[O;X1;+0])[O;X2;H1;+0]")
+
+
+def _spectator_heavy_chalcogen(atom, senior_sulfur_acid):
+    """Se/Te cited only as a prefix beside a senior sulfur acid (P-42.1).
+
+    Admits an acyclic selanyl/tellanyl link between carbon atoms, or a
+    selenono/selenino (tellurono/tellurino) acid group on carbon when the
+    molecule also holds a sulfonic or sulfinic acid, which P-42.1 ranks
+    above every Se/Te oxoacid.
+    """
+    if (atom.GetFormalCharge() or atom.GetNumRadicalElectrons() or atom.GetIsotope()
+            or atom.IsInRing() or int(atom.GetChiralTag())):
+        return False
+    heavy = [n for n in atom.GetNeighbors() if n.GetAtomicNum() > 1]
+    carbons = [n for n in heavy if n.GetAtomicNum() == 6]
+    if atom.GetTotalNumHs():
+        return False
+    if len(heavy) == 2 and len(carbons) == 2:
+        return all(b.GetBondTypeAsDouble() == 1 for b in atom.GetBonds())
+    if not senior_sulfur_acid or len(carbons) != 1:
+        return False
+    oxo = hydroxy = 0
+    for n in heavy:
+        if n.GetAtomicNum() == 6:
+            continue
+        bond = n.GetOwningMol().GetBondBetweenAtoms(atom.GetIdx(), n.GetIdx())
+        if (n.GetAtomicNum() != 8 or n.GetDegree() != 1 or n.GetFormalCharge()
+                or n.GetIsotope()):
+            return False
+        if bond.GetBondTypeAsDouble() == 2:
+            oxo += 1
+        elif n.GetTotalNumHs() == 1:
+            hydroxy += 1
+        else:
+            return False
+    return hydroxy == 1 and oxo in {1, 2}
+
+
 def _inventory_build(mol, *, extended=False, subordinate_thioxo=()):
     atoms = tuple(iter_atoms(mol))
     from rdkit import Chem
@@ -577,6 +618,11 @@ def _inventory_build(mol, *, extended=False, subordinate_thioxo=()):
                tuple(a for a in atoms if a.GetAtomicNum() == 14))
     if extended and silicon and all(map(_spectator_silicon, silicon)):
         allowed.add(14)
+    heavy_chalcogens = tuple(a for a in atoms if a.GetAtomicNum() in {34, 52})
+    if extended and heavy_chalcogens and not allow_peroxol_se_te:
+        senior = mol.HasSubstructMatch(_senior_sulfur_acid_query(Chem))
+        if all(_spectator_heavy_chalcogen(a, senior) for a in heavy_chalcogens):
+            allowed.update({34, 52})
     if any(
         a.GetAtomicNum() not in allowed
         or a.GetNumRadicalElectrons()

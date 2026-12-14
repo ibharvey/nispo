@@ -166,6 +166,8 @@ def alkyl_to_alkoxy(name: str) -> str:
     }
     if name in retained:
         return retained[name]
+    if name in {"nitroso", "nitro", "cyano"}:
+        return name + "oxy"  # simple prefixes: nitrosooxy, nitrooxy, cyanooxy
     for suffix, oxy_suffix in (("methyl", "methoxy"), ("ethyl", "ethoxy")):
         if name.endswith(suffix) and _safe_substituted_alkoxy_stem(name[: -len(suffix)]):
             return name[: -len(suffix)] + oxy_suffix
@@ -803,6 +805,13 @@ def _is_composite_substituent_name(name: str) -> bool:
         # even when its complete spelling contains no internal locant.
         return True
     if name.endswith('carbamoyl') and name != 'carbamoyl':
+        return True
+    if name in {'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy',
+                'phosphonooxy', 'sulfooxy', 'sulfinooxy', 'arsonooxy', 'boronooxy'}:
+        # P-16.5.1.1: a prefix built on oxy is a compound prefix.
+        return True
+    if name == 'hydroxyphosphonoyl':
+        # P-67.1.4: a hydroxy-substituted phosphonoyl is one compound prefix.
         return True
     # A substituted amide-derived prefix is one complete group. Without its
     # boundary, a multiplier/halogen can be read as modifying the host parent.

@@ -655,6 +655,21 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
     """
     atom = mol.GetAtomWithIdx(idx)
     bond = mol.GetBondBetweenAtoms(idx, parent_idx)
+    if (atom.GetAtomicNum() == 15 and atom.GetTotalNumHs() == 1
+            and atom.GetTotalValence() == 5 and not atom.IsInRing()
+            and not atom.GetFormalCharge() and not atom.GetIsotope()
+            and bond is not None and bond.GetBondTypeAsDouble() == 1
+            and atom.GetDegree() == 3):
+        # P-42/P-67.1.4: -PH(O)(OH) from phosphinic acid is hydroxyphosphonoyl.
+        others = [n for n in atom.GetNeighbors() if n.GetIdx() != parent_idx]
+        kinds = sorted(
+            (mol.GetBondBetweenAtoms(idx, n.GetIdx()).GetBondTypeAsDouble(), n.GetTotalNumHs())
+            for n in others
+            if n.GetAtomicNum() == 8 and n.GetDegree() == 1 and not n.GetFormalCharge()
+            and not n.GetIsotope())
+        if kinds == [(1.0, 1), (2.0, 0)]:
+            return 'hydroxyphosphonoyl'
+        return ''
     if (atom.GetAtomicNum() != 15 or atom.IsInRing() or atom.GetFormalCharge()
             or atom.GetIsotope() or atom.GetNumRadicalElectrons()
             or atom.GetTotalValence() not in {3, 5} or atom.GetTotalNumHs()
@@ -703,6 +718,8 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
     valence = int(atom.GetTotalValence())
     if oxo != (1 if valence == 5 else 0) or len(units) != 2:
         return ''
+    if valence == 5 and all(unit.component == 'hydroxy' for unit in units):
+        return 'phosphono'  # P-42/P-67.1.4: -P(O)(OH)2 is phosphono
     text = mononuclear_prefix_sequence(units)
     parent = 'phosphoryl' if valence == 5 else 'phosphanyl'
     return '(' + text.text + parent + ')' if text is not None else ''

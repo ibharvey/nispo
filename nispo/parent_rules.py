@@ -2674,6 +2674,51 @@ def _is_charged_ring_ligand(mol, atom_idx: int) -> bool:
     return False
 
 
+def _senior_phosphorus_acid_center(mol):
+    """Return the one phosphonic-acid centre P-42 makes principal, or ``[]``.
+
+    Only a single phosphonic acid beside acyclic P(III) acid or phosphinic
+    acid substituents is admitted; every other phosphorus must be a
+    non-ring neutral acid group bonded to one carbon.
+    """
+    from .extended_inventory import selection_inventory
+
+    inventory = selection_inventory(mol)
+    if not inventory.supported:
+        groups = ()
+    else:
+        groups = tuple(inventory.principal)
+    if len(groups) == 1 and groups[0].kind == "phosphonic-acid":
+        center = groups[0].center
+    else:
+        centers = []
+        for atom in iter_atoms(mol):
+            if atom.GetAtomicNum() != 15 or atom.GetFormalCharge() or atom.IsInRing():
+                continue
+            oxo = sum(1 for b in atom.GetBonds() if b.GetBondTypeAsDouble() == 2
+                      and b.GetOtherAtom(atom).GetAtomicNum() == 8)
+            hydroxy = sum(1 for n in atom.GetNeighbors() if n.GetAtomicNum() == 8
+                          and n.GetDegree() == 1 and n.GetTotalNumHs() == 1
+                          and mol.GetBondBetweenAtoms(atom.GetIdx(), n.GetIdx()).GetBondTypeAsDouble() == 1)
+            if oxo == 1 and hydroxy == 2:
+                centers.append(atom.GetIdx())
+        if len(centers) != 1:
+            return []
+        center = centers[0]
+    for atom in iter_atoms(mol):
+        if atom.GetAtomicNum() != 15 or atom.GetIdx() == center:
+            continue
+        if atom.GetFormalCharge() or atom.IsInRing() or atom.GetIsotope():
+            return []
+        heavy = [n for n in atom.GetNeighbors() if n.GetAtomicNum() > 1]
+        if sum(n.GetAtomicNum() == 6 for n in heavy) != 1:
+            return []
+        if any(n.GetAtomicNum() != 6 and (n.GetAtomicNum() != 8 or n.GetDegree() != 1)
+               for n in heavy):
+            return []
+    return [mol.GetAtomWithIdx(center)]
+
+
 class PhosphorusAcidParentRule:
     family = "phosphorus-acid-parent"
     priority = parent_priority("senior-functional-exception")
@@ -2690,11 +2735,17 @@ class PhosphorusAcidParentRule:
             for atom in iter_atoms(mol)
             if atom.GetSymbol() == "P" and atom.GetFormalCharge() == 0 and not atom.IsInRing()
         ]
+        several = len(phosphorus_atoms) > 1
+        if several:
+            # P-42: with more than one phosphorus acid, the senior one is the
+            # parent and the others are cited as prefixes (phosphono,
+            # dihydroxyphosphanyl, hydroxyphosphonoyl).
+            phosphorus_atoms = _senior_phosphorus_acid_center(mol)
         if len(phosphorus_atoms) != 1:
             return
         phosphorus = phosphorus_atoms[0]
         pidx = phosphorus.GetIdx()
-        oxide_name = _single_center_phosphorus_oxide_name(mol, self._Chem, pidx, atom_set)
+        oxide_name = '' if several else _single_center_phosphorus_oxide_name(mol, self._Chem, pidx, atom_set)
         if oxide_name:
             yield NameCandidate(
                 oxide_name,
@@ -2703,7 +2754,8 @@ class PhosphorusAcidParentRule:
                 parent_atoms=atom_set,
                 sort_key=(len(oxide_name), oxide_name),
             )
-        phosphine_sulfide_name = _single_center_phosphine_sulfide_name(mol, self._Chem, pidx, atom_set)
+        phosphine_sulfide_name = '' if several else _single_center_phosphine_sulfide_name(
+            mol, self._Chem, pidx, atom_set)
         if phosphine_sulfide_name:
             yield NameCandidate(
                 phosphine_sulfide_name,

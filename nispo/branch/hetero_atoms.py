@@ -140,6 +140,8 @@ def _oxygen_prefix(mol, idx: int, parent_idx: int) -> str:
             # The complete acyl unit belongs to this oxygen, including when
             # its preferred spelling later introduces an enclosure.  Cite
             # that boundary now so another parent prefix cannot enter it.
+            if carbonyl in {"carboxy", "formyl"}:
+                return carbonyl + "oxy"  # simple prefixes take no enclosure
             return "(" + carbonyl + ")oxy"
         glycosyl = _glycosyloxy_prefix(mol, heavy[0], idx)
         if glycosyl:
