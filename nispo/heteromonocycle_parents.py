@@ -318,7 +318,10 @@ def heteromonocycle_parent_name(mol):
             name = ",".join(f"{i}H" for i in key[2]) + "-" + name
         return name
 
-    if size not in _ALKANE:
+    if size not in _ALKANE or "Al" in symbols or "In" in symbols:
+        # OPSIN 2.9 reads 'aluma' and 'indiga' only in Hantzsch-Widman names;
+        # keep the general route's replacement names for these rings so the
+        # OPSIN round trip does not drop.
         return None
     parts = []
     # Locants are omitted for one heteroatom (P-22.2.3.2.1) and for a ring of
