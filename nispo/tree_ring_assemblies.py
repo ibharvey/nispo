@@ -151,7 +151,7 @@ def _component_locant(occurrence, local, count):
     return match[1]+"'"+match[2] if match else ''
 
 
-def _tree_uncached(mol, Chem, scope):
+def _tree_uncached(mol, Chem, scope, mode=None, root=None):
     from .mapped_ring_parents import ring_systems, _core_graph, assembly_unit_skeletons
     systems = tuple(sorted((core for core in ring_systems(mol) if core <= scope),
                            key=lambda core:tuple(sorted(core))))
@@ -159,6 +159,11 @@ def _tree_uncached(mol, Chem, scope):
         return None
     if any(core & scope and not core <= scope for core in ring_systems(mol)):
         return None
+    if mode in {'bare','prefix'}:
+        from .mixed_ring_assemblies import select_assembly_systems
+        systems = select_assembly_systems(mol, Chem, scope, systems, mode, root)
+        if systems is None:
+            return None
     # Capping retains exactly the ring-system atoms and their elements. Unequal
     # element multisets therefore cannot yield identical capped unit SMILES.
     # Reject that necessary-condition failure before copying/kekulizing the
@@ -264,9 +269,10 @@ def _tree_uncached(mol, Chem, scope):
         tuple(sorted(connectors)),parents[0],tuple(numberings),_census(mol),issue)
 
 
-def _tree(mol, Chem, scope, *, validation=False):
+def _tree(mol, Chem, scope, *, validation=False, mode=None, root=None):
     namespace = 'tree_assembly_validation_context' if validation else 'tree_assembly_context'
-    return exact_graph_computation(mol,Chem,namespace,(scope,),lambda:_tree_uncached(mol,Chem,scope))
+    return exact_graph_computation(mol,Chem,namespace,(scope,mode,root),
+                                   lambda:_tree_uncached(mol,Chem,scope,mode,root))
 
 
 def _edge(tree, left, right):
@@ -486,7 +492,7 @@ def _validate_tree_assembly_evidence(mol, Chem, component):
     evidence = component.tree_assembly_evidence
     if not isinstance(evidence,TreeAssemblyEvidence):return False
     if evidence.tree.census!=_census(mol):return False
-    tree = _tree(mol,Chem,evidence.tree.scope,validation=True)
+    tree = _tree(mol,Chem,evidence.tree.scope,validation=True,mode=evidence.mode,root=evidence.root)
     if tree is None or tree.issue or tree!=evidence.tree:return False
     if evidence.mode not in {'bare','functional','prefix'}:return False
     if evidence.mode=='prefix':
@@ -563,7 +569,7 @@ def _valid_record(mol, Chem, record, tree, frame, mode, groups, root, blocked):
 
 
 def _render_uncached(mol, Chem, scope, mode, groups, root, blocked):
-    tree = _tree(mol,Chem,scope)
+    tree = _tree(mol,Chem,scope,mode=mode,root=root)
     if tree is None:return TreeAssemblyOutcome('outside-scope','No complete identical cyclic-unit tree was proved.')
     proof = TreeAssemblyProof(tree,frozenset(g.center for g in groups))
     pending = lambda reason,rows=():TreeAssemblyOutcome('pending',reason,None,proof,tuple(rows))

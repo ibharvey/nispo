@@ -309,7 +309,10 @@ def _structural_bracket(raw, before):
     # bi(cyclo...) parentheses do not change that structural boundary.
     assembly_locant = r"\d+(?:\^(?:\{\d+\}|\(\d+\)|\d+))?'*"
     assembly = (r"(?:bi(?!s)|ter|quater|quinque|sexi)[a-z]+"
-                r"|bi\(cyclo(?:\[[\d.'^,()]+\])?[a-z]+\)")
+                r"|bi\(cyclo(?:\[[\d.'^,()]+\])?[a-z]+\)"
+                # P-28.2.1: a unit name that starts with locants follows a
+                # hyphen, as in 2,2'-bi-1,3-thiazole.
+                r"|(?:bi|ter|quater|quinque|sexi)-\d[\dA-Za-z,'\-]*[a-z]")
     if re.fullmatch(rf"{assembly_locant}(?:[,:]{assembly_locant})*-(?:{assembly})", raw):
         return True
     return re.fullmatch(r"\d+[A-Z][a-z]?\d*", raw) is not None

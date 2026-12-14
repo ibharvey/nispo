@@ -826,9 +826,13 @@ def graph_parent_facts(mol, atoms, locants, *, principal_class, suffix_centers=(
 
 
 def _unassigned_stereo_evidence(mol):
-    """No assigned tags does not prove that stereogenic features are absent."""
-    Chem, stereo = _annotations._stereo_runtime()
-    return None if stereo._potential_stereochemistry(mol, Chem) else ()
+    """P-44.4.1.12 compares the stereodescriptors a name cites.
+
+    This path runs only when the input assigns no configuration, so every
+    candidate name cites none, whatever stereogenic features the graph could
+    hold. The criterion therefore ties.
+    """
+    return ()
 
 
 def principal_context(mol):

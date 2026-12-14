@@ -1913,7 +1913,8 @@ def _fused_substituent_candidate_key(
         len(match),
         h_state_key,
         0,
-        _retained_fused_substituent_default_locant_key(locant),
+        _retained_fused_substituent_default_locant_key(
+            locant, charged=any(mol.GetAtomWithIdx(i).GetFormalCharge() for i in match)),
         (0,),
         (0,),
         name,
@@ -2081,9 +2082,13 @@ def _low_locant_retained_fused_substituent_template_key(template_name: str) -> i
     return 0
 
 
-def _retained_fused_substituent_default_locant_key(locant: str) -> tuple:
+def _retained_fused_substituent_default_locant_key(locant: str, *, charged: bool = False) -> tuple:
+    # Candidates are compared by the maximum key. P-31.1.4: the free valence
+    # takes the lowest locant among the symmetric orientations of a neutral
+    # parent. Charged parents keep the earlier order until their -ium
+    # locants are compared with the free valence.
     if locant.isdigit():
-        return (0, int(locant))
+        return (0, int(locant)) if charged else (0, 100 - int(locant))
     return (-1, locant)
 
 

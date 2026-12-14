@@ -321,7 +321,8 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
             if len(locs) == 1:
                 output_parts.append(locator+_enclose_prefix(name, hierarchical_enclosures))
             else:
-                multiplier = COMPLEX_MULT.get(len(locs), MULT.get(len(locs), ""))
+                multiplier = (MULT.get(len(locs), "") if _simple_locant_yl_prefix(name)
+                              else COMPLEX_MULT.get(len(locs), MULT.get(len(locs), "")))
                 output_parts.append(locator+multiplier+_enclose_prefix(name, hierarchical_enclosures))
         elif len(locs) == 1:
             if (omit_locants and parts and (separate_unlocanted
@@ -692,6 +693,26 @@ def _strip_leading_indicated_hydrogen(name: str) -> str:
 _SOURCE_HYPHEN_GRAMMAR = _prefix_parent_hyphen_grammar
 _SOURCE_HYDROGEN_STRIP = _strip_leading_indicated_hydrogen
 _SOURCE_HYPHENLESS_TOKEN = _is_simple_hyphenless_parent_token
+
+
+_SIMPLE_LOCANT_YL = re.compile(
+    r"[a-z]+(?:\[[0-9.,^a-z\-]+\][a-z]*)?(?:-[1-9][0-9]*[a-z]?(?:,[1-9][0-9]*[a-z]?)*-"
+    r"(?:di|tri|tetra)?(?:en|yn))?-[1-9][0-9]*[a-z]?-yl(?:idene)?")
+
+
+@lru_cache(maxsize=4096)
+def _simple_locant_yl_prefix(name: str) -> bool:
+    """P-16.9.1: a simple substituent prefix is multiplied by di, tri ...
+
+    Its locants only need enclosing marks (di(propan-2-yl),
+    di(naphthalen-1-yl), di(bicyclo[2.2.1]heptan-2-yl)). A prefix that
+    starts with locants (bis(1,3-thiazol-2-yl)) or is substituted keeps bis.
+    """
+    if _SIMPLE_LOCANT_YL.fullmatch(name) is None:
+        return False
+    stem = re.sub(r"\[[^\]]*\]", "", name)
+    return re.match(r"(?:methyl|ethyl|propyl|butyl|chloro|bromo|fluoro|iodo|amino|"
+                    r"nitro|sulfanyl|hydroxy|phenyl)[a-z]", stem) is None
 
 
 @lru_cache(maxsize=32768)

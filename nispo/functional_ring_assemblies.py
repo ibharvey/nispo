@@ -311,11 +311,19 @@ def _parent_name(parent,count,junctions,*,junction_order=1):
     elif parent=='benzene':
         term=_LATIN[count]+'phenyl'
     else:
-        # bi(cyclo...) avoids a von Baeyer ambiguity. Numeric hydride
-        # components retain their own enclosing parentheses at any count.
-        enclosed=(count==2 and parent.startswith('cyclo') or bool(re.search(r'\d',parent))
-                  or 'hydro' in parent)
-        term=_LATIN[count]+('('+parent+')' if enclosed else parent)
+        # P-28.2.1: parentheses only avoid confusion with von Baeyer
+        # names (bi(cyclohexane), bi(bicyclo[2.2.1]heptane)). A unit name
+        # that starts with locants or indicated hydrogen follows a hyphen
+        # (2,2'-bi-1,3-thiazole, 2,2'-bi-2H-pyran); fusion descriptors need
+        # no enclosure (3,3'-bipyrano[3,2-e][1,4]dioxepine).
+        enclosed=(count==2 and parent.startswith('cyclo')
+                  or bool(re.search(r'(?:cyclo|spiro)\[',parent)) or 'hydro' in parent)
+        if enclosed:
+            term=_LATIN[count]+'('+parent+')'
+        elif re.match(r'\d',parent):
+            term=_LATIN[count]+'-'+parent
+        else:
+            term=_LATIN[count]+parent
     if count==2:
         return f"{junctions[0][0]},{junctions[0][1]}'-{term}"
     return ':'.join(f'{i+1}^({a}),{i+2}^({b})'
