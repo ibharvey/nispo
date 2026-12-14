@@ -754,10 +754,8 @@ def _zwitterion(mol, Chem):
     if any(n.GetFormalCharge() < 0 and mol.GetBondBetweenAtoms(cation.GetIdx(), n.GetIdx())
            .GetBondType() != Chem.BondType.SINGLE for n in cation.GetNeighbors()):
         return None
-    # Iminium and nitrilium prefixes (N-methylethaniminiumyl) are not read by OPSIN 2.9.
-    if any(b.GetBondType() != Chem.BondType.SINGLE and not b.GetIsAromatic()
-           for b in cation.GetBonds()):
-        return None
+    # Iminium and nitrilium prefixes (N-methylethaniminiumyl) are named here
+    # too; OPSIN 2.9 cannot read them (see the README's list).
     if negative[0].GetIdx() in [n.GetIdx() for n in cation.GetNeighbors()] and \
             negative[0].GetAtomicNum() != 6:
         return None
