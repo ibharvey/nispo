@@ -265,6 +265,17 @@ _PREFIX_ANION = {
 
 def _anion_class(mol, atom, Chem):
     """Class of the acid or hydroxy group whose O-H/S-H the anion lost."""
+    if atom.GetAtomicNum() == 7:
+        # P-72.2.2.2 amide anions: N-H loss from an amine (aminide).
+        if (not atom.IsInRing() and atom.GetDegree() in (1, 2)
+                and all(b.GetBondType() == Chem.BondType.SINGLE for b in atom.GetBonds())
+                and any(n.GetAtomicNum() == 6 for n in atom.GetNeighbors())
+                and not any(n.GetAtomicNum() == 6 and any(
+                    b.GetBondType() == Chem.BondType.DOUBLE
+                    and b.GetOtherAtom(n).GetAtomicNum() in (7, 8, 16)
+                    for b in n.GetBonds()) for n in atom.GetNeighbors())):
+            return 'amine'
+        return None
     if atom.GetDegree() != 1 or atom.IsInRing():
         return None
     bond = atom.GetBonds()[0]
@@ -279,7 +290,9 @@ def _anion_class(mol, atom, Chem):
         return None
     if host.GetAtomicNum() == 6:
         if not doubles and not any(b.GetBondType() == Chem.BondType.TRIPLE for b in host.GetBonds()):
-            if any(n.GetAtomicNum() not in (1, 6) for n in host.GetNeighbors() if n.GetIdx() != atom.GetIdx()):
+            if not host.GetIsAromatic() and any(
+                    n.GetAtomicNum() not in (1, 6)
+                    for n in host.GetNeighbors() if n.GetIdx() != atom.GetIdx()):
                 return None
             # Alkoxides keep their alkoxy-derived names (propoxide, P-72.2.2.2).
             return 'ol' if host.GetIsAromatic() else None
@@ -342,15 +355,20 @@ _CARBON_ACIDS = {'benzoic', 'acetic', 'formic', 'oxalic', 'phthalic', 'isophthal
                  'terephthalic', 'acrylic', 'methacrylic', 'cinnamic'}
 
 
-def _anion(mol, Chem):
-    """P-72.2.2: anions from acids and hydroxy compounds by hydron loss."""
-    charged = [a for a in mol.GetAtoms() if a.GetFormalCharge()]
+def _anion(mol, Chem, charged=None):
+    """P-72.2.2: anions from acids and hydroxy compounds by hydron loss.
+
+    ``charged`` lists the anionic centres; cationic centres elsewhere (P-74
+    zwitterions) are kept as they are and named by the engine.
+    """
+    if charged is None:
+        charged = [a for a in mol.GetAtoms() if a.GetFormalCharge()]
     if all(a.GetAtomicNum() in _IDE_ELEMENTS for a in charged):
         if any(a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
             return None
         return _carbanion(mol, Chem, charged)
-    if any(a.GetFormalCharge() != -1 or a.GetNumRadicalElectrons() or a.GetTotalNumHs()
-           for a in charged):
+    if any(a.GetFormalCharge() != -1 or a.GetNumRadicalElectrons()
+           or (a.GetTotalNumHs() and a.GetAtomicNum() != 7) for a in charged):
         return None
     if any(a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
         return None
@@ -364,7 +382,7 @@ def _anion(mol, Chem):
     for atom in charged:
         a = working.GetAtomWithIdx(atom.GetIdx())
         a.SetFormalCharge(0)
-        a.SetNumExplicitHs(1)
+        a.SetNumExplicitHs(atom.GetTotalNumHs() + 1)
         a.SetNoImplicit(True)
     neutral = working.GetMol()
     try:
@@ -399,7 +417,12 @@ def _anion(mol, Chem):
         name = match.group(1) + match.group(2) + match.group(3)[:-len('ic acid')] + 'ate'
         changed.add(kind)
     else:
+        if 'amine' in classes and name.endswith('amine') and len(classes['amine']) == 1:
+            name = name[:-len('amine')] + 'aminide'
+            changed.add('amine')
         for kind, word in (('thiol', 'thiol'), ('ol', 'ol')):
+            if changed:
+                break
             if not name.endswith(word) or kind not in classes:
                 continue
             stem = name[:-len(word)]
@@ -574,6 +597,177 @@ def _multiplied(mol, Chem):
     return CentreName('(' + prefix + ')' + multiplier, 'P-71.4/P-72.6/P-73.6')
 
 
+_RING_ANION_PREFIX = (
+    ('sulfonic', r'(?:hydroxysulfonyl|sulfo)', 'sulfonate'),
+    ('carboxylic', r'carboxy', 'carboxylate'),
+    ('ol', r'hydroxy', 'olate'),
+    ('thiol', r'sulfanyl', 'thiolate'),
+)
+
+
+def _protonated(mol, Chem, atoms):
+    working = Chem.RWMol(mol)
+    for atom in atoms:
+        a = working.GetAtomWithIdx(atom.GetIdx())
+        a.SetFormalCharge(0)
+        a.SetNumExplicitHs(atom.GetTotalNumHs() + 1)
+        a.SetNoImplicit(True)
+    out = working.GetMol()
+    try:
+        Chem.SanitizeMol(out)
+    except Exception:
+        return None
+    return out
+
+
+def _cation_in_parent(mol, Chem, anion):
+    """1,1-dimethylpiperidin-1-ium-4-sulfonate: the onium parent keeps the
+    cationic centre and the anionic group becomes its suffix."""
+    kind = _anion_class(mol, anion, Chem)
+    pattern = next(((p, suffix) for k, p, suffix in _RING_ANION_PREFIX if k == kind), None)
+    if pattern is None:
+        return None
+    neutral = _protonated(mol, Chem, [anion])
+    if neutral is None:
+        return None
+    name = _engine_name(neutral)
+    if not name or not re.search(r'-\d+-ium$', name):
+        return None
+    prefix, suffix = pattern
+    found = list(re.finditer(r'(?:^|(?<=-)|(?<=\())(\d+)-\(?' + prefix + r'\)?(?=-|[a-z(]|$)', name))
+    if len(found) != 1:
+        return None
+    match = found[0]
+    start, end = match.start(), match.end()
+    if name[start - 1:start] == '(':
+        return None
+    before, after = name[:start], name[end:]
+    if after.startswith('-'):
+        after = after[1:]
+    elif before.endswith('-'):
+        before = before[:-1]
+    rest = before + after
+    if not rest or rest.startswith('-'):
+        return None
+    return CentreName(rest + '-' + match.group(1) + '-' + suffix, 'P-74.1')
+
+
+def _onium_substituent(mol, Chem, cation, attachment):
+    """Name of the cationic substituent at ``cation`` bonded to ``attachment``."""
+    keep = set()
+    stack = [cation.GetIdx()]
+    while stack:
+        idx = stack.pop()
+        if idx in keep:
+            continue
+        keep.add(idx)
+        for n in mol.GetAtomWithIdx(idx).GetNeighbors():
+            if n.GetIdx() != attachment and n.GetIdx() not in keep:
+                stack.append(n.GetIdx())
+    if attachment in keep:
+        return None, None
+    piece = Chem.RWMol(mol)
+    centre = piece.GetAtomWithIdx(cation.GetIdx())
+    centre.SetNumExplicitHs(cation.GetTotalNumHs() + 1)
+    centre.SetNoImplicit(True)
+    for idx in sorted((a for a in range(mol.GetNumAtoms()) if a not in keep), reverse=True):
+        piece.RemoveAtom(idx)
+    piece = piece.GetMol()
+    try:
+        Chem.SanitizeMol(piece)
+    except Exception:
+        return None, None
+    name = _engine_name(piece)
+    if not name or not name.endswith('ium'):
+        return None, None
+    if cation.IsInRing():
+        if not re.search(r'-(\d+)-ium$', name):
+            return None, None
+        return name + '-' + re.search(r'-(\d+)-ium$', name).group(1) + '-yl', keep
+    return name + 'yl', keep
+
+
+def _cation_as_prefix(mol, Chem, negative, cation):
+    """3-(N,N-dimethylethanaminiumyl)propanoate: the anion names the parent
+    and the cationic group is cited as an -iumyl prefix (P-74.1, P-74.2)."""
+    if any(a.GetAtomicNum() == 53 for a in mol.GetAtoms()):
+        return None
+    links = [n for n in cation.GetNeighbors()]
+    best = None
+    for link in links:
+        name, keep = _onium_substituent(mol, Chem, cation, link.GetIdx())
+        if name is None or any(a.GetIdx() in keep for a in negative):
+            continue
+        rest = [a for a in range(mol.GetNumAtoms()) if a not in keep]
+        if best is None or len(rest) > len(best[2]):
+            best = (name, link.GetIdx(), rest, keep)
+    if best is None:
+        return None
+    name, link, rest, keep = best
+    working = Chem.RWMol(mol)
+    iodine = working.AddAtom(Chem.Atom(53))
+    working.AddBond(link, iodine, Chem.BondType.SINGLE)
+    for idx in sorted(keep, reverse=True):
+        working.RemoveAtom(idx)
+    probe = working.GetMol()
+    try:
+        Chem.SanitizeMol(probe)
+    except Exception:
+        return None
+    probe = Chem.MolFromSmiles(Chem.MolToSmiles(probe))
+    if probe is None:
+        return None
+    if any(a.GetFormalCharge() > 0 for a in probe.GetAtoms()):
+        return None
+    found = _anion(probe, Chem)
+    if found is not None:
+        text = found.name
+    elif negative[0].GetAtomicNum() == 6:
+        text = _engine_name(probe)
+        if not text.endswith('ide'):
+            return None
+    else:
+        return None
+    if text.count('iodo') != 1:
+        return None
+    if re.search(r'(?:di|tri|tetra)iodo', text):
+        return None
+    return CentreName(text.replace('iodo', '(' + name + ')'), 'P-74.1')
+
+
+def _zwitterion(mol, Chem):
+    """P-74: zwitterions with one cationic and one anionic centre."""
+    negative = [a for a in mol.GetAtoms() if a.GetFormalCharge() < 0]
+    positive = [a for a in mol.GetAtoms() if a.GetFormalCharge() > 0]
+    if len(positive) != 1 or positive[0].GetFormalCharge() != 1 or len(negative) != 1:
+        return None
+    if negative[0].GetFormalCharge() != -1:
+        return None
+    cation = positive[0]
+    if cation.GetAtomicNum() not in (7, 8, 15, 16, 33, 34, 51, 52):
+        return None
+    if cation.GetNumRadicalElectrons() or any(a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
+        return None
+    if cation.GetTotalNumHs():
+        return None
+    # A charge pair on one double/triple bond (N-oxide drawn N+=O-) is not handled here.
+    if any(n.GetFormalCharge() < 0 and mol.GetBondBetweenAtoms(cation.GetIdx(), n.GetIdx())
+           .GetBondType() != Chem.BondType.SINGLE for n in cation.GetNeighbors()):
+        return None
+    if negative[0].GetIdx() in [n.GetIdx() for n in cation.GetNeighbors()] and \
+            negative[0].GetAtomicNum() != 6:
+        return None
+    found = None
+    if cation.IsInRing() and negative[0].GetAtomicNum() != 6:
+        found = _cation_in_parent(mol, Chem, negative[0])
+    if found is None and not (cation.IsInRing() and negative[0].IsInRing()
+                              and Chem.GetSymmSSSR(mol) and any(
+                                  cation.GetIdx() in r and negative[0].GetIdx() in r
+                                  for r in mol.GetRingInfo().AtomRings())):
+        found = _cation_as_prefix(mol, Chem, negative, cation)
+    return found
+
+
 def centre_operation_name(mol, Chem):
     """Return a :class:`CentreName` for a supported ion or radical."""
     if mol is None or len(Chem.GetMolFrags(mol)) != 1 or not _plain(mol):
@@ -581,6 +775,8 @@ def centre_operation_name(mol, Chem):
     if any(a.GetFormalCharge() for a in mol.GetAtoms()):
         if all(a.GetFormalCharge() <= 0 for a in mol.GetAtoms()):
             found = _anion(mol, Chem)
+        elif any(a.GetFormalCharge() < 0 for a in mol.GetAtoms()):
+            found = _zwitterion(mol, Chem)
         else:
             found = _ylium(mol, Chem)
     else:
