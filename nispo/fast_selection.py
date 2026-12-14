@@ -600,6 +600,16 @@ def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional
             if _provisional_callback is not None:
                 _provisional_callback(result)
             return result if structured else result.name
+    if mol.GetNumAtoms() == mol.GetNumBonds() and mol.GetNumAtoms() >= 3:
+        # P-22.2: the same bare heteromonocycle names as full mode.
+        from .heteromonocycle_parents import heteromonocycle_parent_name
+        ring = heteromonocycle_parent_name(mol)
+        if ring:
+            result = NamingResult(ring, 'available', 'unresolved', (_LIMITATION,),
+                                  'fast:heteromonocycle-parent')
+            if _provisional_callback is not None:
+                _provisional_callback(result)
+            return result if structured else result.name
     if mol.HasSubstructMatch(derivative_query(Chem)):
         decision, protected = derivative_decision(mol, Chem)
         if decision:

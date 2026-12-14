@@ -922,6 +922,14 @@ class NamingEngine:
             if heterane:
                 _record_direct_route(telemetry, "heterane_parent_hydride")
                 return _finalize_direct_name(mol, self._Chem, heterane)
+        if atom_count == mol.GetNumBonds() and atom_count >= 3:
+            # P-22.2: bare heteromonocycles needing the full Hantzsch-Widman
+            # vocabulary, the lambda convention or replacement names.
+            from .heteromonocycle_parents import heteromonocycle_parent_name
+            ring = heteromonocycle_parent_name(mol)
+            if ring:
+                _record_direct_route(telemetry, "heteromonocycle_parent")
+                return _finalize_direct_name(mol, self._Chem, ring)
         if any(atom.GetNumRadicalElectrons() for atom in iter_atoms(mol)):
             # Resolve P-70/P-71 before closed-shell single-atom, fragment,
             # and retained-hydride shortcuts can discard a radical center.

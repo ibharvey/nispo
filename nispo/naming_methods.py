@@ -1606,12 +1606,28 @@ def _isolated_heterounits(mol, path):
     return units
 
 
+_STANDARD_BONDING = {6: 4, 7: 3, 8: 2, 16: 2}
+
+
+def _nonstandard_bonding(mol, index):
+    """The bonding number of a skeletal atom when it is not standard (P-14.1)."""
+    atom = mol.GetAtomWithIdx(index)
+    bonding = atom.GetTotalValence()
+    return bonding if bonding != _STANDARD_BONDING.get(atom.GetAtomicNum(), bonding) else 0
+
+
 def _replacement_key(mol, path):
+    # P-21.2.4.1: after the heteroatoms, low locants go to atoms with
+    # nonstandard bonding numbers, then to the higher bonding number.
+    lambdas = [(j, _nonstandard_bonding(mol, i)) for j, i in enumerate(path, 1)]
+    lambdas = [(j, b) for j, b in lambdas if b]
     return (
         tuple(j for j, i in enumerate(path, 1) if mol.GetAtomWithIdx(i).GetAtomicNum() != 6),
         tuple(tuple(j for j, i in enumerate(path, 1)
                     if mol.GetAtomWithIdx(i).GetAtomicNum() == element)
               for element in (8, 16, 7)),
+        tuple(j for j, _ in lambdas),
+        tuple(-b for _, b in lambdas),
     )
 
 
@@ -1619,7 +1635,8 @@ def _replacement_text(mol, path):
     """P-15.4 fixed heteroatom numbering; prefixes follow element seniority."""
     parts = []
     for element, term in ((8, "oxa"), (16, "thia"), (7, "aza")):
-        locs = [str(j) for j, i in enumerate(path, 1)
+        locs = [f"{j}λ{_nonstandard_bonding(mol, i)}" if _nonstandard_bonding(mol, i) else str(j)
+                for j, i in enumerate(path, 1)
                 if mol.GetAtomWithIdx(i).GetAtomicNum() == element]
         if locs:
             parts.append(",".join(locs) + "-" + (MULT[len(locs)] if len(locs) > 1 else "") + term)
