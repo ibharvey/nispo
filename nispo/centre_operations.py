@@ -103,10 +103,11 @@ def _ylium(mol, Chem):
             return None
         return CentreName(name + 'ium', RULE_YLIUM)
     count = _COUNT.get(len(centres))
-    match = re.fullmatch(r'(.*-[\d,]+-)' + (count or '#') + r'yl', name)
-    if not match or match.group(1).count(',') != len(centres) - 1:
+    match = re.fullmatch(r'(.*-)([\d,]+)-' + (count or '#') + r'yl', name)
+    if not match or match.group(2).count(',') != len(centres) - 1:
         return None
-    return CentreName(match.group(1) + _MULT[len(centres)] + '(ylium)', RULE_YLIUM)
+    return CentreName(match.group(1) + match.group(2) + '-' + _MULT[len(centres)] + '(ylium)',
+                      RULE_YLIUM)
 
 
 def _n_class(mol, idx, Chem):
@@ -253,10 +254,322 @@ def _acyl_radical(mol, Chem):
     return None
 
 
+_PREFIX_ANION = {
+    'carboxylic': ((r'(?<![a-z])((?:di|tri|tetra|bis\(|tris\()?)carboxy(?!l)', r'\1carboxylato'),),
+    'sulfonic': ((r'(?<![a-z])((?:di|tri|tetra|bis\(|tris\()?)hydroxysulfonyl', r'\1sulfonato'),
+                 (r'(?<![a-z])((?:di|tri|tetra|bis\(|tris\()?)sulfo(?![nx])', r'\1sulfonato')),
+    'ol': ((r'(?<![a-z])((?:di|tri|tetra|bis\(|tris\()?)hydroxy(?!l)', r'\1oxido'),),
+    'thiol': ((r'(?<![a-z])((?:di|tri|tetra|bis\(|tris\()?)sulfanyl(?![a-z])', r'\1sulfido'),),
+}
+
+
+def _anion_class(mol, atom, Chem):
+    """Class of the acid or hydroxy group whose O-H/S-H the anion lost."""
+    if atom.GetDegree() != 1 or atom.IsInRing():
+        return None
+    bond = atom.GetBonds()[0]
+    if bond.GetBondType() != Chem.BondType.SINGLE:
+        return None
+    host = bond.GetOtherAtom(atom)
+    doubles = [b.GetOtherAtom(host) for b in host.GetBonds()
+               if b.GetBondType() == Chem.BondType.DOUBLE]
+    if atom.GetAtomicNum() == 16:
+        return 'thiol' if host.GetAtomicNum() == 6 and not doubles else None
+    if atom.GetAtomicNum() != 8:
+        return None
+    if host.GetAtomicNum() == 6:
+        if not doubles and not any(b.GetBondType() == Chem.BondType.TRIPLE for b in host.GetBonds()):
+            if any(n.GetAtomicNum() not in (1, 6) for n in host.GetNeighbors() if n.GetIdx() != atom.GetIdx()):
+                return None
+            # Alkoxides keep their alkoxy-derived names (propoxide, P-72.2.2.2).
+            return 'ol' if host.GetIsAromatic() else None
+        if (len(doubles) == 1 and doubles[0].GetAtomicNum() == 8 and not host.IsInRing()
+                and sum(n.GetAtomicNum() == 8 for n in host.GetNeighbors()) == 2):
+            return 'carboxylic'
+        return None
+    if (host.GetAtomicNum() == 16 and len(doubles) == 2
+            and all(d.GetAtomicNum() == 8 for d in doubles) and host.GetDegree() == 4):
+        return 'sulfonic'
+    return None
+
+
+_IDE_ELEMENTS = {6, 14, 15, 32, 33, 50, 82}
+_CONTRACTED_YL = (('silyl', 'silan'), ('germyl', 'german'), ('stannyl', 'stannan'),
+                  ('plumbyl', 'plumban'), ('methyl', 'methan'), ('phenyl', 'benzen'))
+
+
+def _carbanion(mol, Chem, charged):
+    """P-72.2.2.1: hydron loss from a parent hydride, named from the radical
+    of the same graph with each yl ending changed to ide."""
+    centres = []
+    for atom in charged:
+        neutral = _NEUTRAL_VALENCE.get(atom.GetAtomicNum())
+        if (atom.GetAtomicNum() not in _IDE_ELEMENTS or atom.GetFormalCharge() != -1
+                or atom.GetTotalValence() != neutral - 1):
+            return None
+        centres.append(atom.GetIdx())
+    working = Chem.RWMol(mol)
+    for idx in centres:
+        atom = working.GetAtomWithIdx(idx)
+        atom.SetFormalCharge(0)
+        atom.SetNumRadicalElectrons(1)
+        atom.SetNoImplicit(True)
+    radical = working.GetMol()
+    try:
+        Chem.SanitizeMol(radical)
+    except Exception:
+        return None
+    name = _engine_name(radical)
+    if not name:
+        return None
+    if len(centres) == 1:
+        for short, full in _CONTRACTED_YL:
+            if name.endswith(short) and not name.endswith('-' + short):
+                return CentreName(name[:-len(short)] + full + 'ide', 'P-72.2.2.1')
+        if name.endswith('anyl'):
+            return CentreName(name[:-2] + 'ide', 'P-72.2.2.1')
+        if not re.search(r'-\d+[a-z]?(?:\(\d+H\))?-yl$', name):
+            return None
+        return CentreName(name[:-2] + 'ide', 'P-72.2.2.1')
+    count = _COUNT.get(len(centres))
+    match = re.fullmatch(r'(.*-)([\d,]+)-' + (count or '#') + r'yl', name)
+    if not match or match.group(2).count(',') != len(centres) - 1:
+        return None
+    return CentreName(match.group(1) + match.group(2) + '-' + count + 'ide', 'P-72.2.2.1')
+
+
+def _anion(mol, Chem):
+    """P-72.2.2: anions from acids and hydroxy compounds by hydron loss."""
+    charged = [a for a in mol.GetAtoms() if a.GetFormalCharge()]
+    if all(a.GetAtomicNum() in _IDE_ELEMENTS for a in charged):
+        if any(a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
+            return None
+        return _carbanion(mol, Chem, charged)
+    if any(a.GetFormalCharge() != -1 or a.GetNumRadicalElectrons() or a.GetTotalNumHs()
+           for a in charged):
+        return None
+    if any(a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
+        return None
+    classes = {}
+    for atom in charged:
+        kind = _anion_class(mol, atom, Chem)
+        if kind is None:
+            return None
+        classes.setdefault(kind, []).append(atom.GetIdx())
+    working = Chem.RWMol(mol)
+    for atom in charged:
+        a = working.GetAtomWithIdx(atom.GetIdx())
+        a.SetFormalCharge(0)
+        a.SetNumExplicitHs(1)
+        a.SetNoImplicit(True)
+    neutral = working.GetMol()
+    try:
+        Chem.SanitizeMol(neutral)
+    except Exception:
+        return None
+    # Each anion class must be wholly ionized, so that every suffix or prefix
+    # of that class in the neutral name refers to an anionic group.
+    for kind, members in classes.items():
+        same = [a.GetIdx() for a in neutral.GetAtoms() if a.GetAtomicNum() in (8, 16)
+                and a.GetTotalNumHs() == 1 and _anion_class(neutral, a, Chem) == kind]
+        if sorted(same) != sorted(members):
+            return None
+    name = _engine_name(neutral)
+    if not name or ' ' in name.replace(' acid', ''):
+        return None
+    changed = set()
+    match = re.fullmatch(r'(.*?)((?:di|tri|tetra)?)((?:carboxylic|sulfonic|[a-z]*oic|[a-z]+ic) acid)', name)
+    if match:
+        kind = 'sulfonic' if match.group(3).startswith('sulfonic') else 'carboxylic'
+        if kind not in classes:
+            return None
+        name = match.group(1) + match.group(2) + match.group(3)[:-len('ic acid')] + 'ate'
+        changed.add(kind)
+    else:
+        for kind, word in (('thiol', 'thiol'), ('ol', 'ol')):
+            if not name.endswith(word) or kind not in classes:
+                continue
+            stem = name[:-len(word)]
+            if kind == 'ol' and stem.endswith('thi'):
+                break
+            if kind == 'ol' and stem.endswith('phen') and len(classes['ol']) == 1:
+                name = stem + 'oxide'
+            else:
+                count = next((k for k, v in _COUNT.items() if stem.endswith(v)), None)
+                if count:
+                    name = stem[:-len(_COUNT[count])] + _MULT[count] + '(' + word + 'ate)'
+                elif stem.endswith('-') or stem[-1:].isalpha():
+                    name = stem + word + 'ate'
+                else:
+                    return None
+            changed.add(kind)
+            break
+    if not changed:
+        return None
+    for kind in classes:
+        for pattern, replacement in _PREFIX_ANION.get(kind, ()):
+            name, n = re.subn(pattern, replacement, name)
+            if n:
+                changed.add(kind)
+    if set(classes) - changed:
+        return None
+    return CentreName(name, 'P-72.2.2')
+
+
+_UNIT_NAMES = {
+    # P-71.4 / P-72.6 / P-73.6 multiplicative names: terminal operation units
+    # (SMILES with the attachment as *) and the name cited after bis(...).
+    '[O]*': 'oxyl', '[S]*': 'sulfanyl', '[Se]*': 'selanyl', '[Te]*': 'tellanyl',
+    '[O]O*': 'peroxyl', '[CH2]*': 'methyl', '[SiH2]*': 'silyl',
+    '[O+]*': 'oxylium', '[S+]*': 'sulfanylium', '[Se+]*': 'selanylium',
+    '[Te+]*': 'tellanylium', '[S+]S*': 'disulfanylium', '[Se+][Se]*': 'diselanylium',
+    'O=[S+](*)=O': 'dioxo-λ6-sulfanylium',
+    '[CH2-]*': 'methanide', '[SiH2-]*': 'silanide', '[GeH2-]*': 'germanide',
+    '[PH-]*': 'phosphanide', '[AsH-]*': 'arsanide', '[SbH-]*': 'stibanide',
+    '[PH3+]*': 'phosphanium', '[AsH3+]*': 'arsanium', '[SbH3+]*': 'stibanium',
+}
+
+
+_UNIT_KEYS = None
+
+
+def _unit(mol, centre, others, Chem):
+    """Atoms of the terminal unit around ``centre`` and its cut bond."""
+    from rdkit.Chem import rdmolops
+    target = min(others, key=lambda o: len(rdmolops.GetShortestPath(mol, centre, o)))
+    path = list(rdmolops.GetShortestPath(mol, centre, target))
+    cut = 0
+    if mol.GetAtomWithIdx(centre).GetAtomicNum() != 6:
+        while (cut + 1 < len(path)
+               and mol.GetAtomWithIdx(path[cut + 1]).GetAtomicNum() in (8, 16)
+               and not mol.GetAtomWithIdx(path[cut + 1]).IsInRing()
+               and mol.GetAtomWithIdx(path[cut + 1]).GetDegree() == 2):
+            cut += 1
+    inner, outer = path[cut], path[cut + 1]
+    seen, stack = {inner}, [inner]
+    while stack:
+        atom = mol.GetAtomWithIdx(stack.pop())
+        for n in atom.GetNeighbors():
+            i = n.GetIdx()
+            if i in seen or (atom.GetIdx() == inner and i == outer):
+                continue
+            seen.add(i)
+            stack.append(i)
+    if outer in seen:
+        return None
+    return frozenset(seen), inner, outer
+
+
+def _multiplied(mol, Chem):
+    centres = [a for a in mol.GetAtoms() if a.GetFormalCharge() or a.GetNumRadicalElectrons()]
+    if len(centres) < 2 or len(centres) > 4:
+        return None
+    signature = {(a.GetAtomicNum(), a.GetFormalCharge(), a.GetNumRadicalElectrons(),
+                  a.GetTotalNumHs()) for a in centres}
+    if len(signature) != 1:
+        return None
+    ids = [a.GetIdx() for a in centres]
+    units, attachments, unit_smiles = set(), [], set()
+    for idx in ids:
+        found = _unit(mol, idx, [o for o in ids if o != idx], Chem)
+        if found is None:
+            return None
+        atoms, inner, outer = found
+        if atoms & units:
+            return None
+        units |= atoms
+        attachments.append(outer)
+        piece = Chem.RWMol()
+        index = {}
+        for a in sorted(atoms):
+            source = mol.GetAtomWithIdx(a)
+            new = Chem.Atom(source.GetAtomicNum())
+            new.SetFormalCharge(source.GetFormalCharge())
+            new.SetNumRadicalElectrons(source.GetNumRadicalElectrons())
+            new.SetNumExplicitHs(source.GetTotalNumHs())
+            new.SetNoImplicit(True)
+            index[a] = piece.AddAtom(new)
+        dummy = piece.AddAtom(Chem.Atom(0))
+        for bond in mol.GetBonds():
+            b, e = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+            if b in index and e in index:
+                piece.AddBond(index[b], index[e], bond.GetBondType())
+        piece.AddBond(index[inner], dummy, Chem.BondType.SINGLE)
+        try:
+            unit_smiles.add(Chem.MolToSmiles(piece.GetMol()))
+        except Exception:
+            return None
+    if len(unit_smiles) != 1:
+        return None
+    global _UNIT_KEYS
+    if _UNIT_KEYS is None:
+        _UNIT_KEYS = {}
+        for key, value in _UNIT_NAMES.items():
+            parsed = Chem.MolFromSmiles(key)
+            if parsed is not None:
+                _UNIT_KEYS[Chem.MolToSmiles(parsed)] = value
+    unit_key = unit_smiles.pop()
+    unit_name = _UNIT_KEYS.get(unit_key)
+    if unit_name is None:
+        # A substituted carbanion unit: name it with its attachment as H.
+        capped = Chem.MolFromSmiles(unit_key.replace('*', '[H]'))
+        if capped is None:
+            return None
+        capped = Chem.RemoveHs(capped)
+        unit_name = _engine_name(capped)
+        if not unit_name.endswith('methanide') or unit_name == 'methanide':
+            return None
+    if unit_name in ('methyl', 'methanide') and any(
+            not mol.GetAtomWithIdx(a).IsInRing() for a in attachments):
+        # Centres on an acyclic carbon linker belong to the chain parent.
+        return None
+    # The linker, as a radical at each attachment, names the multiplying prefix.
+    keep = [a for a in range(mol.GetNumAtoms()) if a not in units]
+    linker = Chem.RWMol()
+    index = {}
+    for a in keep:
+        source = mol.GetAtomWithIdx(a)
+        new = Chem.Atom(source.GetAtomicNum())
+        new.SetFormalCharge(source.GetFormalCharge())
+        new.SetIsAromatic(source.GetIsAromatic())
+        new.SetNumExplicitHs(source.GetTotalNumHs())
+        new.SetNoImplicit(True)
+        new.SetNumRadicalElectrons(attachments.count(a))
+        index[a] = linker.AddAtom(new)
+    for bond in mol.GetBonds():
+        b, e = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+        if b in index and e in index:
+            linker.AddBond(index[b], index[e], bond.GetBondType())
+    linker_mol = linker.GetMol()
+    try:
+        Chem.SanitizeMol(linker_mol)
+    except Exception:
+        return None
+    if any(a.GetFormalCharge() for a in linker_mol.GetAtoms()):
+        return None
+    prefix = _engine_name(linker_mol)
+    match = re.fullmatch(r'benzene-(\d,\d)-diyl', prefix)
+    if match:
+        prefix = match.group(1) + '-phenylene'
+    match = re.fullmatch(r'(cyclo[a-z]+)ylidene', prefix)
+    if match and len(set(attachments)) == 1:
+        prefix = match.group(1) + 'ane-1,1-diyl'
+    if not re.search(r'(?:-[\d,]+-(?:di|tri|tetra)yl|phenylene|dicarbonyl)$', prefix):
+        return None
+    k = len(ids)
+    multiplier = (_COUNT[k] + unit_name) if unit_name == 'methyl' else (_MULT[k] + '(' + unit_name + ')')
+    return CentreName('(' + prefix + ')' + multiplier, 'P-71.4/P-72.6/P-73.6')
+
+
 def centre_operation_name(mol, Chem):
-    """Return a :class:`CentreName` for a supported cation or N radical."""
+    """Return a :class:`CentreName` for a supported ion or radical."""
     if mol is None or len(Chem.GetMolFrags(mol)) != 1 or not _plain(mol):
         return None
     if any(a.GetFormalCharge() for a in mol.GetAtoms()):
-        return _ylium(mol, Chem)
-    return _n_radical(mol, Chem) or _acyl_radical(mol, Chem)
+        if all(a.GetFormalCharge() <= 0 for a in mol.GetAtoms()):
+            found = _anion(mol, Chem)
+        else:
+            found = _ylium(mol, Chem)
+    else:
+        found = _n_radical(mol, Chem) or _acyl_radical(mol, Chem)
+    return found or _multiplied(mol, Chem)
