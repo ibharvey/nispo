@@ -34,11 +34,18 @@ cases. Each measured change adds a point to the chart.
 - Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
   code unchanged; later files are this fork's changes, each with its change from the run before).
 - History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv).
-- To add a run: `python tools/bluebook_baseline.py --suite PATH --label NAME --opsin OPSIN_JAR`
-  (needs read access to the private suite and an OPSIN 2.9.0 jar), then
-  `python tools/bluebook_progress.py add NAME --note "..." --fork-checks PASSED/TOTAL`,
+- Before merging a change: `python tools/release_check.py --suite PATH --opsin OPSIN_JAR`
+  (needs read access to the private suite and an OPSIN 2.9.0 jar). It runs the fork's tests
+  in full and fast mode, scores `origin/main` and the working tree side by side on the same
+  machine, and fails if a previously passing case is lost, the round trip drops (outside the
+  band), or naming is slower in every paired timing run. It prints only counts.
+- To add a run: `python tools/bluebook_baseline.py --suite PATH --label NAME --opsin OPSIN_JAR`,
+  then `python tools/bluebook_progress.py add NAME --note "..." --fork-checks PASSED/TOTAL`,
   which appends to the history and redraws the chart. Timings are only comparable between
   runs on the same machine with the same `--jobs`.
+- The chart is drawn only from the history. The history merges line by line, so after a
+  merge run `python tools/bluebook_progress.py chart` and commit what it writes;
+  `chart --check` fails if the committed chart is out of date.
 
 ### Name forms OPSIN 2.9 cannot read
 

@@ -50,10 +50,10 @@ def git_head(path: Path) -> str:
         return "unknown"
 
 
-def namer_tree_clean() -> bool:
+def namer_tree_clean(root: Path = REPO_ROOT) -> bool:
     """True when nispo/ has no uncommitted changes, so the fork commit describes the namer."""
     try:
-        out = subprocess.run(["git", "-C", str(REPO_ROOT), "status", "--porcelain", "--", "nispo"],
+        out = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--", "nispo"],
                              check=True, capture_output=True, text=True).stdout
         return out.strip() == ""
     except Exception:
@@ -184,6 +184,8 @@ def opsin_roundtrip(jar: str, inputs: list[str], names: list[str],
         "opsin": jar_path.name,
         "comparison": "RDKit canonical isomeric SMILES of OPSIN's parse vs the input",
     }
+    per_case = {i: ok for i, ok in zip(named, back)}
+    out["_per_case"] = per_case
     if preferred is not None:
         missed = [(i, smi) for i, smi, ok in zip(named, parsed, back) if not ok]
         standard = _opsin_parse(jar_path, [preferred[i] for i, _ in missed])
@@ -191,6 +193,7 @@ def opsin_roundtrip(jar: str, inputs: list[str], names: list[str],
         for (i, smi), std in zip(missed, standard):
             if not (std and _canonical(std) == canon_in[i]):
                 unreadable += 1
+                per_case[i] = "standard_name_unreadable"
             elif smi:
                 breaks += 1
             else:
@@ -217,14 +220,29 @@ def main(argv=None) -> int:
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--opsin", help="path to an OPSIN jar (or set NISPO_OPSIN_JAR); also scores "
                     "how many of NISPO's names OPSIN parses back to the input structure")
+    ap.add_argument("--fork", type=Path, default=REPO_ROOT,
+                    help="checkout of this fork whose nispo/ is scored (default: this one); "
+                    "used by tools/release_check.py to score the old main from a worktree")
+    ap.add_argument("--cases-out", type=Path,
+                    help="PRIVATE per-case results (suite names and SMILES) for "
+                    "tools/release_check.py; must be outside every fork checkout")
     args = ap.parse_args(argv)
+    fork = args.fork.expanduser().resolve()
+    if args.cases_out is not None:
+        target = args.cases_out.expanduser().resolve()
+        for root in {REPO_ROOT, fork}:
+            if target.is_relative_to(root):
+                fail(f"--cases-out {target} is inside {root}; suite cases must never be "
+                     "written into the fork. Use a temporary directory.")
 
     suite, tmp = find_suite(args)
     spec, cov = load_suite(suite)
     suite_commit = git_head(suite)
 
-    sys.path.insert(0, str(REPO_ROOT))
+    sys.path.insert(0, str(fork))
     import nispo
+    if not Path(nispo.__file__).resolve().is_relative_to(fork):
+        fail(f"imported nispo from {nispo.__file__}, not from {fork}")
     import rdkit
 
     cases = spec.all_cases()
@@ -252,6 +270,13 @@ def main(argv=None) -> int:
     opsin_jar = args.opsin or os.environ.get("NISPO_OPSIN_JAR") or os.environ.get("OPSIN_JAR")
     roundtrip = opsin_roundtrip(opsin_jar, [c.smiles for c in cases], got,
                                 [c.name for c in cases]) if opsin_jar else None
+    per_case_rt = roundtrip.pop("_per_case") if roundtrip else {}
+    if args.cases_out is not None:
+        args.cases_out.parent.mkdir(parents=True, exist_ok=True)
+        args.cases_out.write_text(json.dumps([
+            {"section": c.section, "smiles": c.smiles, "expected": c.name, "got": g,
+             "ok": g == c.name, "roundtrip": per_case_rt.get(i)}
+            for i, (c, g) in enumerate(zip(cases, got))], ensure_ascii=False) + "\n")
 
     per_chapter = defaultdict(Counter)
     for c, ok, tol in zip(cases, exact, tolerant):
@@ -281,8 +306,8 @@ def main(argv=None) -> int:
     out = {
         "label": args.label,
         "date_utc": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "fork_commit": git_head(REPO_ROOT),
-        "fork_namer_uncommitted_changes": not namer_tree_clean(),
+        "fork_commit": git_head(fork),
+        "fork_namer_uncommitted_changes": not namer_tree_clean(fork),
         "suite_repo": SUITE_URL,
         "suite_commit": suite_commit,
         "nispo_version": getattr(nispo, "__version__", "unknown"),

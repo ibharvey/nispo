@@ -7,7 +7,10 @@ the README. Only aggregate numbers are used: overall and per-chapter counts.
 
 Usage:
     python tools/bluebook_progress.py add LABEL [--note TEXT]   # append a run to the history
-    python tools/bluebook_progress.py chart                     # redraw the chart
+    python tools/bluebook_progress.py chart [--check]           # redraw (or check) the chart
+
+After a merge, history.csv needs no hand edits (it merges line by line); run `chart` and
+commit progress.svg as generated. A conflict in progress.svg is resolved the same way.
     python tools/bluebook_progress.py compare OLD NEW           # markdown: change from OLD to NEW
 
 Files:
@@ -45,10 +48,22 @@ def load_run(label: str) -> dict:
 
 
 def read_history() -> list[dict]:
+    """Rows of history.csv, one per label, oldest first.
+
+    history.csv merges line by line (.gitattributes: merge=union), so after two branches
+    each add a run it can hold both rows in either order, a repeated header, or an older
+    copy of a re-scored label. Reading normalises all of that: the chart is a pure function
+    of this list, and `chart` rewrites the file in this normal form.
+    """
     if not HISTORY.exists():
         return []
     with HISTORY.open(newline="", encoding="utf-8") as fh:
-        return list(csv.DictReader(fh))
+        rows = [r for r in csv.DictReader(fh) if r.get("label") and r["label"] != "label"]
+    latest: dict[str, dict] = {}
+    for r in rows:
+        if r["label"] not in latest or r["date_utc"] >= latest[r["label"]]["date_utc"]:
+            latest[r["label"]] = {k: (r.get(k) or "") for k in FIELDS}
+    return sorted(latest.values(), key=lambda r: r["date_utc"])
 
 
 def write_history(rows: list[dict]) -> None:
@@ -124,6 +139,8 @@ def cmd_chart(args=None) -> None:
     rows = read_history()
     if not rows:
         sys.exit("error: history is empty; add a run first")
+    if not (args is not None and getattr(args, "check", False)):
+        write_history(rows)
     W = 800
     left, right = 60, 190
     pw = W - left - right
@@ -286,7 +303,14 @@ def cmd_chart(args=None) -> None:
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
            f'viewBox="0 0 {W} {H}" font-family="Helvetica, Arial, sans-serif" font-size="12">',
            f'<rect width="{W}" height="{H}" fill="#ffffff"/>', *svg_body, "</svg>"]
-    CHART.write_text("\n".join(svg) + "\n", encoding="utf-8")
+    text = "\n".join(svg) + "\n"
+    if args is not None and getattr(args, "check", False):
+        if not CHART.exists() or CHART.read_text(encoding="utf-8") != text:
+            sys.exit(f"error: {CHART.name} is not the chart drawn from history.csv; "
+                     "run: python tools/bluebook_progress.py chart")
+        print(f"{CHART.name} matches history.csv", file=sys.stderr)
+        return
+    CHART.write_text(text, encoding="utf-8")
     print(f"wrote {CHART}", file=sys.stderr)
 
 
@@ -345,7 +369,11 @@ def main(argv=None) -> int:
     a.add_argument("--note", help="short description of the change, e.g. 'suffix choice fix'")
     a.add_argument("--fork-checks", help="the fork's own OPSIN checks for this commit, as passed/total")
     a.set_defaults(func=cmd_add)
-    c = sub.add_parser("chart", help="redraw the chart from the history")
+    c = sub.add_parser("chart", help="redraw the chart from the history (also tidies "
+                       "history.csv after a line-by-line merge)")
+    c.add_argument("--check", action="store_true",
+                   help="change nothing; fail if progress.svg differs from the chart drawn "
+                   "from history.csv")
     c.set_defaults(func=cmd_chart)
     d = sub.add_parser("compare", help="print a markdown comparison of two scored runs")
     d.add_argument("old")
