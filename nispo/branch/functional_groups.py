@@ -645,6 +645,11 @@ def _phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
     return ligand_text + "phosphoryl" if ligand_text else ""
 
 
+# OPSIN 2.9 cannot read hydroxyphosphonoyl, so it waits for Ian's call on
+# names that are correct but don't round-trip (as with phanes).
+_HYDROXYPHOSPHONOYL = False
+
+
 def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
     """Keep two proved neutral P(III/V) ligands inside one P component.
 
@@ -667,7 +672,7 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
             for n in others
             if n.GetAtomicNum() == 8 and n.GetDegree() == 1 and not n.GetFormalCharge()
             and not n.GetIsotope())
-        if kinds == [(1.0, 1), (2.0, 0)]:
+        if kinds == [(1.0, 1), (2.0, 0)] and _HYDROXYPHOSPHONOYL:
             return 'hydroxyphosphonoyl'
         return ''
     if (atom.GetAtomicNum() != 15 or atom.IsInRing() or atom.GetFormalCharge()
