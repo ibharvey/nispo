@@ -157,6 +157,10 @@ def _n_radical(mol, Chem):
     kind = kinds.pop()
     if kind == 'imine' and lost != 1:
         return None
+    if lost == 2 and any(n.IsInRing() for a in radicals for n in a.GetNeighbors()):
+        # Bounded to the acyclic hosts the source shows (butan-2-aminylidene);
+        # ring-attached nitrenes keep the azanylidene prefix construction.
+        return None
     centres = {a.GetIdx() for a in radicals}
     # Every nitrogen that the closed-shell suffix could cite must be a centre,
     # so the suffix count proves which atoms the operation applies to.
