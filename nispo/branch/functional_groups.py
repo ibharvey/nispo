@@ -647,7 +647,7 @@ def _phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
 
 # OPSIN 2.9 cannot read hydroxyphosphonoyl, so it waits for Ian's call on
 # names that are correct but don't round-trip (as with phanes).
-_HYDROXYPHOSPHONOYL = False
+_HYDROXYPHOSPHONOYL = True
 
 
 def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
