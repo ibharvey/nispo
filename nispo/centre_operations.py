@@ -704,6 +704,10 @@ def _cation_as_prefix(mol, Chem, negative, cation):
     if best is None:
         return None
     name, link, rest, keep = best
+    if re.search(r'aminiumyl$', name):
+        # The 2013 aminiumyl prefix (N,N-dimethylethanaminiumyl) is not read by
+        # OPSIN 2.9; it waits on a decision about OPSIN-unreadable names.
+        return None
     working = Chem.RWMol(mol)
     iodine = working.AddAtom(Chem.Atom(53))
     working.AddBond(link, iodine, Chem.BondType.SINGLE)
