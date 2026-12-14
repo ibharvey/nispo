@@ -30,7 +30,7 @@ from rdkit import Chem
         "C[n+]1cccc(-c2nnn[n-]2)c1", "C[n+]1cccc(-c2nn[n-]n2)c1",
         "C[n+]1cccc(-c2[n-]c3cc(F)ccc3n2)c1", "C[n+]1cccc(-c2cc3ccccc3[n-]2)c1",
         "C[n+]1cccc(-c2ccc3[n-]nnc3c2)c1", "C[n+]1cccc(-c2ccc3n[n-]nc3c2)c1",
-        "c1ccccc1S(=O)(C)=[NH+]CC(=O)[O-]", "CC=[N+](C)[CH-]c1ccccc1",
+        "c1ccccc1S(=O)(C)=[NH+]CC(=O)[O-]",
         "[CH2-][P+](C)(C)c1ccc(F)cc1", "CC[CH-][S+](C)c1ccccc1",
         "CC[CH-][O+](C)c1ccccc1", "c1ccccc1[CH-][Se+](C)C",
         "CC[CH-][Te+](C)c1ccccc1", "C[CH-][As+](C)(C)c1ccccc1",
@@ -48,3 +48,16 @@ def test_charged_graph_survives_naming(naming, assert_graphs, structures):
     names = naming.names(inputs)
     assert all(names)
     assert_graphs(inputs, names, raw_only=True)
+
+
+# P-73.1/P-74.2 iminiumyl prefixes are the standard form, but OPSIN 2.9 cannot
+# read them, so this ylide is checked for a deterministic name, not a round trip.
+@pytest.mark.current_only
+def test_iminiumyl_ylide_is_named(naming):
+    smiles = "CC=[N+](C)[CH-]c1ccccc1"
+    mol = Chem.MolFromSmiles(smiles)
+    reordered = Chem.RenumberAtoms(mol, tuple(reversed(range(mol.GetNumAtoms()))))
+    inputs = [smiles, Chem.MolToSmiles(reordered, canonical=False, isomericSmiles=True)]
+    names = naming.names(inputs)
+    assert all(names)
+    assert names[0] == names[1]

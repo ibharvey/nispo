@@ -8,7 +8,10 @@ defined in the 2013 IUPAC Recommendations (the "Blue Book"), while keeping what 
 already does well:
 
 - **Preferred names:** more cases named exactly as the Blue Book prefers.
-- **Round trip:** names that OPSIN parses back to the same structure; this must not fall.
+- **Round trip:** names that OPSIN parses back to the same structure; true breaks (OPSIN reads
+  the name but gets another structure) must not grow. OPSIN is not the gold standard: a name
+  the Blue Book prefers goes through even when OPSIN 2.9 cannot read it, and those forms are
+  listed below.
 - **Speed:** time per molecule in full and fast mode; this must not grow noticeably.
 
 Progress is measured against a private test suite in which every case is tagged with the
@@ -23,7 +26,7 @@ cases. Each measured change adds a point to the chart.
 - The shaded band on the round-trip panel counts cases where OPSIN 2.9 cannot get the
   structure back from the suite's own preferred IUPAC name, so no correctly named case there can
   complete the round trip with this OPSIN (examples: phane names, P-26; radicals such as
-  aminylidene and acyl radicals, P-71; 2013 forms such as phenarsazine). Names that OPSIN reads
+  aminylidene and acyl radicals, P-71; 2013 forms such as phenazarsinine; full list below). Names that OPSIN reads
   but turns into another structure are counted separately as true breaks: 41 in oxpig's code,
   10 now. Every run in the history was renamed at its own commit to fill in these counts.
 - The round-trip dip at the `phane-fix` run (2,327 to 2,308) is not a structure break: the band
@@ -36,6 +39,33 @@ cases. Each measured change adds a point to the chart.
   `python tools/bluebook_progress.py add NAME --note "..." --fork-checks PASSED/TOTAL`,
   which appends to the history and redraws the chart. Timings are only comparable between
   runs on the same machine with the same `--jobs`.
+
+### Name forms OPSIN 2.9 cannot read
+
+These are Blue Book preferred-name forms that OPSIN 2.9.0 cannot turn back into the right
+structure, even from the suite's own preferred name. This fork writes them anyway, so a correct
+name here lowers the round-trip count and lands in the chart's shaded band. They are problems
+for OPSIN, not for the names. Counts are suite cases on 2026-12-14; "named" is how many this
+fork already names exactly.
+
+| Name form | Blue Book sections | Cases | Named |
+|---|---|---|---|
+| Radicals and bare substituent groups (methyl, acyl, aminyl, oxyl, ylidene) | P-70, P-71 | 105 | 80 |
+| Ions and zwitterions: -iumyl, -ylium, -idyl, -uidyl, iminiumyl, nitrilium prefixes | P-72 to P-75, P-77 | 52 | 25 |
+| Phane names (benzenacyclophanes and heterophanes) | P-26, P-31, P-44.2, P-51, P-52, P-62.2, P-63.2 | 33 | 24 |
+| Stereodescriptors r/s, seqCis/seqTrans, Ξ | P-46, P-91, P-92 | 22 | 10 |
+| Chalcogen peroxols (OS-thioperoxol and similar) and their anions | P-33, P-56, P-63, P-72 | 18 | 15 |
+| Isotope descriptors on suffixes and nuclide names | P-81, P-82, P-84 | 14 | 8 |
+| Ring assemblies and spiro names with superscript locants or bracketed components | P-16.2, P-31.1, P-51, P-52 | 10 | 1 |
+| Bridged fused names with composite bridges | P-44.2 | 2 | 0 |
+| phenazarsinine, phenazaphosphinine (2013 forms) | P-25.2.2 | 2 | 2 |
+| hydroxyphosphonoyl prefix | P-42 | 1 | 1 |
+| Single cases (dithioic acid parentheses, carboperoxothioic OO-acid, silane and phosphorus ring stems, λ2 amines) | P-13, P-43, P-52, P-61 | 6 | 1 |
+| **Total** | | **265** | **167** |
+
+Also written although no suite case uses them yet: ring names with aluma and indiga (P-22.2;
+OPSIN reads these terms only in Hantzsch-Widman names). The chart's band counts only the
+cases whose name from this fork also fails the round trip, so it is smaller than this total.
 
 All credit for NISPO itself goes to its authors at oxpig. The original BSD 3-Clause license
 and notices are kept unchanged in [`LICENSE`](LICENSE) and
