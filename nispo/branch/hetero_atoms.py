@@ -1234,6 +1234,13 @@ def _retained_single_ligand_amino_prefix(mol, amino_idx: int, parent_idx: int, n
         "propionyl": "propionamido",
         "trifluoroacetyl": "trifluoroacetamido",
         "valeryl": "valeramido",
+        # P-66.1.1.4.3: preferred acylamino prefixes from systematic acyls.
+        "propanoyl": "propanamido",
+        "butanoyl": "butanamido",
+        "pentanoyl": "pentanamido",
+        "2-methylpropanoyl": "(2-methylpropanamido)",
+        "2,2-dimethylpropanoyl": "(2,2-dimethylpropanamido)",
+        "prop-2-enoyl": "(prop-2-enamido)",
     }
     if name in acyl_amides:
         return acyl_amides[name]

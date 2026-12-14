@@ -4619,6 +4619,17 @@ def _group14_hydroxyhydride_name(carbon_names: Sequence[str], parent: str, hydro
 
 
 def _substituted_onium_name(names: Sequence[str], parent: str) -> str:
+    # P-16.5.1 / P-14.5.4: unlocanted prefixes on a mononuclear parent are
+    # enclosed where they would otherwise run together (dimethyl(propanoyl)).
+    from ..formatting import format_prefixes
+    if (parent and names and all(names)
+            and not any(_needs_substituent_parentheses(name) for name in names)
+            and not any(_needs_repeated_onium_substituent_parentheses(name, count)
+                        for name, count in Counter(names).items() if count > 1)):
+        text = format_prefixes([('', name) for name in names],
+                               omit_locants=True, separate_unlocanted=True)
+        if text:
+            return text + parent
     counts = Counter(names)
     terms = []
     for name in sorted(counts):

@@ -39,6 +39,7 @@ from .naming_result import SelectionLimitation
 # P-51 search. A decline leaves multiplication/replacement eligibility intact.
 PRINCIPAL_SELECTION_STAGES = (
     ("phane-parent-method", "_phane_parent_method"),
+    ("centre-operation-method", "_centre_operation_method"),
     ("native-ocene-parent-method", "_native_ocene_parent_method"),
     ("preferred-functional-class-method", "_preferred_functional_class_method"),
     ("full-bluebook-frontier", "_full_bluebook_frontier"),
@@ -117,6 +118,7 @@ PRINCIPAL_SELECTION_STAGES = (
 )
 
 _ION_COMPONENT_STAGES = frozenset({
+    'centre-operation-method',
     'preferred-functional-class-method',
     'full-bluebook-frontier',
     'source-general-pin-method',
@@ -2022,6 +2024,20 @@ class PrincipalSelectionPipeline:
             output_name=decision.name,
             direct_route='phane_parent:' + decision.rule,
             atom_locants=decision.atom_locants)
+
+    def _centre_operation_method(self, b, stage):
+        """P-73.2 ylium cations and P-71.3.2 nitrogen radicals by suffix operation."""
+        from .centre_operations import centre_operation_name
+
+        decision = centre_operation_name(b.mol, b.Chem)
+        if decision is None:
+            return None
+        if b.ctx.telemetry is not None:
+            b.ctx.telemetry.naming_method_selected_rule[decision.rule] += 1
+        return PrincipalDecision(
+            stage, PrincipalRequirement('centre-operation'),
+            output_name=decision.name,
+            direct_route='centre_operation:' + decision.rule)
 
     def _linear_phane_parent_method(self, b, stage):
         from .linear_phane_methods import linear_phane_frontier

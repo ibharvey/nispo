@@ -1843,7 +1843,9 @@ def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
         if alpha_stereo:
             name = alpha_stereo + name
     retained = _retained_carbonyl_prefix(name)
-    if retained and mol.GetAtomWithIdx(parent_idx).GetAtomicNum()==8:
+    if retained:
+        # P-65.1.7.2.2: propionyl, butyryl, valeryl, isobutyryl, pivaloyl and
+        # acryloyl are not used in preferred names, whatever the acyl is on.
         from ..component_vocabulary import preferred_acyl_component
         retained=preferred_acyl_component(retained)
     if retained:
