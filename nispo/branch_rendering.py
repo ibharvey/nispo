@@ -940,7 +940,7 @@ def _retained_alkoxycarbonyl_prefix(mol, idx: int, parent_idx: int) -> PrefixCan
     names = {
         "methyl": "methoxycarbonyl",
         "ethyl": "ethoxycarbonyl",
-        "benzyl": "benzyloxycarbonyl",
+        "benzyl": "(benzyloxy)carbonyl",
         "t-butyl": "tert-butoxycarbonyl",
     }
     name = names.get(text)

@@ -1952,6 +1952,12 @@ def _branch_rule_sets() -> dict[str, tuple[BranchRuleSet, ...]]:
                 BranchRuleSpec(_resource_prefix),
             ),
         ),
+        "Te": (
+            (
+                BranchRuleSpec(_selenium_prefix),
+                BranchRuleSpec(_resource_prefix),
+            ),
+        ),
         "Li": (
             (
                 BranchRuleSpec(_metal_prefix),

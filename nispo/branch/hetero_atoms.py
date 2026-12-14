@@ -1116,6 +1116,10 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
             return f"N-{enclose_complete_name_unit(names[0])}amino"
         if has_ligand_marks(names[0]):
             return enclose_complete_name_unit(names[0]) + "amino"
+        from ..formatting import _substituted_heteroatom_prefix
+        if _substituted_heteroatom_prefix(names[0]) or names[0] == "benzyloxy":
+            # P-16.5.1.1: a compound ligand (selanylsulfanyl) is enclosed.
+            return enclose_complete_name_unit(names[0]) + "amino"
         return names[0] + "amino"
     names = tuple(_multiligand_amino_safe_name(name) for name in names)
     counts = Counter(names)
@@ -1248,8 +1252,8 @@ def _retained_single_ligand_amino_prefix(mol, amino_idx: int, parent_idx: int, n
         return name[:-len("acetyl")] + "acetamido"
     if name in {"boc", "tert-butoxycarbonyl"} and _bocamino_prefix_allowed(mol, amino_idx, parent_idx):
         return "(tert-butoxycarbonyl)amino"
-    if name in {"cbz", "benzyloxycarbonyl"}:
-        return "(benzyloxycarbonyl)amino"
+    if name in {"cbz", "benzyloxycarbonyl", "(benzyloxy)carbonyl"}:
+        return "[(benzyloxy)carbonyl]amino"
     if name == "fmoc":
         return "fmocamino"
     if name in {"carbamyl", "carbamoyl"}:
@@ -1294,7 +1298,9 @@ def _bocamino_prefix_allowed(mol, amino_idx: int, parent_idx: int) -> bool:
 
 
 def _needs_explicit_n_ligand_name(name: str) -> bool:
-    return name.endswith(("carbonyl", "formyl")) or name in {"chloroformyl", "fluoroformyl", "bromoformyl", "iodoformyl"}
+    return name.endswith(("carbonyl", "formyl")) or name in {"chloroformyl", "fluoroformyl", "bromoformyl", "iodoformyl",
+                                                                "carbonofluoridoyl", "carbonochloridoyl",
+                                                                "carbonobromidoyl", "carbonoiodidoyl"}
 
 
 def _azanidyl_prefix(mol, idx: int, parent_idx: int) -> str:

@@ -261,6 +261,14 @@ def _safe_substituted_alkoxy_stem(stem: str) -> bool:
 
 
 
+_CHALCOGEN_OXO = re.compile(r'(thi|selen|tellur)oxo')
+_CHALCOGEN_YLIDENE = {'thi': 'sulfanylidene', 'selen': 'selanylidene', 'tellur': 'tellanylidene'}
+
+
+def _chalcogen_ylidene(name):
+    return _CHALCOGEN_OXO.sub(lambda m: _CHALCOGEN_YLIDENE[m.group(1)], name)
+
+
 def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bool = False,
                     omit_locants: bool = False, hierarchical_enclosures: bool = False,
                     citation_order: Sequence[str] | None = None,
@@ -270,6 +278,15 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
     ``separate_unlocanted`` is for independently cited substituents whose
     attachment locants were omitted, rather than other unlocanted grammars.
     """
+    if (type(prefixes) in (list, tuple)
+            and any(type(row) in (list, tuple) and len(row) == 2 and type(row[1]) is str
+                    and _CHALCOGEN_OXO.search(row[1]) for row in prefixes)):
+        # P-64.6.1: sulfanylidene, selanylidene and tellanylidene are the
+        # preferred prefixes (thioxo, selenoxo, telluroxo are not used in
+        # PINs); rename before alphanumerical ordering.
+        prefixes = type(prefixes)((loc, _chalcogen_ylidene(name)) for loc, name in prefixes)
+        if citation_order is not None:
+            citation_order = [_chalcogen_ylidene(name) for name in citation_order]
     if not prefixes:
         if citation_order is None:
             return ""
@@ -840,7 +857,28 @@ def _is_composite_substituent_name(name: str) -> bool:
         return True
     if name.endswith(("acetyl", "benzoyl", "formyl")):
         return True
+    if _substituted_heteroatom_prefix(name):
+        return True
     return name.endswith("amino") and _has_leading_multiplier(name)
+
+
+_HETEROATOM_PREFIX_ENDINGS = ('sulfanyl', 'selanyl', 'tellanyl', 'sulfinyl', 'sulfonyl',
+                              'amino', 'oxy', 'carbonothioyl', 'carbonoselenoyl')
+
+
+@lru_cache(maxsize=4096)
+def _substituted_heteroatom_prefix(name: str) -> bool:
+    """P-16.5.1.1: a substituted heteroatom prefix is a compound prefix.
+
+    The leading part must itself end like a complete substituent prefix
+    (methyl, ethoxy, selanyl, acetyl), so hydride chains such as disulfanyl
+    and unsubstituted prefixes are not affected.
+    """
+    for ending in _HETEROATOM_PREFIX_ENDINGS:
+        if name.endswith(ending) and len(name) > len(ending):
+            head = name[:-len(ending)]
+            return head.endswith(('yl', 'oxy', 'amino')) and head not in {'carbonyl', 'sulfonyl', 'sulfinyl'}
+    return False
 
 
 @lru_cache(maxsize=1024)

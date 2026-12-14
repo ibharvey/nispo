@@ -114,3 +114,40 @@ def characteristic_sulfur_prefix(mol, Chem, root, blocked, atoms):
         'sulfamoyl', tuple(mapping.items()), frozenset(mapping), tuple(prefixes),
         frozenset(embedded), systematic_parent=True, nitrogen_site_locants=True))
     return name, atoms if name else frozenset()
+
+
+_HEAVY_CHALCOGEN_STEMS = {34: ('selanyl', 'selenono', 'selenino'),
+                          52: ('tellanyl', 'tellurono', 'tellurino')}
+
+
+def characteristic_heavy_chalcogen_prefix(mol, Chem, root, blocked, atoms):
+    """P-65.3.2.3/P-35: -SeH, -Se(O)2OH, -Se(O)OH (and Te) on carbon.
+
+    Returns ``(prefix, atoms)`` for selanyl, selenono and selenino (tellanyl,
+    tellurono, tellurino), or ``None`` for any other selenium/tellurium unit.
+    """
+    atom = mol.GetAtomWithIdx(root)
+    stems = _HEAVY_CHALCOGEN_STEMS.get(atom.GetAtomicNum())
+    if stems is None or atom.IsInRing() or mol.GetAtomWithIdx(blocked).GetAtomicNum() != 6:
+        return None
+    if mol.GetBondBetweenAtoms(root, blocked).GetBondTypeAsDouble() != 1:
+        return None
+    neighbors = [a for a in atom.GetNeighbors() if a.GetAtomicNum() > 1]
+    others = [a for a in neighbors if a.GetIdx() != blocked]
+    oxo = [a for a in others if a.GetAtomicNum() == 8 and a.GetDegree() == 1
+           and mol.GetBondBetweenAtoms(root, a.GetIdx()).GetBondTypeAsDouble() == 2]
+    hydroxy = [a for a in others if a.GetAtomicNum() == 8 and a.GetDegree() == 1
+               and mol.GetBondBetweenAtoms(root, a.GetIdx()).GetBondTypeAsDouble() == 1
+               and a.GetTotalNumHs() == 1]
+    if not others and atom.GetTotalNumHs() == 1:
+        name, unit = stems[0], {root}
+    elif len(hydroxy) == 1 and len(oxo) in (1, 2) and len(others) == 1 + len(oxo) \
+            and not atom.GetTotalNumHs():
+        name, unit = stems[1 if len(oxo) == 2 else 2], {root, *(a.GetIdx() for a in oxo + hydroxy)}
+    else:
+        return None
+    if set(atoms) != unit or any(
+            mol.GetAtomWithIdx(i).GetFormalCharge() or mol.GetAtomWithIdx(i).GetIsotope()
+            or mol.GetAtomWithIdx(i).GetNumRadicalElectrons() for i in unit):
+        return None
+    return name, atoms

@@ -260,6 +260,12 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
         alk = branch_prefix(mol, heavy[0], idx) or substituent_from_root(mol, heavy[0], idx)
         if not alk:
             return ""
+        if (double_o and mol.GetAtomWithIdx(heavy[0]).GetAtomicNum() != 6 and alk[0] in "([{"
+                and not alk[-1] in ")]}"):
+            # P-16.5.1.1: a compound ligand such as (acetyloxy)amino is
+            # enclosed before sulfinyl/sulfonyl.
+            from ..prefix_presentation import enclose_complete_name_unit
+            alk = enclose_complete_name_unit(alk)
         suffix = _sulfur_oxo_substituent_suffix(double_o)
         return _apply_sulfinyl_stereo(mol, idx, double_o, alk + suffix) if suffix else ""
     return ""
@@ -868,16 +874,24 @@ def _is_tert_butyl_ligand(mol, carbon_idx: int, center_idx: int) -> bool:
     return all(_is_terminal_methyl_ligand(mol, methyl_idx, carbon_idx) for methyl_idx in methyls)
 
 
+_HEAVY_CHALCOGEN_WORDS = {
+    "Se": ("selenoxo", "selanyl", "selenono", "selenino"),
+    "Te": ("telluroxo", "tellanyl", "tellurono", "tellurino"),
+}
+
+
 def _selenium_prefix(mol, idx: int, parent_idx: int) -> str:
+    """Se and Te prefixes (P-63.1.5, P-65.3.2.3: selenono, selenino)."""
     atom = mol.GetAtomWithIdx(idx)
-    if atom.GetSymbol() != "Se" or atom.GetFormalCharge() != 0:
+    words = _HEAVY_CHALCOGEN_WORDS.get(atom.GetSymbol())
+    if words is None or atom.GetFormalCharge() != 0:
         return ""
     parent_bond = mol.GetBondBetweenAtoms(idx, parent_idx)
     if parent_bond is None:
         return ""
     if parent_bond.GetBondType() == Chem.BondType.DOUBLE:
         heavy = [nbr.GetIdx() for nbr in atom.GetNeighbors() if nbr.GetIdx() != parent_idx]
-        return "selenoxo" if not heavy else ""
+        return words[0] if not heavy else ""
     if parent_bond.GetBondType() != Chem.BondType.SINGLE:
         return ""
     heavy = [
@@ -886,9 +900,22 @@ def _selenium_prefix(mol, idx: int, parent_idx: int) -> str:
         if nbr.GetIdx() != parent_idx and nbr.GetAtomicNum() > 1
     ]
     if not heavy:
-        return "selanyl"
+        return words[1] if atom.GetTotalValence() == 2 else ""
+    oxo = [i for i in heavy if mol.GetAtomWithIdx(i).GetAtomicNum() == 8
+           and mol.GetAtomWithIdx(i).GetDegree() == 1
+           and mol.GetBondBetweenAtoms(idx, i).GetBondType() == Chem.BondType.DOUBLE]
+    hydroxy = [i for i in heavy if mol.GetAtomWithIdx(i).GetAtomicNum() == 8
+               and mol.GetAtomWithIdx(i).GetDegree() == 1
+               and mol.GetAtomWithIdx(i).GetTotalNumHs() == 1
+               and not mol.GetAtomWithIdx(i).GetFormalCharge()
+               and mol.GetBondBetweenAtoms(idx, i).GetBondType() == Chem.BondType.SINGLE]
+    if (len(hydroxy) == 1 and len(oxo) in (1, 2) and len(heavy) == 1 + len(oxo)
+            and not atom.GetTotalNumHs()):
+        return words[2] if len(oxo) == 2 else words[3]
+    if atom.GetTotalValence() != 2:
+        return ""
     ligand_text = _substituent_ligand_text(mol, heavy, idx)
-    return ligand_text + "selanyl" if ligand_text else ""
+    return ligand_text + words[1] if ligand_text else ""
 
 
 def _substituted_hydride_prefix(mol, ligand_indices: Sequence[int], center_idx: int, suffix: str) -> str:
@@ -958,7 +985,10 @@ def _phosphoryl_ligand_unit(ligand: str) -> str:
 
 
 def _needs_complex_phosphoryl_ligand(ligand: str) -> bool:
-    return "-" in ligand or ligand[:1].isdigit() or ligand.startswith("(")
+    if "-" in ligand or ligand[:1].isdigit() or ligand.startswith("("):
+        return True
+    from ..formatting import _substituted_heteroatom_prefix
+    return _substituted_heteroatom_prefix(ligand) or ligand == 'benzyloxy'
 
 
 def _phosphoryl_ligand_sort_key(ligand: str) -> tuple[int, str]:
@@ -1748,11 +1778,67 @@ def _acyl_halide_prefix(mol, idx: int, parent_idx: int) -> str:
     if len(halogens) != 1:
         return ""
     return {
-        "F": "fluorocarbonyl",
-        "Cl": "chloroformyl",
-        "Br": "bromocarbonyl",
-        "I": "iodocarbonyl",
+        # P-65.2.1.5: carbonochloridoyl (not chloroformyl, chlorocarbonyl).
+        "F": "carbonofluoridoyl",
+        "Cl": "carbonochloridoyl",
+        "Br": "carbonobromidoyl",
+        "I": "carbonoiodidoyl",
     }.get(halogens[0], "")
+
+
+_CHALCOGENO_ACYL = {16: "carbonothioyl", 34: "carbonoselenoyl", 52: "carbonotelluroyl"}
+
+
+def _heteroacyl_carbon_prefix(mol, idx: int, parent_idx: int) -> str:
+    """P-65.2.1.5/P-65.2.1.6 acyl prefixes on a heteroatom-substituted carbon.
+
+    X=C(-L)- with X = S, Se, Te gives (L)carbonothioyl (methoxycarbonothioyl,
+    hydroxycarbonothioyl); HN=C(OH)- and H2N-N=C(OH)- give
+    C-hydroxycarbonimidoyl and C-hydroxycarbonohydrazonoyl.  Returns "" for
+    anything else, so the general writers still decide.
+    """
+    atom = mol.GetAtomWithIdx(idx)
+    if atom.IsInRing() or atom.GetTotalNumHs() or atom.GetDegree() != 3:
+        return ""
+    double = [b.GetOtherAtom(atom) for b in atom.GetBonds()
+              if b.GetBondType() == Chem.BondType.DOUBLE]
+    single = [b.GetOtherAtom(atom) for b in atom.GetBonds()
+              if b.GetBondType() == Chem.BondType.SINGLE and b.GetOtherAtomIdx(idx) != parent_idx]
+    if len(double) != 1 or len(single) != 1:
+        return ""
+    partner, ligand = double[0], single[0]
+    if (partner.GetFormalCharge() or ligand.GetFormalCharge() or partner.GetIsotope()
+            or ligand.GetIsotope() or ligand.GetAtomicNum() not in (8, 16, 34, 52)
+            or ligand.IsInRing()):
+        return ""
+    hydroxy = (ligand.GetAtomicNum() == 8 and ligand.GetDegree() == 1
+               and ligand.GetTotalNumHs() == 1)
+    ending = _CHALCOGENO_ACYL.get(partner.GetAtomicNum())
+    if ending is not None:
+        if partner.GetDegree() != 1:
+            return ""
+        if ligand.GetDegree() == 1:
+            # Thioacid groups (-C(=S)OH, -C(=S)SH) stay with the acid writers.
+            return ""
+        else:
+            text = branch_prefix(mol, ligand.GetIdx(), idx)
+            if not text or "hydroxy" in text:  # peroxy acids stay with the acid writers
+                return ""
+            from ..formatting import _prefix_needs_parentheses
+            if _prefix_needs_parentheses(text) or text.startswith("("):
+                from ..prefix_presentation import enclose_complete_name_unit
+                text = enclose_complete_name_unit(text)
+        return text + ending
+    if partner.GetAtomicNum() != 7 or not hydroxy or partner.IsInRing():
+        return ""
+    if partner.GetDegree() == 1 and partner.GetTotalNumHs() == 1:
+        return "C-hydroxycarbonimidoyl"
+    others = [n for n in partner.GetNeighbors() if n.GetIdx() != idx]
+    if (partner.GetDegree() == 2 and not partner.GetTotalNumHs() and len(others) == 1
+            and others[0].GetAtomicNum() == 7 and others[0].GetDegree() == 1
+            and others[0].GetTotalNumHs() == 2 and not others[0].GetFormalCharge()):
+        return "C-hydroxycarbonohydrazonoyl"
+    return ""
 
 
 def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
@@ -1775,7 +1861,9 @@ def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
         heavy.append(nidx)
     if has_double_o and not heavy:
         return "formyl" if _formyl_prefix_allowed(mol, idx, parent_idx) else ""
-    if not has_double_o or len(heavy) != 1:
+    if not has_double_o:
+        return _heteroacyl_carbon_prefix(mol, idx, parent_idx)
+    if len(heavy) != 1:
         return ""
     if _is_carboxylate_carbon(mol, idx) and _atom_has_multiple_bond_outside(mol, parent_idx, idx):
         return "1-oxido-1-oxo-methyl"
@@ -1858,6 +1946,12 @@ def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
         from ..prefix_presentation import enclose_complete_name_unit
 
         name = enclose_complete_name_unit(name)
+    else:
+        from ..formatting import _substituted_heteroatom_prefix
+        if _substituted_heteroatom_prefix(name) or name == "benzyloxy":
+            # P-16.5.1.1: a compound ligand (acetylsulfanyl) is enclosed.
+            from ..prefix_presentation import enclose_complete_name_unit
+            name = enclose_complete_name_unit(name)
     return name + "carbonyl"
 
 
@@ -2445,7 +2539,7 @@ def _retained_alkoxycarbonyl_prefix(
     return {
         "t-butyl": "tert-butoxycarbonyl",
         "tert-butyl": "tert-butoxycarbonyl",
-        "benzyl": "benzyloxycarbonyl",
+        "benzyl": "(benzyloxy)carbonyl",
     }.get(alkyl, "")
 
 

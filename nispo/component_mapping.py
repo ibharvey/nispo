@@ -1642,6 +1642,10 @@ def _mapped_branch(mol, Chem, root, blocked, *, mapped_cyclic_only=False):
         from .sulfur_prefixes import characteristic_sulfur_prefix
         typed=characteristic_sulfur_prefix(mol,Chem,root,blocked,atoms)
         if typed is not None:return typed
+    if mol.GetAtomWithIdx(root).GetAtomicNum() in (34, 52):
+        from .sulfur_prefixes import characteristic_heavy_chalcogen_prefix
+        typed=characteristic_heavy_chalcogen_prefix(mol,Chem,root,blocked,atoms)
+        if typed is not None:return typed
     if mol.GetAtomWithIdx(root).GetAtomicNum()==7 and any(
         b.GetBondTypeAsDouble()==2 and b.GetOtherAtom(mol.GetAtomWithIdx(root)).GetAtomicNum()==6
         for b in mol.GetAtomWithIdx(root).GetBonds()):

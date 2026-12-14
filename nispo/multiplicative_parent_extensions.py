@@ -130,6 +130,7 @@ def _assembly_name(parent, locant, bridge, count=2, *, mononuclear=False, stereo
     multiplier = {2:'bis', 3:'tris', 4:'tetrakis'}[count] if complex_parent else MULT[count]
     suffix = multiplier + (enclose_name_unit(parent) if enclosed else parent)
     simple = {'methylene', 'oxy', 'peroxy', 'sulfanediyl', 'disulfanediyl', 'azanediyl',
+              'diselanediyl', 'ditellanediyl', 'phosphoryl', 'phosphorothioyl', 'phosphoroselenoyl',
               'diazenediyl', 'selanediyl', 'tellanediyl', 'sulfinyl', 'sulfonyl',
               'seleninyl', 'selenonyl', 'tellurinyl', 'telluronyl'}
     from .naming_methods import _LINK_HYDRIDES

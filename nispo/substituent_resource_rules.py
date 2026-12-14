@@ -52,6 +52,7 @@ def _preferred_resource_substituent_name(name: str) -> str:
         "acetenyl": "ethynyl",
         "prenyl": "3-methylbut-2-en-1-yl",
         "benzyloxycarbonyl": "cbz",
+        "(benzyloxy)carbonyl": "cbz",
         "carbbenzoxy": "cbz",
         "carbmethoxy": "methoxycarbonyl",
         "carbethoxy": "ethoxycarbonyl",

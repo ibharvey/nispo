@@ -62,7 +62,7 @@ def systematic_component_spelling(name: str) -> str:
     if "chinolin" in name:
         name = name.replace("hydro-chinolin]", "hydroquinoline]").replace("chinolin", "quinolin")
     if "cbz" in name:
-        name = _CBZ.sub("(benzyloxycarbonyl)", name)
+        name = _CBZ.sub("[(benzyloxy)carbonyl]", name)
     if "fmoc" in name:
         name = _FMOC.sub("[(9H-fluoren-9-ylmethoxy)carbonyl]", name)
     if "ylcarbonyl" in name:

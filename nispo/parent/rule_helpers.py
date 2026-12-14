@@ -3696,6 +3696,7 @@ _SINGLE_RING_ESTER_SUFFIX_OWNERS = {
     "tert-butyloxycarbonyl": "tert-butyl",
     "boc": "tert-butyl",
     "benzyloxycarbonyl": "benzyl",
+    "(benzyloxy)carbonyl": "benzyl",
     "carbbenzoxy": "benzyl",
     "cbz": "benzyl",
     "phenoxycarbonyl": "phenyl",

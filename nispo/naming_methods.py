@@ -41,7 +41,7 @@ from .formatting import (COMPLEX_MULT, format_prefixes, multiplied_suffix, join_
 
 
 _FUNCTIONS = frozenset({"acid", "amide", "ester", "nitrile"})
-_LINK_ELEMENTS = frozenset({6, 7, 8, 16})
+_LINK_ELEMENTS = frozenset({6, 7, 8, 16, 34, 52})
 _LINK_HYDRIDES = {14: 'silane', 32: 'germane', 50: 'stannane', 82: 'plumbane',
                   15: 'phosphane', 33: 'arsane', 51: 'stibane', 83: 'bismuthane'}
 
@@ -1764,7 +1764,9 @@ def _block_name(element, size, *, outward=False):
         locs = f"{size},1" if outward else f"1,{size}"
         return ROOTS[size] + "ane-" + locs + "-diyl"
     return {(8, 1): "oxy", (8, 2): "peroxy", (16, 1): "sulfanediyl",
-            (16, 2): "disulfanediyl", (7, 1): "azanediyl"}.get((element, size), "")
+            (16, 2): "disulfanediyl", (7, 1): "azanediyl",
+            (34, 1): "selanediyl", (34, 2): "diselanediyl",
+            (52, 1): "tellanediyl", (52, 2): "ditellanediyl"}.get((element, size), "")
 
 
 def _mononuclear_linker(mol, scope, center, count=2):
@@ -1802,6 +1804,17 @@ def _mononuclear_linker(mol, scope, center, count=2):
             return {16: 'sulfanediyl', 34: 'selanediyl', 52: 'tellanediyl'}[element]
         return _OXIDE_PREFIX.get((element, len(inside)), ('', ''))[1]
 
+    if element == 15 and count == 3 and len(inside) == 1 and len(scope) == 2:
+        # P-15.3/P-67.1.4: P(=O) and P(=S) joining three ports are
+        # phosphoryl and phosphorothioyl (3,3',3''-phosphoryltribenzoic acid).
+        chalcogen = inside[0].GetOtherAtom(atom)
+        word = {8: 'phosphoryl', 16: 'phosphorothioyl', 34: 'phosphoroselenoyl'}.get(
+            chalcogen.GetAtomicNum())
+        if (word and inside[0].GetBondTypeAsDouble() == 2 and chalcogen.GetDegree() == 1
+                and not chalcogen.GetFormalCharge() and not atom.GetFormalCharge()
+                and not atom.GetTotalNumHs() and not atom.IsInRing()):
+            return word
+        return ''
     from rdkit import Chem
     from .component_mapping import mapped_general_branch
 
@@ -2225,7 +2238,8 @@ def _mapped_connector_name(mol, Chem, scope, units):
                 arm_body = _connector_arm_name(mol, arms[0][:-1])
                 if arm_body or len(arms[0]) == 1:
                     return _central_connector(mol, Chem, frozenset({path[mid]}), (path[mid],) * 2,
-                                              'bis' + enclose_name_unit(arm_body + 'nitrilo'))
+                                              ('bis' + enclose_name_unit(arm_body + 'nitrilo')
+                                               if arm_body else 'dinitrilo'))  # P-15.3: methylenedinitrilo
 
     options = [(scope, ports, '')]
     arm = ()
