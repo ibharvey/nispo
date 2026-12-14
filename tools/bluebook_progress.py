@@ -18,6 +18,7 @@ Files:
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import csv
 import json
 import sys
@@ -123,11 +124,23 @@ def cmd_chart(args=None) -> None:
     rows = read_history()
     if not rows:
         sys.exit("error: history is empty; add a run first")
-    W = 760
-    left, right = 60, 160
+    W = 800
+    left, right = 60, 190
     pw = W - left - right
     n = len(rows)
-    xs = [left + (pw * (i + 0.5) / n) for i in range(n)]
+    # A real time axis: each run sits at the time it was scored, so many runs on one day
+    # stay in order without crowding labels; ticks mark days only.
+    times = [_dt.datetime.strptime(r["date_utc"], "%Y-%m-%dT%H:%M:%SZ") for r in rows]
+    span = max((times[-1] - times[0]).total_seconds(), 3600.0)
+    pad = max(span * 0.04, 1800.0)
+    t_lo = times[0] - _dt.timedelta(seconds=pad)
+    t_hi = times[-1] + _dt.timedelta(seconds=pad)
+    total = (t_hi - t_lo).total_seconds()
+
+    def tx(t):
+        return left + pw * (t - t_lo).total_seconds() / total
+
+    xs = [tx(t) for t in times]
     svg_body: list[str] = []
 
     def panel(top, ph, title, subtitle, lo, hi, ticks, fmt):
@@ -189,9 +202,6 @@ def cmd_chart(args=None) -> None:
                 chapter_series.setdefault(ch, []).append((xs[i], 100 * k / m))
     for j, (ch, pts) in enumerate(sorted(chapter_series.items(), key=lambda kv: int(kv[0][2:]))):
         series(y1, pts, CHAPTER_COLOURS[j % len(CHAPTER_COLOURS)], 1.5, ch, 2.5, pct_fmt)
-    for x, v in overall:
-        svg_body.append(f'<text x="{x:.1f}" y="{y1(v) - 9:.1f}" text-anchor="middle" '
-                        f'font-weight="bold" fill="#111">{v:.1f}%</text>')
     legend(top1)
 
     # Panel 2: OPSIN round trip, with a band on top for cases whose standard name OPSIN
@@ -231,10 +241,6 @@ def cmd_chart(args=None) -> None:
         breaks = _num(rows[-1].get("opsin_true_breaks"))
         if breaks is not None:
             legend_rows[-1].append((f"True breaks: {int(breaks)}", band_colour, 0, "", ""))
-    for x, v in rt:
-        if v is not None:
-            svg_body.append(f'<text x="{x:.1f}" y="{y2(v) + 16:.1f}" text-anchor="middle" '
-                            f'fill="#0072B2">{v:.1f}%</text>')
     legend(top2)
 
     # Panel 3: speed.
@@ -255,15 +261,27 @@ def cmd_chart(args=None) -> None:
                lambda v: f"{v:.1f} ms", dash)
     legend(top3)
 
-    # Shared x labels under the last panel.
+    # Shared x axis under the last panel: a line at each midnight (UTC) through every panel,
+    # and each day's date centred on its part of the axis.
     base = top3 + ph3
-    for i, r in enumerate(rows):
-        svg_body.append(f'<text x="{xs[i]:.1f}" y="{base + 18}" text-anchor="middle" fill="#222">'
-                        f'{escape(r["label"])}</text>')
-        svg_body.append(f'<text x="{xs[i]:.1f}" y="{base + 33}" text-anchor="middle" fill="#777">'
-                        f'{escape(r["date_utc"][:10])} · {escape(r["fork_commit"])}</text>')
-        svg_body.append(f'<text x="{xs[i]:.1f}" y="{base + 48}" text-anchor="middle" fill="#777">'
-                        f'{escape(r["cases"])} cases</text>')
+    grid = []
+    day = _dt.datetime(t_lo.year, t_lo.month, t_lo.day)
+    while day < t_hi:
+        start, end = max(day, t_lo), min(day + _dt.timedelta(days=1), t_hi)
+        if day > t_lo:
+            grid.append(f'<line x1="{tx(day):.1f}" x2="{tx(day):.1f}" y1="{top1}" y2="{base + 6}" '
+                        'stroke="#bbbbbb" stroke-dasharray="2,3"/>')
+        width = tx(end) - tx(start)
+        if width >= 40:
+            svg_body.append(f'<text x="{(tx(start) + tx(end)) / 2:.1f}" y="{base + 20}" '
+                            f'text-anchor="middle" fill="#222">{day.strftime("%b")} {day.day}</text>')
+        day += _dt.timedelta(days=1)
+    svg_body[:0] = grid
+    svg_body.append(f'<line x1="{left}" x2="{left + pw}" y1="{base}" y2="{base}" stroke="#999"/>')
+    for x in xs:
+        svg_body.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{base}" y2="{base + 5}" stroke="#555"/>')
+    svg_body.append(f'<text x="{left}" y="{base + 40}" fill="#777">Each tick is one scored run, '
+                    f'at its time (UTC); run names and commits are in history.csv.</text>')
     H = base + 62
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
            f'viewBox="0 0 {W} {H}" font-family="Helvetica, Arial, sans-serif" font-size="12">',

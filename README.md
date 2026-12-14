@@ -17,7 +17,7 @@ chapter and per Blue Book section number, plus the round-trip share and timings 
 cases. Each measured change adds a point to the chart.
 
 <p align="center">
-  <img src="benchmarks/bluebook/progress.svg" alt="For each measured version of this fork: share of Blue Book test suite cases named exactly (overall and by chapter), share of names OPSIN parses back to the same structure, and naming time per molecule" width="760">
+  <img src="benchmarks/bluebook/progress.svg" alt="Over time, for each measured version of this fork: share of Blue Book test suite cases named exactly (overall and by chapter), share of names OPSIN parses back to the same structure with a band for cases whose standard name OPSIN cannot read, and naming time per molecule" width="800">
 </p>
 
 - The shaded band on the round-trip panel counts cases where OPSIN 2.9 cannot get the
