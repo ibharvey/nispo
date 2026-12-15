@@ -19,7 +19,7 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Chemistry",
 ]
 dependencies = [
-  "rdkit>=2024.9.6",
+  "rdkit==2026.9.3",
 ]
 
 [project.optional-dependencies]
