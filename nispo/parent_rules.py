@@ -6794,8 +6794,8 @@ def _charged_ligand_parent_name(ligands: Sequence[str], parent: str) -> str:
         if not unit:
             return ""
         if pieces and not unit.endswith((")", "]", "}")):
-            # P-16.5.1: a later prefix on a mononuclear parent is enclosed,
-            # (cyclopentanecarbonyl)di(methyl)oxidanium, ethyl(methyl)...
+            # P-16.5.1: on a mononuclear parent, prefixes after the first
+            # are enclosed in parentheses, also when multiplied.
             multiplier = MULT.get(count) if count > 1 else ""
             unit = f"{multiplier}({ligand})"
         pieces.append(unit)

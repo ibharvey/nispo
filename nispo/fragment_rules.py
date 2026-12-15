@@ -43,6 +43,8 @@ class FragmentAssemblyRule:
         neutral_halide_names: list[str] = []
         anions: list[str] = []
 
+        named_charges: list[int] = []
+        cation_charges: list[int] = []
         for fragment in fragments:
             halide_anion = single_atom_halide_anion_name(fragment)
             if halide_anion is not None:
@@ -61,6 +63,7 @@ class FragmentAssemblyRule:
             cation = single_atom_cation_name(fragment, self.Chem)
             if cation is not None:
                 cations.append(cation)
+                cation_charges.append(sum(a.GetFormalCharge() for a in fragment.GetAtoms()))
                 continue
             polyatomic = common_polyatomic_fragment_name(fragment, self.Chem)
             if polyatomic:
@@ -74,7 +77,14 @@ class FragmentAssemblyRule:
             if not name:
                 return ""
             named_fragments.append(name)
+            named_charges.append(sum(a.GetFormalCharge() for a in fragment.GetAtoms()))
 
+        if (len(cations) == 1 and len(named_fragments) == 1 and not anions
+                and not neutral_halide_suffixes and cation_charges == [1]
+                and named_charges == [-1]):
+            # P-72.2: a monovalent cation and a monovalent anion named by
+            # the engine form one two-word salt name.
+            return f"{cations[0]} {named_fragments[0]}"
         if len(named_fragments) == 1 and neutral_halide_suffixes and not anions and not cations:
             return _salt_name(named_fragments[0], neutral_halide_suffixes)
         if len(named_fragments) == 1 and anions and not neutral_halide_suffixes and not cations:

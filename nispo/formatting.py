@@ -433,10 +433,72 @@ def _multiplied_prefix_unit_name(name: str) -> str:
     return match.group(1)
 
 
+_HYDROGEN_NUCLIDE_PREFIX = re.compile(
+    r"(?:^|-)(?P<locants>\d+(?:,\d+)*)-(?:di|tri|tetra|penta|hexa)?(?P<kind>deuterio|tritio)(?=-|$)")
+
+
+def _nuclide_entry_key(entry: str):
+    match = re.search(r"(\d+)([A-Z][a-z]?)\d*$", entry)
+    if match is None:
+        return ("", 0, entry)
+    return (match.group(2), int(match.group(1)), entry)
+
+
+def _hydrogen_nuclide_descriptor(prefix_text: str, parent: str):
+    """P-82.2.1: in a preferred IUPAC name an isotopically substituted
+    hydrogen is cited as a nuclide descriptor before the parent, not as a
+    deuterio or tritio prefix."""
+    if "deuterio" not in prefix_text and "tritio" not in prefix_text:
+        return prefix_text, parent
+    if not re.match(r"[a-z(]", parent):
+        return prefix_text, parent
+    entries = []
+    pieces = []
+    last = 0
+    for match in _HYDROGEN_NUCLIDE_PREFIX.finditer(prefix_text):
+        before = prefix_text[:match.start()]
+        if before.count("(") != before.count(")") or before.count("[") != before.count("]"):
+            return prefix_text, parent
+        locants = match.group("locants").split(",")
+        expected = MULT.get(len(locants), "") if len(locants) > 1 else ""
+        word = prefix_text[match.start():match.end()].lstrip("-")
+        if not word.split("-", 1)[1].startswith(expected + match.group("kind")):
+            return prefix_text, parent
+        mass = "2H" if match.group("kind") == "deuterio" else "3H"
+        entries.append(f"{','.join(sorted(locants, key=int))}-{mass}{len(locants)}")
+        pieces.append(prefix_text[last:match.start()])
+        last = match.end()
+    if not entries:
+        return prefix_text, parent
+    pieces.append(prefix_text[last:])
+    rest = "".join(pieces).strip("-")
+    if "deuterio" in rest or "tritio" in rest:
+        return prefix_text, parent
+    existing = _ISOTOPE_DESCRIPTOR.match(parent)
+    if existing is not None:
+        held = []
+        for part in existing.group(0)[1:-1].split(","):
+            if held and re.fullmatch(r"\d+[a-z]?'*", held[-1]):
+                held[-1] = held[-1] + "," + part
+            else:
+                held.append(part)
+        entries.extend(held)
+        parent = parent[existing.end():]
+    if not re.match(r"[a-z]", parent):
+        return prefix_text, parent if existing is None else existing.group(0) + parent
+    entries.sort(key=_nuclide_entry_key)
+    return rest, "(" + ",".join(entries) + ")" + parent
+
+
 def join_prefix_parent(prefix_text: str, parent: str) -> str:
     parent = preferred_parent_stem(parent)
     if not prefix_text:
         return parent
+    prefix_text, parent = _hydrogen_nuclide_descriptor(prefix_text, parent)
+    if not prefix_text:
+        return parent
+    if parent.startswith("(") and _ISOTOPE_DESCRIPTOR.match(parent) and prefix_text[-1:].isalpha():
+        return prefix_text + parent
     prefix_text = _drop_redundant_parent_leading_locant(prefix_text, parent)
     separator = "" if _can_elide_prefix_parent_hyphen(parent) else "-"
     return f"{prefix_text}{separator}{parent}"
@@ -553,6 +615,9 @@ def complete_parent_name(parent: str) -> str:
 
 
 def _drop_redundant_parent_leading_locant(prefix_text: str, parent: str) -> str:
+    if re.fullmatch(r"methan(?:e|ol|ethiol)", parent) and re.fullmatch(r"1-[a-z]+yl", prefix_text):
+        # A mononuclear parent takes no locant: phenylmethanol (P-14.3.4.1).
+        return prefix_text[2:]
     if parent not in {"benzene", "benzen"}:
         if _can_drop_redundant_leading_one_locant(prefix_text, parent):
             return prefix_text[2:]

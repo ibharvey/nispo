@@ -62,13 +62,13 @@ fork already names exactly.
 | Phane names (benzenacyclophanes and heterophanes) | P-26, P-31, P-44.2, P-51, P-52, P-62.2, P-63.2 | 33 | 24 |
 | Stereodescriptors r/s, seqCis/seqTrans, Ξ | P-46, P-91, P-92 | 22 | 10 |
 | Chalcogen peroxols (OS-thioperoxol and similar) and their anions | P-33, P-56, P-63, P-72 | 18 | 15 |
-| Isotope descriptors on suffixes and nuclide names | P-81, P-82, P-84 | 14 | 8 |
+| Isotope descriptors on suffixes and nuclide names | P-81, P-82, P-84 | 14 | 11 |
 | Ring assemblies and spiro names with superscript locants or bracketed components | P-16.2, P-31.1, P-51, P-52 | 10 | 1 |
 | Bridged fused names with composite bridges | P-44.2 | 2 | 0 |
 | phenazarsinine, phenazaphosphinine (2013 forms) | P-25.2.2 | 2 | 2 |
 | hydroxyphosphonoyl prefix | P-42 | 1 | 1 |
 | Single cases (dithioic acid parentheses, carboperoxothioic OO-acid, silane and phosphorus ring stems, λ2 amines) | P-13, P-43, P-52, P-61 | 6 | 1 |
-| **Total** | | **265** | **168** |
+| **Total** | | **265** | **171** |
 
 Also written although no suite case uses them yet: ring names with aluma and indiga (P-22.2;
 OPSIN reads these terms only in Hantzsch-Widman names). The chart's band counts only the

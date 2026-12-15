@@ -159,7 +159,7 @@ def _n_radical(mol, Chem):
     if kind == 'imine' and lost != 1:
         return None
     if lost == 2 and any(n.IsInRing() for a in radicals for n in a.GetNeighbors()):
-        # Bounded to the acyclic hosts the source shows (butan-2-aminylidene);
+        # Bounded to acyclic hosts, as in the rule's own examples;
         # ring-attached nitrenes keep the azanylidene prefix construction.
         return None
     centres = {a.GetIdx() for a in radicals}
@@ -621,7 +621,7 @@ def _protonated(mol, Chem, atoms):
 
 
 def _cation_in_parent(mol, Chem, anion):
-    """1,1-dimethylpiperidin-1-ium-4-sulfonate: the onium parent keeps the
+    """A ring onium parent with an anionic suffix: the onium parent keeps the
     cationic centre and the anionic group becomes its suffix."""
     kind = _anion_class(mol, anion, Chem)
     pattern = next(((p, suffix) for k, p, suffix in _RING_ANION_PREFIX if k == kind), None)
@@ -688,7 +688,7 @@ def _onium_substituent(mol, Chem, cation, attachment):
 
 
 def _cation_as_prefix(mol, Chem, negative, cation):
-    """3-(N,N-dimethylethanaminiumyl)propanoate: the anion names the parent
+    """An ammonium-type substituent on an anion: the anion names the parent
     and the cationic group is cited as an -iumyl prefix (P-74.1, P-74.2)."""
     if any(a.GetAtomicNum() == 53 for a in mol.GetAtoms()):
         return None
@@ -911,8 +911,7 @@ def _onium_suffix_name(name, kinds):
 
 
 def _onium_suffix(mol, Chem):
-    """N,N,N-trimethyloxolan-3-aminium, propane-1,3-bis(aminium),
-    4-chloroanilinium, propanenitrilium, N,N,N-triethylacetamidium: acyclic
+    """P-73.1.1.2 aminium, anilinium, amidium and nitrilium suffixes: acyclic
     ammonium-type centres on carbon are named from the neutral amine, amide
     or nitrile (one hydrogen, or one duplicated alkyl group, taken off each
     centre) with the suffix changed to its cationic form (P-73.1.1.2)."""

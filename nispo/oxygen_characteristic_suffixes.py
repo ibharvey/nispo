@@ -6,6 +6,7 @@ selected suffix groups and isotopic hydrogens attached directly to those
 oxygens.  Parent selection and skeletal isotope naming remain with callers.
 """
 
+import re
 from dataclasses import dataclass
 
 from .constants import MULT
@@ -388,7 +389,8 @@ def systematic_acid_suffix(mol, base_name, group):
     P-82.2.4 shows ``pentan(3H)oic acid``. The nuclide mass is generic under
     P-82.3; carboxyl-oxygen isotope suffix forms remain outside this grammar.
     """
-    if not base_name.endswith("oic acid") or getattr(group, "kind", None) != "acid":
+    if (not base_name.endswith(("oic acid", "carboxylic acid"))
+            or getattr(group, "kind", None) != "acid"):
         return "", frozenset()
     from .acid_oxygen_isotope_methods import systematic_acid_hydrogen_record
 
@@ -398,6 +400,14 @@ def systematic_acid_suffix(mol, base_name, group):
     mass = record.parts[0][1]
     token = f"({mass}H)"
     boundary = "oic acid"
+    if base_name.endswith("carboxylic acid"):
+        # P-82.2.4: the hydrogen nuclide goes before a carboxylic acid
+        # suffix too; a carbon nuclide already there shares the descriptor.
+        boundary = "carboxylic acid"
+        held = re.search(r"\((\d+C)\)carboxylic acid$", base_name)
+        if held:
+            return (base_name[:held.start()] + f"({held.group(1)},{mass}H)carboxylic acid",
+                    record.owned_atom_ids)
     pos = base_name.rfind(boundary)
     if pos < 0:
         return "", frozenset()

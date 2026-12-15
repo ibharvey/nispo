@@ -75,7 +75,33 @@ def apply_parent_isotopes(mol, name, locants):
         if before.endswith("-") and not before.endswith(")-"):
             before = before[:-1]
         return before + prefix + "-" + name[index:]
-    return name[:index] + prefix + name[index:]
+    before = name[:index]
+    from .formatting import _ISOTOPE_DESCRIPTOR, _nuclide_entry_key
+    # One descriptor carries every nuclide of the parent (P-82.2.1), so a
+    # descriptor already in front of the parent is merged, not repeated.
+    held = [m for m in _ISOTOPE_DESCRIPTOR.finditer(before) if m.end() == len(before)]
+    if held:
+        entries = _merge_descriptor_entries(held[-1].group(0)[1:-1].split(","))
+        if entries is not None:
+            entries = entries + list(plan[0])
+            return before[:held[-1].start()] + "(" + ",".join(
+                sorted(entries, key=_nuclide_entry_key)) + ")" + name[index:]
+    return before + prefix + name[index:]
+
+
+def _merge_descriptor_entries(entries):
+    """Split a joined descriptor back into whole entries; a locant list such
+    as 2,2-2H2 splits on commas, so rejoin locants with their nuclide."""
+    out, pending = [], []
+    for part in entries:
+        if re.fullmatch(r"\d+[a-z]?'*", part):
+            pending.append(part)
+            continue
+        if pending:
+            part = ",".join(pending) + "," + part
+            pending = []
+        out.append(part)
+    return None if pending else out
 
 
 def root_carbon_isotope_is_mapped(name, mass):

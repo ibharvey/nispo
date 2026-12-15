@@ -1654,7 +1654,7 @@ def adjust_ring_parent_for_charge(mol, parent_name: str, seq: Sequence[int], raw
                     and atom.GetTotalValence() == 5 and not atom.GetIsAromatic()
                     and re.fullmatch(r"[a-z]+", stem)):
                 # P-73.1.1.2: a five-bonded ring sulfonium centre carries the
-                # lambda descriptor, 1,1,1-trimethyl-1lambda4-thian-1-ium.
+                # lambda4 descriptor.
                 return f"{loc}λ4-{stem}-{loc}-ium"
             return f"{stem}-{loc}-ium"
         if atom.GetSymbol() != "C" and _is_replacement_heterocycle_parent(parent_name, atom.GetSymbol()):

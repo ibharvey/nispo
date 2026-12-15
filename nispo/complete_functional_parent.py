@@ -5,6 +5,7 @@ owners retain their attachment locants; polyamide N atoms have site locants.
 Unsupported overlapping components and incomplete annotation maps decline.
 """
 
+import re
 from dataclasses import dataclass, field, replace
 from typing import Callable
 
@@ -2710,6 +2711,11 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
                     ending, local_isotopes = systematic_acid_suffix(mol, ending, groups[0])
                     if not ending:
                         return None
+                    if not prefixes:
+                        # An unsubstituted monocycle cites no suffix locant,
+                        # also with a nuclide before the suffix (P-82.2.4).
+                        ending = re.sub(r"^(cyclo[a-z]+ane)-1-(\([^()]*\)carboxylic acid)$",
+                                        r"\1\2", ending)
     retained_acid_evidence = None
     if (ending in {"acetic acid", "acetate"}
             and kind in {"acid", "carboxylate", "ester"}):

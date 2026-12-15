@@ -408,7 +408,11 @@ def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_a
             possible = {locants[i] for i in component.atoms
                         if mol.GetAtomWithIdx(i).GetAtomicNum() > 1
                         and mol.GetAtomWithIdx(i).GetTotalNumHs(includeNeighbors=True)}
-            if len(possible) == 1 and set(positions) == possible:
+            heavy = {i for i in component.atoms if mol.GetAtomWithIdx(i).GetAtomicNum() > 1}
+            if len(possible) == 1 and set(positions) == possible and len(heavy) == 1:
+                # P-82.5.1 keeps the locants on a polynuclear parent even when
+                # one position is the only one left with hydrogen; a
+                # mononuclear parent needs none.
                 locator = ""
             if not component.prefixes and _complete_hydrogen_isotope_scope(
                     mol, component, locants, entries, mass, skeletal_atoms):
@@ -734,6 +738,36 @@ def _mapped_carboxyalkoxy_prefix_text(mol, Chem, component, omit_locants):
         rows, proofs, hierarchical_enclosures=component.systematic_parent)
 
 
+def _isotopic_hydro_prefix(hydro, parent):
+    """P-82.2.3: hydrogen added by a hydro prefix is cited in that prefix
+    when it is a nuclide, di[(2H)hydro]; any further nuclide on those
+    positions stays in the parent's own descriptor."""
+    match = re.fullmatch(r"(\d+(?:,\d+)*)-(di|tetra|hexa|octa)hydro", hydro)
+    if match is None or not parent.startswith(hydro + "("):
+        return parent
+    rest = parent[len(hydro):]
+    from .formatting import _ISOTOPE_DESCRIPTOR
+    descriptor = _ISOTOPE_DESCRIPTOR.match(rest)
+    if descriptor is None:
+        return parent
+    entry = re.fullmatch(r"(\d+(?:,\d+)*)-(\d+)H(\d+)", descriptor.group(0)[1:-1])
+    if entry is None:
+        return parent
+    hydro_locants = match.group(1).split(",")
+    held = entry.group(1).split(",")
+    mass = entry.group(2)
+    remaining = list(held)
+    for loc in hydro_locants:
+        if loc not in remaining:
+            return parent
+        remaining.remove(loc)
+    tail = rest[descriptor.end():]
+    text = f"{match.group(1)}-{match.group(2)}[({mass}H)hydro]"
+    if remaining:
+        text += f"({','.join(remaining)}-{mass}H{len(remaining)})"
+    return text + tail
+
+
 def decorate_component(mol, Chem, component):
     locants = dict(component.atom_locants)
     if (
@@ -979,10 +1013,19 @@ def decorate_component(mol, Chem, component):
             units.sort(key=prefix_alphabetization_key)
             prefix_text=format_prefixes([('',units[0])],omit_locants=True,hierarchical_enclosures=True)+''.join(enclose_name_unit(t) for t in units[1:])
     undecorated = component.parent
+    retained = re.fullmatch(r"\(7-(1[34]C)\)benz(oic acid|onitrile)", parent)
+    if retained and not component.hydro_prefix:
+        # P-82.6.3.2: a nuclide in the carbon that a retained name adds to
+        # benzene is cited on the systematic carboxylic acid or carbonitrile
+        # suffix form instead of the retained name.
+        undecorated = "benzene"
+        parent = "benzene(" + retained.group(1) + ")" + (
+            "carboxylic acid" if retained.group(2) == "oic acid" else "carbonitrile")
     if component.hydro_prefix:
         join = '-' if component.parent[0].isdigit() else ''
         undecorated = component.hydro_prefix+join+component.parent
         parent = component.hydro_prefix+(('' if parts else join))+parent
+        parent = _isotopic_hydro_prefix(component.hydro_prefix, parent)
     if component.systematic_parent:
         # The producer has already typed the parent; internal suffix locants
         # do not create a hyphen before its initial letters (P-16).
@@ -991,6 +1034,9 @@ def decorate_component(mol, Chem, component):
         # descriptor; the old unmodified initial digit must not insert a
         # second hyphen before it. A leading hydro locant still needs its own
         # join, so inspect the actual assembled component's first character.
+        if undecorated == "benzene" and parent == "benzene":
+            from .parent_join_presentation import omit_monosubstituted_benzene_locant
+            prefix_text = omit_monosubstituted_benzene_locant(prefix_text)
         name = prefix_text+('-' if prefix_text and parent[0].isdigit() else '')+parent
     else:
         base = join_prefix_parent(prefix_text, undecorated)
