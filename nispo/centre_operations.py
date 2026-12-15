@@ -770,6 +770,214 @@ def _zwitterion(mol, Chem):
     return found
 
 
+RULE_ONIUM_SUFFIX = 'P-73.1.1.2'
+
+_MULTIPLIER = {1: '', 2: 'di', 3: 'tri', 4: 'tetra', 5: 'penta', 6: 'hexa',
+               7: 'hepta', 8: 'octa', 9: 'nona'}
+_ALKYL = {1: 'methyl', 2: 'ethyl', 3: 'propyl', 4: 'butyl'}
+
+
+def _suffix_n_class(atom):
+    """Classify an acyclic nitrogen bonded only to carbon (and hydrogen) as
+    the nitrogen of an amine, an amide or a nitrile, or None."""
+    if atom.GetAtomicNum() != 7 or atom.IsInRing() or atom.GetIsAromatic():
+        return None
+    heavy = list(atom.GetNeighbors())
+    if not heavy or any(n.GetAtomicNum() != 6 or n.GetFormalCharge() for n in heavy):
+        return None
+    bonds = [b.GetBondTypeAsDouble() for b in atom.GetBonds()]
+    if bonds == [3.0]:
+        return 'nitrile'
+    if any(b != 1.0 for b in bonds):
+        return None
+    acyl = [n for n in heavy
+            if any(b.GetBondTypeAsDouble() == 2.0
+                   and b.GetOtherAtom(n).GetAtomicNum() == 8
+                   and b.GetOtherAtom(n).GetDegree() == 1
+                   for b in n.GetBonds())]
+    if acyl:
+        return 'amide' if len(acyl) == 1 else None
+    if any(n.GetIsAromatic() is False and any(b.GetBondTypeAsDouble() != 1.0
+                                              for b in n.GetBonds())
+           for n in heavy):
+        # Enamine-like or imine-carbon neighbours are not plain amines.
+        return None
+    return 'amine'
+
+
+def _removable_alkyl(mol, atom):
+    """An unbranched acyclic alkyl group on ``atom`` that has an identical
+    twin on the same atom: (first atom index, carbon count), or None."""
+    from rdkit import Chem
+    groups = []
+    for n in atom.GetNeighbors():
+        chain = [n]
+        prev, cur = atom, n
+        ok = True
+        while True:
+            if cur.GetAtomicNum() != 6 or cur.IsInRing() or cur.GetFormalCharge() \
+                    or cur.GetIsAromatic() or cur.GetNumRadicalElectrons():
+                ok = False
+                break
+            if any(b.GetBondTypeAsDouble() != 1.0 for b in cur.GetBonds()):
+                ok = False
+                break
+            nxt = [x for x in cur.GetNeighbors() if x.GetIdx() != prev.GetIdx()]
+            if not nxt:
+                break
+            if len(nxt) != 1:
+                ok = False
+                break
+            prev, cur = cur, nxt[0]
+            chain.append(cur)
+        if ok and len(chain) in _ALKYL:
+            groups.append((n.GetIdx(), len(chain), [c.GetIdx() for c in chain]))
+    for i, (start, size, chain) in enumerate(groups):
+        if any(size == other[1] for j, other in enumerate(groups) if j != i):
+            return start, size, chain
+    return None
+
+
+def _add_n_locants(name, alkyl, labels):
+    """Add one more N-locant per label to the ``alkyl`` prefix of ``name``."""
+    pattern = re.compile(r'(?:(?<=^)|(?<=[-(\[]))((?:N[\^\d′]*,)*N[\^\d′]*|'
+                         r'(?:[\w\^′]+,)*[\w\^′]+)-(di|tri|tetra|penta|hexa|hepta|octa)?'
+                         + alkyl + r'(?!idene|idyne|ene)')
+    found = [m for m in pattern.finditer(name)
+             if any(loc.startswith('N') for loc in m.group(1).split(','))]
+    if len(found) != 1:
+        return None
+    match = found[0]
+    locants = match.group(1).split(',')
+    expected = _MULTIPLIER.get(len(locants))
+    if expected is None or (match.group(2) or '') != expected:
+        return None
+    present = sorted({loc for loc in locants if loc.startswith('N')})
+    if len(present) != len(labels):
+        return None
+    for label in present:
+        last = max(i for i, loc in enumerate(locants) if loc == label)
+        locants.insert(last + 1, label)
+    mult = _MULTIPLIER.get(len(locants))
+    if not mult:
+        return None
+    return name[:match.start()] + ','.join(locants) + '-' + mult + alkyl + name[match.end():]
+
+
+def _onium_suffix_name(name, kinds):
+    """Turn a neutral amine/amide/nitrile name into its cation name."""
+    counts = {k: kinds.count(k) for k in set(kinds)}
+    if set(counts) - {'amine', 'amide', 'nitrile'}:
+        return None
+    if name.endswith('aniline'):
+        head, word, kind, count = name[:-1], 'ium', 'amine', 1
+    else:
+        match = re.search(r'(di|tri|tetra)?(carbox|carbo)?(amine|amide|nitrile)$', name)
+        if not match:
+            return None
+        mult, stem, base = match.groups()
+        kind = base
+        if (stem == 'carbox') != (base == 'amide' and stem is not None) \
+                or (stem == 'carbo' and base != 'nitrile'):
+            return None
+        count = {None: 1, 'di': 2, 'tri': 3, 'tetra': 4}[mult]
+        word = (stem or '') + {'amine': 'aminium', 'amide': 'amidium',
+                               'nitrile': 'nitrilium'}[base]
+        if count > 1:
+            word = _MULT[count] + '(' + word + ')'
+        head = name[:match.start()]
+    if counts.get(kind, 0) < count:
+        return None
+    prefixes = 0
+
+    def _prefix(m):
+        nonlocal prefixes
+        n = {None: 1, 'di': 2, 'tri': 3}[m.group(1)]
+        prefixes += n
+        return (_MULT[n] + '(azaniumyl)') if n > 1 else 'azaniumyl'
+    head = re.sub(r'(?<![a-z])(di|tri)?amino', _prefix, head)
+    if re.search(r'(?<![a-z])(?:amino|carbamoyl|cyano|iminio|amido|anilino)', head):
+        return None
+    amine_left = counts.get('amine', 0) - (count if kind == 'amine' else 0)
+    if prefixes != amine_left:
+        return None
+    if kind != 'amine' and counts.get(kind, 0) != count:
+        return None
+    if kind != 'amine' and set(counts) - {kind, 'amine'}:
+        return None
+    if kind == 'amine' and set(counts) - {'amine'}:
+        return None
+    return head + word
+
+
+def _onium_suffix(mol, Chem):
+    """N,N,N-trimethyloxolan-3-aminium, propane-1,3-bis(aminium),
+    4-chloroanilinium, propanenitrilium, N,N,N-triethylacetamidium: acyclic
+    ammonium-type centres on carbon are named from the neutral amine, amide
+    or nitrile (one hydrogen, or one duplicated alkyl group, taken off each
+    centre) with the suffix changed to its cationic form (P-73.1.1.2)."""
+    charged = [a for a in mol.GetAtoms() if a.GetFormalCharge()]
+    if not charged or any(a.GetFormalCharge() != 1 for a in charged):
+        return None
+    kinds, quaternary = [], []
+    for atom in charged:
+        if atom.GetAtomicNum() != 7 or atom.GetNumRadicalElectrons():
+            return None
+        kind = _suffix_n_class(atom)
+        if kind is None:
+            return None
+        if atom.GetTotalNumHs() == 0:
+            if kind == 'nitrile':
+                return None
+            quaternary.append(atom)
+        kinds.append(kind)
+    if any(a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
+        return None
+    for atom in mol.GetAtoms():
+        if not atom.GetFormalCharge() and atom.GetAtomicNum() == 7 \
+                and _suffix_n_class(atom) is not None:
+            return None
+    working = Chem.RWMol(mol)
+    removed = []
+    alkyl = None
+    for atom in quaternary:
+        found = _removable_alkyl(mol, atom)
+        if found is None:
+            return None
+        start, size, chain = found
+        if alkyl not in (None, size):
+            return None
+        alkyl = size
+        removed.extend(chain)
+    for atom in charged:
+        a = working.GetAtomWithIdx(atom.GetIdx())
+        a.SetFormalCharge(0)
+        if atom.GetTotalNumHs():
+            a.SetNumExplicitHs(atom.GetTotalNumHs() - 1)
+        else:
+            a.SetNumExplicitHs(0)
+        a.SetNoImplicit(True)
+    for idx in sorted(removed, reverse=True):
+        working.RemoveAtom(idx)
+    neutral = working.GetMol()
+    try:
+        Chem.SanitizeMol(neutral)
+    except Exception:
+        return None
+    name = _engine_name(neutral)
+    if not name:
+        return None
+    name = re.sub(r'\^\((\d+)\)', r'^\1', name)
+    if quaternary:
+        name = _add_n_locants(name, _ALKYL[alkyl], quaternary)
+        if name is None:
+            return None
+    out = _onium_suffix_name(name, kinds)
+    if out is None:
+        return None
+    return CentreName(out, RULE_ONIUM_SUFFIX)
+
+
 def centre_operation_name(mol, Chem):
     """Return a :class:`CentreName` for a supported ion or radical."""
     if mol is None or len(Chem.GetMolFrags(mol)) != 1 or not _plain(mol):
@@ -780,7 +988,7 @@ def centre_operation_name(mol, Chem):
         elif any(a.GetFormalCharge() < 0 for a in mol.GetAtoms()):
             found = _zwitterion(mol, Chem)
         else:
-            found = _ylium(mol, Chem)
+            found = _ylium(mol, Chem) or _onium_suffix(mol, Chem)
     else:
         found = _n_radical(mol, Chem) or _acyl_radical(mol, Chem)
     return found or _multiplied(mol, Chem)

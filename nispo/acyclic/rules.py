@@ -1190,8 +1190,16 @@ def _name_oxidanium_path(mol, path: Sequence[int], carbon_idx: int, oxygen_idx: 
         return ""
     locant = path.index(carbon_idx) + 1
     parent = _join_replacement_parent(replacement_text, parent) if replacement_text else parent
-    name = f"{parent[:-1]}-{locant}-ylideneoxidanium"
     prefix_text = _format_prefixes(prefixes)
+    if locant == 1 and not replacement_text and parent.endswith("ane"):
+        # P-73.1.1.2: oxidanium is the parent hydride and the chain is an
+        # alkylidene substituent on it: propylideneoxidanium,
+        # (1-hydroxypropylidene)oxidanium.
+        substituent = f"{parent[:-3]}ylidene"
+        if prefix_text:
+            substituent = f"({_join_prefix_parent(prefix_text, substituent)})"
+        return f"{substituent}oxidanium"
+    name = f"{parent[:-1]}-{locant}-ylideneoxidanium"
     return _join_prefix_parent(prefix_text, name) if prefix_text else _preferred_parent_stem(name)
 
 

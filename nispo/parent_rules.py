@@ -6596,7 +6596,7 @@ def _oxonium_retained_parent_names(mol, Chem) -> list[str]:
             ligand_names, covered = _center_ligand_names_and_coverage(mol, oidx, carbon_neighbors)
             if covered != atom_set:
                 continue
-            name = _charged_ligand_parent_name(ligand_names, "oxonium")
+            name = _charged_ligand_parent_name(ligand_names, "oxidanium")
             if name:
                 names.append(name)
     return names
@@ -6793,6 +6793,11 @@ def _charged_ligand_parent_name(ligands: Sequence[str], parent: str) -> str:
         unit = _charged_ligand_unit(ligand, count)
         if not unit:
             return ""
+        if pieces and not unit.endswith((")", "]", "}")):
+            # P-16.5.1: a later prefix on a mononuclear parent is enclosed,
+            # (cyclopentanecarbonyl)di(methyl)oxidanium, ethyl(methyl)...
+            multiplier = MULT.get(count) if count > 1 else ""
+            unit = f"{multiplier}({ligand})"
         pieces.append(unit)
     return "".join(pieces) + parent
 

@@ -2834,6 +2834,9 @@ def _drop_redundant_intrinsic_single_ring_charge_locant(mol, seq: Sequence[int],
         elif atom.GetSymbol() == "S":
             for parent in ("thiopyrylium", "thiopyranium", "thiophenium"):
                 name = name.replace(f"{parent}-{locant}-ium", parent)
+    # A prefix joins a retained -ylium parent without a hyphen
+    # (2,4,6-trimethylpyrylium, P-16.1.4).
+    name = re.sub(r"(?<=[a-z\)\]])-((?:thio|seleno)?pyrylium)$", r"\1", name)
     return name
 
 

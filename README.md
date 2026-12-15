@@ -58,7 +58,7 @@ fork already names exactly.
 | Name form | Blue Book sections | Cases | Named |
 |---|---|---|---|
 | Radicals and bare substituent groups (methyl, acyl, aminyl, oxyl, ylidene) | P-70, P-71 | 105 | 80 |
-| Ions and zwitterions: -iumyl, -ylium, -idyl, -uidyl, iminiumyl, nitrilium prefixes | P-72 to P-75, P-77 | 52 | 25 |
+| Ions and zwitterions: -iumyl, -ylium, -idyl, -uidyl, iminiumyl, nitrilium prefixes | P-72 to P-75, P-77 | 52 | 26 |
 | Phane names (benzenacyclophanes and heterophanes) | P-26, P-31, P-44.2, P-51, P-52, P-62.2, P-63.2 | 33 | 24 |
 | Stereodescriptors r/s, seqCis/seqTrans, Ξ | P-46, P-91, P-92 | 22 | 10 |
 | Chalcogen peroxols (OS-thioperoxol and similar) and their anions | P-33, P-56, P-63, P-72 | 18 | 15 |
@@ -68,7 +68,7 @@ fork already names exactly.
 | phenazarsinine, phenazaphosphinine (2013 forms) | P-25.2.2 | 2 | 2 |
 | hydroxyphosphonoyl prefix | P-42 | 1 | 1 |
 | Single cases (dithioic acid parentheses, carboperoxothioic OO-acid, silane and phosphorus ring stems, λ2 amines) | P-13, P-43, P-52, P-61 | 6 | 1 |
-| **Total** | | **265** | **167** |
+| **Total** | | **265** | **168** |
 
 Also written although no suite case uses them yet: ring names with aluma and indiga (P-22.2;
 OPSIN reads these terms only in Hantzsch-Widman names). The chart's band counts only the

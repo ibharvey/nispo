@@ -613,6 +613,17 @@ def _six_membered_aromatic_candidates(
             return [("pyrylium", seq) for seq in _numberings_with_atom_at(ordered, mol, "O")]
         parent = "pyran" if _ring_has_exocyclic_oxo(mol, ordered) else "2H-pyran"
         return [(parent, seq) for seq in _pyran_numberings(ordered, mol)]
+    for element, retained in (("S", "thiopyrylium"), ("Se", "selenopyrylium")):
+        # P-73.1.1.2: thiopyrylium and selenopyrylium, like pyrylium, are
+        # retained for the aromatic cation with the chalcogen at position 1.
+        if counts == Counter({"C": 5, element: 1}) and any(
+            mol.GetAtomWithIdx(idx).GetSymbol() == element
+            and mol.GetAtomWithIdx(idx).GetFormalCharge() == 1
+            and mol.GetAtomWithIdx(idx).GetDegree() == 2
+            and mol.GetAtomWithIdx(idx).GetIsAromatic()
+            for idx in ordered
+        ):
+            return [(retained, seq) for seq in _numberings_with_atom_at(ordered, mol, element)]
     return []
 
 
@@ -1631,13 +1642,20 @@ def adjust_ring_parent_for_charge(mol, parent_name: str, seq: Sequence[int], raw
             return f"{stem}-{loc}-ide"
         if atom.GetFormalCharge() <= 0:
             continue
-        if parent_name == "pyrylium" and atom.GetSymbol() == "O":
+        if (parent_name, atom.GetSymbol()) in {("pyrylium", "O"), ("thiopyrylium", "S"),
+                                                ("selenopyrylium", "Se")}:
             return parent_name
         if atom.GetSymbol() == "C":
             stem = parent_name[:-1] if parent_name.endswith("e") else parent_name
             return f"{stem}-{loc}-ylium"
         if atom.GetSymbol() in {"O", "S"}:
             stem = parent_name[:-1] if parent_name.endswith("e") else parent_name
+            if (atom.GetSymbol() == "S" and atom.GetFormalCharge() == 1
+                    and atom.GetTotalValence() == 5 and not atom.GetIsAromatic()
+                    and re.fullmatch(r"[a-z]+", stem)):
+                # P-73.1.1.2: a five-bonded ring sulfonium centre carries the
+                # lambda descriptor, 1,1,1-trimethyl-1lambda4-thian-1-ium.
+                return f"{loc}λ4-{stem}-{loc}-ium"
             return f"{stem}-{loc}-ium"
         if atom.GetSymbol() != "C" and _is_replacement_heterocycle_parent(parent_name, atom.GetSymbol()):
             stem = parent_name[:-1] if parent_name.endswith("e") else parent_name
