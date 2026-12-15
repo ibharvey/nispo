@@ -613,7 +613,7 @@ def select_naming_method(mol, Chem, *, trace=None, _outcome_status=None):
                     and bond.GetEndAtom().GetIsAromatic() for bond in iter_bonds(mol))):
         atoms = frozenset(idx for idx, number in enumerate(numbers) if number > 1)
         return _multiplicative_parent_outcome(mol, Chem, groups, atoms).decision
-    if groups and (groups[0].kind not in _FUNCTIONS | {'alcohol'}
+    if groups and (groups[0].kind not in _FUNCTIONS | {'alcohol', 'sulfonic-acid'}
                    or any(g.kind != groups[0].kind for g in groups)):
         return None
     centers = frozenset(g.center for g in groups)
@@ -1773,6 +1773,20 @@ def _mononuclear_linker(mol, scope, center, count=2):
     """A heterohydride or chalcogen oxo group joining equivalent carbon ports."""
     atom = mol.GetAtomWithIdx(center)
     element = atom.GetAtomicNum()
+    if element == 6 and count == 2 and len(scope) == 2 and center in scope and not atom.IsInRing():
+        # P-15.3.2.2/P-65.1.7.2.1: C=O, C=S, C=Se joining two carbon ports
+        # is the acyl connector carbonyl, carbonothioyl or carbonoselenoyl.
+        inside = [b for b in atom.GetBonds() if b.GetOtherAtomIdx(center) in scope]
+        outside = [b for b in atom.GetBonds() if b.GetOtherAtomIdx(center) not in scope]
+        if (len(inside) != 1 or len(outside) != 2 or atom.GetFormalCharge() or atom.GetIsotope()
+                or any(b.GetBondTypeAsDouble() != 1 or b.GetOtherAtom(atom).GetAtomicNum() != 6
+                       for b in outside)):
+            return ''
+        other = inside[0].GetOtherAtom(atom)
+        if (inside[0].GetBondTypeAsDouble() != 2 or other.GetDegree() != 1 or other.GetFormalCharge()
+                or other.GetIsotope()):
+            return ''
+        return {8: 'carbonyl', 16: 'carbonothioyl', 34: 'carbonoselenoyl'}.get(other.GetAtomicNum(), '')
     if element not in {16, 34, 52} and element not in _LINK_HYDRIDES:
         return ''
     if center not in scope or any(mol.GetAtomWithIdx(i).GetIsotope() or mol.GetAtomWithIdx(i).GetChiralTag()
@@ -1897,6 +1911,12 @@ def _connector_name(mol, atoms, units, *, functional_units=False, allow_urea=Fal
 
         if urea_link_atoms(mol, *endpoints) == atoms:
             return "carbonylbis(azanediyl)"
+    if allow_urea and len(atoms) == 6:
+        from .urea_linkers import oxalyl_link_atoms
+
+        # P-65.1.7.2.1/P-15.3.2.1: the diacyl group of oxalic acid is oxalyl.
+        if oxalyl_link_atoms(mol, *endpoints) == atoms:
+            return "oxalylbis(azanediyl)"
     if (functional_units and len(atoms) == 2 and set(endpoints) == atoms
             and all(atom.GetAtomicNum() == 7 and atom.GetDegree() == 2
                     and not atom.GetFormalCharge() and not atom.GetIsotope()
@@ -1966,6 +1986,9 @@ def _monocyclic_arylene_connector(mol, Chem, scope, units):
     if len({parent for parent, _ in options}) != 1:
         return ''
     parent, locants = min(options, key=lambda row: row[1])
+    if parent == 'benzene':
+        # P-29.6.2.3: the preferred prefix for -C6H4- is phenylene.
+        return ','.join(map(str, locants)) + '-phenylene'
     return attach_suffix(parent, 'diyl', locants)
 
 
@@ -2110,6 +2133,9 @@ def _mapped_ring_connector(mol, Chem, scope, units):
         # Multivalent -diyl/-triyl/-tetrayl retains the hydride's final e.
         body = parent + '-' + ','.join(positions) + '-' + suffix
         prefixes = tuple((mapping[i], text) for i, text in branches)
+        if parent == 'benzene' and suffix == 'diyl' and not prefixes:
+            # P-29.6.2.3: the preferred prefix for -C6H4- is phenylene.
+            body = ','.join(positions) + '-phenylene'
         if relative is not None and relative.tagged_atoms == set(ports) and not any(
                 mol.GetAtomWithIdx(i).GetIsotope() for i in core):
             name = f"({relative.descriptor})-{body}"
@@ -2189,6 +2215,234 @@ def _mapped_biphenyl_connector(mol, scope, units):
     locant, prefixes = patterns[0]
     prefix = format_prefixes([(str(loc) + prime, name) for loc, name in prefixes for prime in ('', "'")])
     return join_prefix_parent(prefix, f"[1,1'-biphenyl]-{locant},{locant}'-diyl")
+
+
+def _acyclic_carbon_connector(mol, Chem, scope, units):
+    """Name an acyclic saturated carbon connector as one substituted alkane-diyl.
+
+    P-29.2: the chain contains every free valence, is the longest such chain,
+    then has the lowest free-valence locants, then the lowest prefix locants.
+    Branches are carbon groups or halogens. Anything else declines.
+    """
+    from .constants import HALO
+    from .halogen_oxoacids import carbon_branch
+
+    ports = [unit.connector for unit in units]
+    carbons = set()
+    for i in scope:
+        atom = mol.GetAtomWithIdx(i)
+        if atom.GetIsotope() or int(atom.GetChiralTag()) or atom.GetFormalCharge():
+            return ''
+        if atom.GetAtomicNum() == 6:
+            if atom.IsInRing():
+                return ''
+            carbons.add(i)
+        elif not (atom.GetSymbol() in HALO and atom.GetDegree() == 1):
+            return ''
+    if not carbons or any(p not in carbons for p in ports) or len(ports) not in (2, 3, 4):
+        return ''
+    for i in scope:
+        for bond in mol.GetAtomWithIdx(i).GetBonds():
+            if bond.GetOtherAtomIdx(i) in scope and bond.GetBondTypeAsDouble() != 1:
+                return ''
+    adjacency = {i: [n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.GetIdx() in carbons]
+                 for i in carbons}
+    distinct = set(ports)
+    paths = []
+
+    def extend(path):
+        paths.append(tuple(path))
+        for n in adjacency[path[-1]]:
+            if n not in path:
+                path.append(n)
+                extend(path)
+                path.pop()
+
+    for start in carbons:
+        extend([start])
+    if len(paths) > 5000:
+        return ''
+    chains = [p for p in paths if distinct <= set(p)]
+    if not chains:
+        return ''
+    longest = max(len(p) for p in chains)
+    rows = []
+    for chain in (p for p in chains if len(p) == longest):
+        mapping = {i: j for j, i in enumerate(chain, 1)}
+        prefixes, owned = [], set(chain)
+        for i in chain:
+            for n in mol.GetAtomWithIdx(i).GetNeighbors():
+                k = n.GetIdx()
+                if k not in scope or k in owned:
+                    continue
+                if n.GetSymbol() in HALO and n.GetDegree() == 1:
+                    name, atoms = HALO[n.GetSymbol()], {k}
+                else:
+                    name, atoms = carbon_branch(mol, Chem, k, i)
+                if not name or not set(atoms) <= scope or set(atoms) & owned:
+                    break
+                owned.update(atoms)
+                prefixes.append((mapping[i], name))
+            else:
+                continue
+            break
+        else:
+            if owned != set(scope):
+                continue
+            valence = tuple(sorted(mapping[p] for p in ports))
+            prefix_locs = tuple(sorted(loc for loc, _ in prefixes))
+            ordered = sorted(prefixes, key=lambda row: (prefix_alphabetization_key(row[1]), row[0]))
+            rows.append(((valence, prefix_locs, tuple(loc for loc, _ in ordered)), prefixes, valence))
+    if not rows:
+        return ''
+    best = min(row[0] for row in rows)
+    texts = set()
+    for key, prefixes, valence in rows:
+        if key != best:
+            continue
+        text = format_prefixes([(str(loc), name) for loc, name in prefixes],
+                               omit_locants=longest == 1, hierarchical_enclosures=True)
+        if longest == 1:
+            if len(ports) != 2 or not prefixes:
+                return ''  # Unsubstituted methylene is the simple connector's.
+            texts.add(text + 'methylene')
+            continue
+        term = ROOTS[longest] + 'ane-' + ','.join(map(str, valence)) + '-' + {
+            2: 'diyl', 3: 'triyl', 4: 'tetrayl'}[len(ports)]
+        texts.add(join_prefix_parent(text, term) if text else term)
+    return texts.pop() if len(texts) == 1 else ''
+
+
+def _arylene_arm_connector(mol, Chem, scope, units):
+    """A simple central linker with one unsubstituted benzene arm per unit.
+
+    P-15.3.2.4: the arms are cited as di(x,1-phenylene), each numbered from
+    its attachment to the multiplied unit, after the central linker name.
+    """
+    from types import SimpleNamespace
+
+    if len(units) != 2 or len({u.connector for u in units}) != 2:
+        return ''
+    rings = mol.GetRingInfo().AtomRings()
+    arms, inner = [], []
+    used = set()
+    for unit in units:
+        port = unit.connector
+        if mol.GetBondBetweenAtoms(unit.root, port).GetBondTypeAsDouble() != 1:
+            return ''
+        owning = [r for r in rings if port in r]
+        if len(owning) != 1:
+            return ''
+        ring = owning[0]
+        if (len(ring) != 6 or not set(ring) <= scope or used & set(ring)
+                or any(mol.GetAtomWithIdx(i).GetAtomicNum() != 6 or not mol.GetAtomWithIdx(i).GetIsAromatic()
+                       or mol.GetAtomWithIdx(i).GetIsotope()
+                       or mol.GetRingInfo().NumAtomRings(i) != 1 for i in ring)):
+            return ''
+        used.update(ring)
+        exits = [(i, n.GetIdx()) for i in ring for n in mol.GetAtomWithIdx(i).GetNeighbors()
+                 if n.GetIdx() not in ring and n.GetIdx() != unit.root]
+        if len(exits) != 1 or exits[0][0] == port:
+            return ''
+        exit_atom, central_atom = exits[0]
+        if mol.GetBondBetweenAtoms(exit_atom, central_atom).GetBondTypeAsDouble() != 1:
+            return ''
+        distance = len(Chem.GetShortestPath(mol, port, exit_atom)) - 1
+        arms.append(f"{distance + 1},1-phenylene")
+        inner.append(SimpleNamespace(root=exit_atom, connector=central_atom))
+    if arms[0] != arms[1]:
+        return ''
+    central = frozenset(scope) - used
+    if not central or any(mol.GetAtomWithIdx(i).IsInRing() for i in central):
+        return ''
+    bridge = _connector_name(mol, central, inner, functional_units=True)
+    if not bridge or any(c in bridge for c in '()[]{}'):
+        return ''
+    return bridge + 'di(' + arms[0] + ')'
+
+
+def _oxo_chalcogen_connector(mol, scope, units):
+    """A symmetric linear C/S/Se/Te connector whose chalcogens may carry oxo.
+
+    P-15.3.2.1/P-65.3.2.3: S(=O)2, S(=O) and S are cited as sulfonyl,
+    sulfinyl and sulfanediyl (Se/Te analogues likewise) in the connector,
+    e.g. methylenebis(sulfonyl). Other shapes decline.
+    """
+    from .chalcogen_oxide_methods import _OXIDE_PREFIX
+
+    if len(units) != 2:
+        return ''
+    oxo, path_atoms = {}, set()
+    for i in scope:
+        atom = mol.GetAtomWithIdx(i)
+        if atom.GetFormalCharge() or atom.GetIsotope() or atom.IsInRing() or int(atom.GetChiralTag()):
+            return ''
+        if atom.GetAtomicNum() == 8 and atom.GetDegree() == 1:
+            host = atom.GetNeighbors()[0]
+            if (host.GetAtomicNum() not in (16, 34, 52) or host.GetIdx() not in scope
+                    or mol.GetBondBetweenAtoms(i, host.GetIdx()).GetBondTypeAsDouble() != 2):
+                return ''
+            oxo[host.GetIdx()] = oxo.get(host.GetIdx(), 0) + 1
+        elif atom.GetAtomicNum() in (6, 16, 34, 52):
+            path_atoms.add(i)
+        else:
+            return ''
+    if not oxo:
+        return ''
+    endpoints = [u.connector for u in units]
+    path = _linear_order(mol, path_atoms, endpoints)
+    if not path or any(mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() != 1
+                       for a, b in zip(path, path[1:])):
+        return ''
+    if any(mol.GetBondBetweenAtoms(u.root, u.connector).GetBondTypeAsDouble() != 1 for u in units):
+        return ''
+    terms = []
+    for element, items in groupby(path, key=lambda i: mol.GetAtomWithIdx(i).GetAtomicNum()):
+        items = tuple(items)
+        if element == 6:
+            terms.append(('C', len(items), 0))
+        else:
+            if len(items) != 1:
+                return ''
+            terms.append((element, 1, oxo.get(items[0], 0)))
+    if terms != terms[::-1] or len(terms) % 2 != 1 or len(terms) < 3:
+        return ''
+
+    def word(term, outward):
+        element, count, oxygens = term
+        if element == 'C':
+            return _block_name(6, count, outward=outward)
+        if oxygens:
+            return _OXIDE_PREFIX.get((element, oxygens), ('', ''))[1]
+        return {16: 'sulfanediyl', 34: 'selanediyl', 52: 'tellanediyl'}[element]
+
+    middle = len(terms) // 2
+    central = word(terms[middle], False)
+    tail = [word(t, True) for t in terms[middle + 1:]]
+    if not central or not all(tail):
+        return ''
+    return central + 'bis(' + ''.join(tail) + ')'
+
+
+def _benzene_arm_connector(mol, Chem, scope, units):
+    """A central benzene ring reached through acyclic arms from benzene units.
+
+    P-15.3.2.4: with every ring an unsubstituted benzene, the central ring is
+    cited as a phenylene with multiplied arms, e.g. 1,4-phenylenebis(methylene).
+    Rings bonded directly to each other form a ring assembly instead.
+    """
+    from .repeated_functional_parents import _central_ring_linker
+
+    if any(unit.parent != 'benzene' or unit.substituted for unit in units):
+        return ''
+    rings = [frozenset(r) for r in mol.GetRingInfo().AtomRings() if set(r) <= scope]
+    if (len(rings) != 1 or len(rings[0]) != 6
+            or sum(mol.GetAtomWithIdx(i).IsInRing() for i in scope) != 6
+            or any(mol.GetAtomWithIdx(i).GetAtomicNum() != 6 or not mol.GetAtomWithIdx(i).GetIsAromatic()
+                   for i in rings[0])
+            or any(unit.connector in rings[0] for unit in units)):
+        return ''
+    return _central_ring_linker(mol, Chem, frozenset(scope), units, rings[0])
 
 
 def _mapped_connector_name(mol, Chem, scope, units):
@@ -2390,7 +2644,7 @@ def _multiplicative_parent_outcome(mol, Chem, groups, all_atoms, *, senior_front
         if packing_status is True:
             full_center_pools.append((identity, tuple(candidates)))
         topology = multiplicative_topology(mol, candidates, required_atoms, required,
-                                           allow_residual=bool(groups))
+                                           allow_residual=True)
         if topology is None or topology.status not in {
                 'maximal_identical_units', 'single_multiplicative_group', 'nearest_subset'}:
             if packing_status is True:
@@ -2444,8 +2698,21 @@ def _multiplicative_parent_outcome(mol, Chem, groups, all_atoms, *, senior_front
 
             bridge = extended_urea_link(mol, Chem, connector, units)
         mapped_bridge = False
+        if not bridge and not groups:
+            # P-15.3.2.4/P-29.2: hydride units joined by a substituted acyclic
+            # carbon connector, or by heteroatom blocks with substituted
+            # carbon blocks. Compound connectors are always enclosed.
+            bridge = _acyclic_carbon_connector(mol, Chem, connector, units)
+            if not bridge:
+                from .repeated_functional_parents import _decorated_linker
+                bridge = _decorated_linker(mol, Chem, connector, units)
+            if not bridge:
+                bridge = _benzene_arm_connector(mol, Chem, connector, units)
+            mapped_bridge = bool(bridge)
         if not bridge and groups:
             bridge = _monocyclic_arylene_connector(mol, Chem, connector, units)
+        if not bridge and groups:
+            bridge = _arylene_arm_connector(mol, Chem, connector, units)
         extended = bool(omitted) or not bridge or senior_frontier is not None
         if required_stereo_connector:
             bridge = _mapped_ring_connector(mol, Chem, connector, units)
@@ -2473,6 +2740,10 @@ def _multiplicative_parent_outcome(mol, Chem, groups, all_atoms, *, senior_front
                               for count, root in ROOTS.items() if count >= 3}
         if parent in simple_cyclo_acids:
             parent = parent[:-len('carboxylic acid')] + '-1-carboxylic acid'
+        elif parent == 'benzenesulfonic acid':
+            # P-16.3.4(e): the repeated functionalized parent keeps its
+            # locant, so it is enclosed after di (benzene-1-sulfonic acid).
+            parent = 'benzene-1-sulfonic acid'
         enclosed = substituted or any(c.isdigit() or c in "()[]" for c in parent)
         multiplier = (COMPLEX_MULT.get(len(units))
                       if substituted else MULT[len(units)])

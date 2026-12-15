@@ -886,7 +886,12 @@ def _nitro_query(Chem):
 
 def substituted_diaryloxy_multiplication(mol, Chem):
     """Identically substituted benzene/pyridine units linked through oxygen."""
-    if not _plain(mol, Chem) or any(a.GetAtomicNum() not in {6, 7, 8, 9, 17, 35, 53} for a in mol.GetAtoms()):
+    if not _plain(mol, Chem, charged=True) or any(a.GetAtomicNum() not in {6, 7, 8, 9, 17, 35, 53}
+                                                  for a in mol.GetAtoms()):
+        return None
+    # Nitro is the only charge-separated substituent admitted (P-61.5.1).
+    nitro_atoms = {i for match in mol.GetSubstructMatches(_nitro_query(Chem)) for i in match}
+    if any(a.GetFormalCharge() and a.GetIdx() not in nitro_atoms for a in mol.GetAtoms()):
         return None
     rings = tuple(frozenset(r) for r in mol.GetRingInfo().AtomRings())
     if (len(rings) != 2 or any(len(r) != 6 for r in rings) or rings[0] & rings[1]
@@ -896,7 +901,7 @@ def substituted_diaryloxy_multiplication(mol, Chem):
     if compositions[0] != compositions[1] or compositions[0] not in (Counter({6: 6}), Counter({6: 5, 7: 1})):
         return None
     parent = 'benzene' if compositions[0][6] == 6 else 'pyridine'
-    oxygens = [a for a in mol.GetAtoms() if a.GetAtomicNum() == 8]
+    oxygens = [a for a in mol.GetAtoms() if a.GetAtomicNum() == 8 and a.GetIdx() not in nitro_atoms]
     if len(oxygens) != 1 or oxygens[0].GetDegree() != 2:
         return None
     oxygen = oxygens[0]
@@ -920,6 +925,9 @@ def substituted_diaryloxy_multiplication(mol, Chem):
                     return None
                 if neighbor.GetAtomicNum() in halogens and neighbor.GetDegree() == 1:
                     text, atoms = halogens[neighbor.GetAtomicNum()], frozenset({ni})
+                elif ni in nitro_atoms and neighbor.GetAtomicNum() == 7:
+                    text = 'nitro'
+                    atoms = frozenset({ni, *(n.GetIdx() for n in neighbor.GetNeighbors() if n.GetIdx() != idx)})
                 elif neighbor.GetAtomicNum() == 6:
                     text, atoms = mapped_branch(mol, Chem, ni, idx)
                     if (not text or any(mol.GetAtomWithIdx(a).GetAtomicNum() not in {6, 9, 17, 35, 53}

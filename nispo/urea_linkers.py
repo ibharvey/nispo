@@ -24,6 +24,38 @@ def urea_link_atoms(mol, left, right):
     return frozenset((left, center.GetIdx(), oxygen.GetIdx(), right))
 
 
+def oxalyl_link_atoms(mol, left, right):
+    """Identify a complete -NH-CO-CO-NH- group through its two nitrogen ports."""
+    if left == right:
+        return frozenset()
+    ends = [mol.GetAtomWithIdx(i) for i in (left, right)]
+    if any(a.GetAtomicNum() != 7 or a.GetDegree() != 2 or a.IsInRing()
+           or a.GetTotalNumHs(includeNeighbors=True) != 1 or a.GetFormalCharge() or a.GetIsotope()
+           or any(b.GetBondTypeAsDouble() != 1 for b in a.GetBonds()) for a in ends):
+        return frozenset()
+    owned = {left, right}
+    carbons = []
+    for end in ends:
+        acyl = [a for a in end.GetNeighbors() if a.GetAtomicNum() == 6 and a.GetDegree() == 3
+                and any(o.GetAtomicNum() == 8 and o.GetDegree() == 1
+                        and mol.GetBondBetweenAtoms(a.GetIdx(), o.GetIdx()).GetBondTypeAsDouble() == 2
+                        for o in a.GetNeighbors())]
+        if len(acyl) != 1:
+            return frozenset()
+        carbons.append(acyl[0])
+    left_c, right_c = carbons
+    if left_c.GetIdx() == right_c.GetIdx() or mol.GetBondBetweenAtoms(left_c.GetIdx(), right_c.GetIdx()) is None:
+        return frozenset()
+    for carbon in carbons:
+        if carbon.IsInRing() or carbon.GetFormalCharge() or carbon.GetIsotope():
+            return frozenset()
+        oxygen = next(o for o in carbon.GetNeighbors() if o.GetAtomicNum() == 8)
+        if oxygen.GetFormalCharge() or oxygen.GetIsotope():
+            return frozenset()
+        owned.update((carbon.GetIdx(), oxygen.GetIdx()))
+    return frozenset(owned)
+
+
 def extended_urea_link(mol, Chem, scope, units):
     """Cite two equivalent divalent aromatic rings outside the urea group."""
     from .mapped_ring_parents import ring_systems, skeletons

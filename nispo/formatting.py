@@ -363,6 +363,10 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
             # Without explicit locants, dimethylamino and dimethylsulfanyl
             # describe substitution at N/S rather than two complete groups.
             parts.append(f"{MULT.get(len(locs), '')}({name})")
+        elif _NUMERAL_STEM_ALKYL.fullmatch(name):
+            # P-16.3.4(c,d): an unsubstituted alkyl whose stem is decyl or
+            # begins with a numerical term is simple, but enclosed after di.
+            parts.append(f"{locator}{MULT.get(len(locs), '')}({name})")
         elif _multiplied_prefix_needs_parentheses(name):
             multiplier = COMPLEX_MULT.get(len(locs), MULT.get(len(locs), ""))
             parts.append(f"{locator}{multiplier}({name})")
@@ -969,6 +973,10 @@ def _halogenated_methyl_component(name: str) -> bool:
         return False
     count = sum({None: 1, "di": 2, "tri": 3}[match.group(1)] for match in matches)
     return count <= 3
+
+
+_NUMERAL_STEM_ALKYL = re.compile(
+    r"(?:hen|un|do|tri|tetra|penta|hexa|hepta|octa|nona)?(?:dec|icos|cos|triacont|tetracont)yl")
 
 
 @lru_cache(maxsize=32768)

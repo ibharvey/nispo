@@ -1612,6 +1612,10 @@ def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: i
         # P-16.2.4.1: the ylidene prefix joins the letter-led chain root.
         # Locants already placed inside that root keep their own hyphens.
         return prefix_text + parent
+    if (prefix_text and not repl and parent[0].isalpha() and not prefix_text[-1].isdigit()
+            and parent.endswith(("ylidene", "ylidyne"))):
+        # P-16.2.4: a prefix joins a letter-led ylidene root directly.
+        return prefix_text + parent
     pieces = []
     if prefix_text:
         pieces.append(prefix_text)

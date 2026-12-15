@@ -375,6 +375,14 @@ def multiply_substituent(component, count, *, nature):
         return SubstituentMultiplication(multiplier + enclose_name_unit(component),
             component, count, nature, multiplier, True)
     if nature == "compound":
+        from .formatting import _simple_locant_yl_prefix
+        if _simple_locant_yl_prefix(component) and MULT.get(count):
+            # P-16.3.4(a,f)/P-16.9.1: an unsubstituted ring or chain prefix
+            # whose only internal marks are locants or von Baeyer brackets is
+            # simple; it is enclosed but takes di/tri.
+            return SubstituentMultiplication(
+                MULT[count] + enclose_name_unit(component), component, count, nature,
+                MULT[count], True)
         multiplier = COMPLEX_MULT.get(count)
         if multiplier is None:
             return None

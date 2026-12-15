@@ -1196,8 +1196,10 @@ class PrincipalSelectionPipeline:
                 and view.elements['C'] >= 6):
             from .bluebook_hydride_assembly_methods import benzene_silyl_multiplication
             decision = benzene_silyl_multiplication(b.mol, b.Chem)
-        if (decision is None and view.ring_count >= 2 and view.elements['O'] == 1
-                and (view.elements['C'] >= 14 or any(view.elements[e] for e in ('F', 'Cl', 'Br', 'I')))):
+        if (decision is None and view.ring_count >= 2
+                and (view.elements['O'] == 1 or view.elements['O'] == 1 + 2 * view.elements['N'])
+                and (view.elements['C'] >= 14 or view.elements['N']
+                     or any(view.elements[e] for e in ('F', 'Cl', 'Br', 'I')))):
             from .bluebook_hydride_assembly_methods import substituted_diaryloxy_multiplication
             decision = substituted_diaryloxy_multiplication(b.mol, b.Chem)
         if (decision is None and view.ring_count >= 2 and any(
@@ -2460,6 +2462,9 @@ class PrincipalSelectionPipeline:
         if decision is None and (elements['P']):
             from .phosphorus_acid_methods import phosphorus_acid_decision
             decision=phosphorus_acid_decision(b.mol,b.Chem)
+        if decision is None and elements['P'] >= 2:
+            from .phosphorus_acid_methods import phosphonic_acid_multiplication
+            decision = phosphonic_acid_multiplication(b.mol, b.Chem)
         if decision is None and (elements['P']):
             # The specific P-67.1.3.2 partial-ester rule retains separate
             # organyl and hydrogen words before the phosphorus-acid anion.

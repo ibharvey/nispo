@@ -280,3 +280,64 @@ def _same_unmodified_organyl(mol, Chem, site, left, right):
         return Chem.MolFragmentToSmiles(copy, atomsToUse=sorted(atoms),
             rootedAtAtom=root, canonical=True, isomericSmiles=False)
     return signature(left[3], left[1]) == signature(right[3], right[1])
+
+
+_PLAIN_CONNECTOR = __import__('re').compile(
+    r"methylene|[a-z]+ane-\d+(?:,\d+)+-(?:di|tri|tetra)yl")
+
+
+def phosphonic_acid_multiplication(mol, Chem):
+    """P-15.3.1/P-16.3.6: identical phosphonic acids on one carbon connector.
+
+    Each phosphorus is an acyclic P(=O)(OH)2 with one carbon ligand, and the
+    rest of the graph is an acyclic carbon connector (with optional halogen or
+    carbon branches) that the connector writers can name. Multiplied as
+    bis(phosphonic acid); anything else declines.
+    """
+    from types import SimpleNamespace
+    from .formatting import COMPLEX_MULT, enclose_name_unit
+    from .naming_methods import _acyclic_carbon_connector, _connector_name
+
+    if mol.GetStereoGroups() or any(a.GetFormalCharge() or a.GetNumRadicalElectrons()
+                                    or a.GetIsotope() or int(a.GetChiralTag())
+                                    for a in iter_atoms(mol)):
+        return None
+    phosphorus = [a for a in iter_atoms(mol) if a.GetAtomicNum() == 15]
+    if not 2 <= len(phosphorus) <= 4:
+        return None
+    units, cores = [], set()
+    for p in phosphorus:
+        if p.IsInRing():
+            return None
+        carbons, oxo, hydroxy = [], 0, 0
+        for bond in p.GetBonds():
+            other = bond.GetOtherAtom(p)
+            order = bond.GetBondTypeAsDouble()
+            if other.GetAtomicNum() == 6 and order == 1:
+                carbons.append(other.GetIdx())
+            elif other.GetAtomicNum() == 8 and other.GetDegree() == 1 and order == 2:
+                oxo += 1
+                cores.add(other.GetIdx())
+            elif (other.GetAtomicNum() == 8 and other.GetDegree() == 1 and order == 1
+                  and other.GetTotalNumHs() == 1):
+                hydroxy += 1
+                cores.add(other.GetIdx())
+            else:
+                return None
+        if (len(carbons), oxo, hydroxy) != (1, 1, 2) or p.GetTotalNumHs():
+            return None
+        cores.add(p.GetIdx())
+        units.append(SimpleNamespace(root=p.GetIdx(), connector=carbons[0]))
+    heavy = frozenset(a.GetIdx() for a in iter_atoms(mol) if a.GetAtomicNum() > 1)
+    connector = heavy - cores
+    if any(mol.GetAtomWithIdx(i).IsInRing() for i in connector):
+        return None
+    bridge = (_connector_name(mol, connector, units)
+              or _acyclic_carbon_connector(mol, Chem, connector, units))
+    if not bridge:
+        return None
+    if not _PLAIN_CONNECTOR.fullmatch(bridge):
+        bridge = enclose_name_unit(bridge)
+    name = bridge + COMPLEX_MULT[len(units)] + '(phosphonic acid)'
+    return MethodDecision(name, "multiplicative", frozenset(u.root for u in units), heavy,
+                          "P-15.3.1/P-16.3.6", ())

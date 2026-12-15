@@ -1,4 +1,5 @@
 """Mapped imine, repeated-ring and hydroxylamine parent assemblies."""
+import re
 from itertools import product
 from functools import lru_cache
 from types import SimpleNamespace
@@ -123,13 +124,19 @@ def _assembly_name(parent, locant, bridge, count=2, *, mononuclear=False, stereo
                    substituted=False):
     # bis avoids implying a continuous hydride, and encloses parents with
     # internal punctuation (P-15.3.2.3/P-16.3).
-    complex_parent = substituted or parent.startswith(('di','tri')) or parent[0].isdigit()
+    # P-16.3.4(c,d): an unsubstituted functionalized parent whose stem is dec
+    # or begins with a numerical term takes di within parentheses, not bis.
+    numeral_stem = not substituted and not parent.endswith(('ane', 'ene', 'yne')) and re.match(
+        r"(?:(?:hen|un|do|tri|tetra|penta|hexa|hepta|octa|nona)?(?:dec|icos|cos|triacont|tetracont)a"
+        r"|penta|hexa|hepta|octa|nona)n", parent) is not None
+    complex_parent = (substituted or parent.startswith(('di','tri')) or parent[0].isdigit()) and not numeral_stem
     if parent.endswith(('silane','phosphane','azane','sulfane','oxidane','hydroxylamine')):
         complex_parent = True
-    enclosed = complex_parent or any(c.isdigit() or c in '()[]' for c in parent)
+    enclosed = complex_parent or numeral_stem or any(c.isdigit() or c in '()[]' for c in parent)
     multiplier = {2:'bis', 3:'tris', 4:'tetrakis'}[count] if complex_parent else MULT[count]
     suffix = multiplier + (enclose_name_unit(parent) if enclosed else parent)
-    simple = {'methylene', 'oxy', 'peroxy', 'sulfanediyl', 'disulfanediyl', 'azanediyl',
+    simple = {'methylene', 'carbonyl', 'carbonothioyl', 'carbonoselenoyl',
+              'oxy', 'peroxy', 'sulfanediyl', 'disulfanediyl', 'azanediyl',
               'diselanediyl', 'ditellanediyl', 'phosphoryl', 'phosphorothioyl', 'phosphoroselenoyl',
               'diazenediyl', 'selanediyl', 'tellanediyl', 'sulfinyl', 'sulfonyl',
               'seleninyl', 'selenonyl', 'tellurinyl', 'telluronyl'}
@@ -500,6 +507,9 @@ def repeated_ring_parents(mol, Chem):
         unit_record = left[3]
         bridge = _connector_name(mol, connector, units, functional_units=unit_record.has_principal_group,
                                  allow_urea=unit_record.parent.endswith('acid'))
+        if not bridge:
+            from .naming_methods import _oxo_chalcogen_connector
+            bridge = _oxo_chalcogen_connector(mol, connector, units)
         path = _linear_order(mol,connector,[left[2],right[2]])
         if path and all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in path):
             if len(path) not in ROOTS:

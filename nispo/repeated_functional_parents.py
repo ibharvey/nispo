@@ -345,7 +345,21 @@ def _decorated_linker(mol, Chem, scope, ends):
         arms.append(''.join(terms))
     if used != scope or arms[0] != arms[1]:
         return ''
-    return central + 'bis' + enclose_name_unit(arms[0])
+    arm = arms[0]
+    if arm.startswith('(') and arm.endswith(')') and _single_enclosure(arm):
+        # One substituted block is already enclosed as a complete unit.
+        return central + 'bis' + arm
+    return central + 'bis' + enclose_name_unit(arm)
+
+
+def _single_enclosure(text):
+    depth = 0
+    for j, char in enumerate(text):
+        depth += char in '([{'
+        depth -= char in ')]}'
+        if depth == 0 and j != len(text) - 1:
+            return False
+    return depth == 0
 
 
 def _central_ring_linker(mol, Chem, scope, ends, ring):
