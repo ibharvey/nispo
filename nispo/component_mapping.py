@@ -1127,8 +1127,42 @@ def mapped_branch(mol, Chem, root, blocked):
             preferred = preferred_carbamoyl_prefix(mol, root, blocked, text, atoms)
             if preferred is not None:
                 text = preferred
+        if not text:
+            text, atoms = _configured_carbon_branch(mol, Chem, root, blocked)
         cache[key] = text, atoms
     return cache[key]
+
+
+def _configured_carbon_branch(mol, Chem, root, blocked):
+    """Bind a branched hydrocarbyl or haloalkyl prefix with configurations.
+
+    The typed writers decline a chain choice that their annotation evidence
+    leaves open. The prefix of the constitution exists all the same, and a
+    ring must not lose its seniority over a chain (P-44.1.2.2) for that
+    reason. Accept the general prefix if it cites every assigned unit.
+    """
+    from .branch_rules import collect_subtree
+    from .parent_rules import _simple_or_branch_prefix
+
+    atoms = frozenset(collect_subtree(mol, root, blocked))
+    if (mol.GetAtomWithIdx(root).GetAtomicNum() != 6
+            or mol.GetBondBetweenAtoms(root, blocked).GetBondTypeAsDouble() != 1):
+        return '', frozenset()
+    configured = False
+    for idx in atoms:
+        atom = mol.GetAtomWithIdx(idx)
+        if (atom.GetAtomicNum() not in {6, 9, 17, 35, 53} or atom.IsInRing()
+                or atom.GetIsotope() or atom.GetFormalCharge() or atom.GetNumRadicalElectrons()
+                or atom.GetAtomicNum() != 6 and atom.GetDegree() != 1):
+            return '', frozenset()
+        configured = (configured or bool(int(atom.GetChiralTag()))
+                      or any(int(bond.GetStereo()) for bond in atom.GetBonds()))
+    if not configured:
+        return '', frozenset()
+    text = _simple_or_branch_prefix(mol, root, blocked)
+    if text and _general_branch_stereo_is_cited(mol, Chem, atoms, text):
+        return text, atoms
+    return '', frozenset()
 
 
 def mapped_general_branch(mol, Chem, root, blocked):
