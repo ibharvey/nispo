@@ -19,6 +19,7 @@ from contextvars import ContextVar
 import re
 
 from .constants import ROOTS
+from .formatting import _LOCANTED_NUCLIDE, _simple_isotope_prefix
 from .stereochemistry import (
     pseudoasymmetric_cycle_descriptors,
     relative_monocycle_configuration,
@@ -28,9 +29,11 @@ _NAMING = ContextVar("nispo_configuration_naming", default=False)
 
 _RELATIVE = re.compile(r"\((cis|trans)\)-")
 _BRACKETED_HALOGEN = re.compile(r"\[(\d+(?:F|Cl|Br|I))\](?=fluoro|chloro|bromo|iodo)")
-_CYCLE = re.compile(r"(?<!bi)(?<!tri)(?<!spiro)cyclo(" + "|".join(
-    sorted((root for size, root in ROOTS.items() if size >= 3), key=len, reverse=True))
-    + r")(?=an|yl)")
+_RING_ROOT = "|".join(sorted((root for size, root in ROOTS.items() if size >= 3),
+                             key=len, reverse=True))
+_CYCLE = re.compile(rf"(?<!bi)(?<!tri)(?<!spiro)cyclo({_RING_ROOT})(?=an|yl)")
+# P-29.2: cyclohexyl, also with a nuclide. A second free valence keeps locants.
+_CYCLOALKYL = re.compile(rf"(?<=\))(cyclo(?:{_RING_ROOT}))an-1-yl(?=[)\]}} ]|oxy|$)")
 _RING_SIZE = {root: size for size, root in ROOTS.items()}
 
 
@@ -118,7 +121,10 @@ def _omit_acetic_prefix_locants(name):
         letters = re.compile(r"[a-z]*").match(text, cited.end())
         end = letters.end()
         if end < len(text) and text[end] in "([{":
+            nuclide = _LOCANTED_NUCLIDE.match(text, end) and not letters[0]
             end = _enclosed_end(text, end)
+            if nuclide:
+                end = re.compile(r"[a-z]*").match(text, end).end()
             unit = text[cited.end():end]
         else:
             unit = letters[0]
@@ -126,6 +132,8 @@ def _omit_acetic_prefix_locants(name):
                 return name
             if units:
                 unit = f"({unit})"
+        if _LOCANTED_NUCLIDE.match(unit) and _simple_isotope_prefix(unit):
+            unit = f"[{unit}]"
         if not unit or end < 0 or end < len(text) and text[end] != "-":
             return name
         units.append(unit)
@@ -303,6 +311,8 @@ def preferred_configuration_presentation(mol, Chem, name):
         name = _DESCRIPTOR_LIST.sub(_ascending_descriptors, name)
     name = _nuclide_descriptors(mol, name)
     name = _relative_to_labels(mol, Chem, name)
+    if "an-1-yl" in name:
+        name = _CYCLOALKYL.sub(r"\1yl", name)
     if "2-" in name:
         name = _omit_acetic_prefix_locants(name)
     return _omit_sole_centre_locants(name) if ")-" in name else name

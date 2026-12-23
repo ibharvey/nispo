@@ -29,6 +29,8 @@ def _simple_isotope_prefix(name):
         r"fluoro|chloro|bromo|iodo|nitro|sulfanyl)", base
     )) and not _is_composite_substituent_name(base)
 
+_LOCANTED_NUCLIDE = re.compile(r"\((?:[^()]*,)?\d+-\d+[A-Z]")
+
 COMPLEX_MULT = {
     2: "bis",
     3: "tris",
@@ -306,7 +308,9 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
         if type(row) in (list, tuple) and len(row) == 2 and type(row[1]) is str:
             loc, name = row
             locator = "" if omit_locants else f"{loc}-"
-            if _prefix_needs_parentheses(name):
+            # Without its own locant, an open nuclide locant would seem to
+            # belong to the complete name.
+            if _prefix_needs_parentheses(name) or omit_locants and _LOCANTED_NUCLIDE.match(name):
                 return locator+_enclose_prefix(name, hierarchical_enclosures)
             return f"{locator}{name}"
     grouped: dict[str, list[str]] = defaultdict(list)
