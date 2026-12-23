@@ -2518,7 +2518,27 @@ def _path_bond_stereo_descriptors(mol, path: Sequence[int]) -> list[tuple[int, s
     return descriptors
 
 
+def _has_carboxamide(mol) -> bool:
+    """An acyclic -C(=O)-N(amine) group whose carbon side holds the C=S group."""
+    for atom in iter_atoms(mol):
+        if atom.GetAtomicNum() != 6 or atom.IsInRing() or atom.GetDegree() > 3:
+            continue
+        orders = {}
+        for bond in atom.GetBonds():
+            other = bond.GetOtherAtom(atom)
+            orders.setdefault((other.GetAtomicNum(), bond.GetBondTypeAsDouble()), []).append(other)
+        nitrogens = orders.get((7, 1.0), ())
+        if (orders.get((8, 2.0)) and len(nitrogens) == 1 and not nitrogens[0].IsInRing()
+                and any(mol.GetAtomWithIdx(i).GetAtomicNum() == 16 and mol.GetAtomWithIdx(i).GetDegree() == 1
+                        and not mol.GetAtomWithIdx(i).GetTotalNumHs()
+                        for i in collect_subtree(mol, atom.GetIdx(), nitrogens[0].GetIdx()))):
+            return True
+    return False
+
+
 def _name_thioamide(mol) -> str:
+    if _has_carboxamide(mol):
+        return ""  # P-41: C(=O)N is senior and the thioamide is carbamothioyl
     candidates = []
     for atom in iter_atoms(mol):
         cidx = atom.GetIdx()
