@@ -430,7 +430,18 @@ def prefix_alphabetization_key(name: str) -> tuple:
     text = re.sub(r"(?<![a-z])(?:tert|sec|t|as|s)-", "", text)
     letters = re.sub(r"[^a-zA-Z]", "", text).lower()
     locants = tuple(int(loc) for loc in re.findall(r"\d+", text))
-    return letters, italic, locants, name
+    return letters, italic, locants, _configuration_order(name)
+
+
+_CONFIGURATION_ORDER = str.maketrans("ZE", "EZ")
+
+
+def _configuration_order(name: str) -> str:
+    """Let Z sort before E where only the configuration differs (P-31.1.4.3.4)."""
+    if "E" not in name and "Z" not in name:
+        return name
+    return re.sub(r"(?<=[(,])\d*[EZ](?=[,)])",
+                  lambda match: match[0].translate(_CONFIGURATION_ORDER), name)
 
 
 def _multiplied_prefix_unit_name(name: str) -> str:
