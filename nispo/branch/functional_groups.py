@@ -1063,8 +1063,9 @@ def _phosphoryl_ligand_unit(ligand: str) -> str:
 def _needs_complex_phosphoryl_ligand(ligand: str) -> bool:
     if "-" in ligand or ")" in ligand or ligand[:1].isdigit() or ligand.startswith("("):
         return True
-    from ..formatting import _substituted_heteroatom_prefix
-    return _substituted_heteroatom_prefix(ligand) or ligand == 'benzyloxy'
+    from ..formatting import _prefix_needs_parentheses, _substituted_heteroatom_prefix
+    return (_substituted_heteroatom_prefix(ligand) or ligand == 'benzyloxy'
+            or ligand.endswith('methoxy') and _prefix_needs_parentheses(ligand))
 
 
 def _phosphoryl_ligand_sort_key(ligand: str) -> tuple[int, str]:

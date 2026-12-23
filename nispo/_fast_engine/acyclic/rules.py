@@ -166,7 +166,12 @@ def _substitutive_parent_record(mol, paths, allow_ring_atoms):
         mol, allowed, paths, [i for i in allowed if is_carbonyl_carbon(mol, i)],
         suffixes=False)
 
+    configured = [(b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in mol.GetBonds()
+                  if b.GetStereo() not in (Chem.BondStereo.STEREONONE, Chem.BondStereo.STEREOANY)]
+
     def prefixes_for(path):
+        if any((a in path) != (b in path) for a, b in configured):
+            return None  # this writer cannot place the E/Z of an ylidene prefix
         return _path_substituent_prefixes(mol, path, skip_plain_hydrogen=True)
 
     def name_for(path, prefixes):

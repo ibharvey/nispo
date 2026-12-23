@@ -169,7 +169,12 @@ def _substitutive_parent_record(mol, paths, allow_ring_atoms):
     groups = substitutive_parent_paths(
         mol, allowed, paths, [i for i in allowed if is_carbonyl_carbon(mol, i)])
 
+    configured = any(b.GetStereo() not in (Chem.BondStereo.STEREONONE, Chem.BondStereo.STEREOANY)
+                     for b in mol.GetBonds())
+
     def prefixes_for(path):
+        if len(path) == 1 and configured:
+            return None  # several E/Z descriptors would share one unlocanted front position
         return _path_substituent_prefixes(mol, path, skip_plain_hydrogen=True)
 
     def name_for(path, prefixes):

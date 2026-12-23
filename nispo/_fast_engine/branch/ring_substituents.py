@@ -929,7 +929,8 @@ def _with_ring_branch_atom_stereo_prefix(mol, root_idx: int, blocked_idx: int, p
             return substituent_from_root(mol, root_idx, blocked_idx) or prefix
     stereo_prefix = _ring_branch_atom_stereo_prefix(mol, root_idx, blocked_idx)
     if not stereo_prefix:
-        return prefix
+        amide_ligand = _amide_ligand_stereo(mol, root_idx, blocked_idx)
+        return amide_ligand and _with_internal_n_ligand_stereo_prefix(prefix, amide_ligand) or prefix
     localized = _with_internal_n_ligand_stereo_prefix(prefix, stereo_prefix)
     if localized:
         return localized
@@ -965,6 +966,26 @@ def _with_internal_n_ligand_stereo_prefix(prefix: str, stereo_prefix: str) -> st
             return ""
         return f"(((1{match.group(1)})-{ligand})amino)carbonyl"
     return ""
+
+
+def _amide_ligand_stereo(mol, root_idx: int, blocked_idx: int) -> str:
+    """Configuration of the carbon on the nitrogen of a -C(=O)-N branch.
+
+    That carbon starts its own prefix, so the carbonyl's chain never holds it.
+    """
+    assigned = dict(assigned_atom_stereochemistry(mol, Chem, atom_order="idx"))
+    if not assigned:
+        return ""
+    centers = [
+        ligand.GetIdx()
+        for nitrogen in mol.GetAtomWithIdx(root_idx).GetNeighbors()
+        if nitrogen.GetAtomicNum() == 7 and nitrogen.GetIdx() != blocked_idx and not nitrogen.IsInRing()
+        for ligand in nitrogen.GetNeighbors()
+        if ligand.GetIdx() != root_idx and ligand.GetAtomicNum() == 6 and not ligand.IsInRing()
+    ]
+    if len(centers) != 1 or assigned.get(centers[0]) not in {"R", "S"}:
+        return ""
+    return "1" + assigned[centers[0]]
 
 
 def _ring_branch_atom_stereo_prefix(mol, root_idx: int, blocked_idx: int) -> str:

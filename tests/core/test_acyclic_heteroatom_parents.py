@@ -57,6 +57,13 @@ def test_nitrogen_chains_and_arsenic_acids_roundtrip(naming, assert_graphs):
     assert_graphs(inputs, [r.name for r in results], raw_only=True)
 
 
+def test_configured_arms_and_amide_ligands_keep_their_descriptors(naming, assert_graphs):
+    inputs = ['CC[C@H](C)OCCSC', 'C[C@@H](Cl)CSCOCC', 'C/C(OCC)=C(\\CSC)CC',
+              'CC[C@@H](C)NC(=O)C1CCN(C)CC1', 'C[C@H](c1ccccc1)NC(=O)c1ccc(OC)cc1',
+              'CO[C@H](Cl)c1ccccc1']
+    assert_graphs(inputs, naming.names(inputs), raw_only=True)
+
+
 def test_hetero_chain_names_do_not_depend_on_atom_order(naming):
     pairs = [('CCOC(C)CSCC', 'CCSCC(C)OCC'), ('C[SiH2]O[SiH2]CC', 'CC[SiH2]O[SiH2]C'),
              ('CC(C)OCCOC', 'COCCOC(C)C'), ('CCCNSCC', 'CCSNCCC')]

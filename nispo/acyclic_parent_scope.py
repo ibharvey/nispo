@@ -79,13 +79,6 @@ def heterounit_count(mol, path):
     return count
 
 
-def replacement_parent_admitted(mol, path):
-    """Whether this path may be cited with 'a' prefixes; carbon paths always may."""
-    if all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in path):
-        return True
-    return heterounit_count(mol, path) >= REPLACEMENT_THRESHOLD
-
-
 def _tree_paths(neighbors):
     """Longest leaf-to-leaf paths over every component of an acyclic graph."""
     best, found, remaining = 0, [], set(neighbors)
@@ -260,6 +253,8 @@ def substitutive_parent_paths(mol, allowed, replacement_paths, excluded_ends=(),
         return []
     if any(mol.GetAtomWithIdx(i).GetFormalCharge() for i in allowed):
         return []
+    if any(a.GetAtomicNum() in _HYDRIDE_ORDER and int(a.GetChiralTag()) for a in mol.GetAtoms()):
+        return []  # a stereogenic P or Si centre keeps the writer that can cite it
     if _deferred_unsaturated_chain(mol):
         return []
     groups = []
