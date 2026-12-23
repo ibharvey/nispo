@@ -719,6 +719,10 @@ def mapped_references(skeleton):
 
     if is_mancude_spiro(skeleton):
         return references(skeleton[0], tuple(skeleton[2]), tuple(skeleton[3]), tuple(skeleton[4]))
+    if len(skeleton) > 7 and skeleton[7] == 'component-bridged-fused':
+        from .bridged_fused_parents import references as bridged_references
+
+        return bridged_references(tuple(skeleton[3]), tuple(skeleton[4]), skeleton[6])
     if len(skeleton) > 7 and skeleton[7] == 'component-assembly':
         from .hydro_ring_assemblies import references as assembly_references
 
@@ -730,7 +734,8 @@ def _skeleton_references(skeleton):
     if skeleton[5] or len(skeleton) > 8:
         return (None,)
     parent, _seq, locants, numbers, edges = skeleton[:5]
-    if len(skeleton) > 7 and skeleton[7] in {'component-spiro', 'component-assembly'}:
+    if len(skeleton) > 7 and skeleton[7] in {
+            'component-spiro', 'component-assembly', 'component-bridged-fused'}:
         return mapped_references(skeleton)
     fixed_h = ()
     if parent == 'fluorene':
@@ -1410,7 +1415,9 @@ def _render_once(ctx, skeleton, reference, inventory, *, principal=None, scope=N
     # Its explicit bond locants remain sufficient for a fused graph with an
     # internal junction, where a single all-atom outer perimeter need not exist.
     perimeter = (frozenset(range(len(seq))) if absolute is not None else
-                 _ring_perimeter(tuple(edges), len(seq), saturated, parent, tuple(numbers)))
+                 _ring_perimeter(tuple(edges), len(seq), saturated or (
+                     len(skeleton) > 7 and skeleton[7] == 'component-bridged-fused'),
+                                 parent, tuple(numbers)))
     if perimeter is None:
         return ()
     core, mapping = frozenset(seq), dict(zip(seq, locs))
@@ -1513,7 +1520,7 @@ def _render_once(ctx, skeleton, reference, inventory, *, principal=None, scope=N
                 'component-fused-three-face-azine', 'component-fused-general',
                 'component-fused-benzo-imidazothiazole', 'component-fused-peri-ketone',
                 'component-fused-system', 'benzo-heterocycle', 'component-spiro',
-                'component-assembly'}
+                'component-assembly', 'component-bridged-fused'}
                 or len(skeleton)>7 and skeleton[7] == 'retained-fused'
                 and (kind in {'acid', 'carboxylate'} and len(groups) == 1
                      and any(g.kind in _CARBONYLS and g.center in core for g in inventory.groups)

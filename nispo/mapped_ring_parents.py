@@ -17,7 +17,7 @@ from .fast_ring_scope import (
     fast_carbon_ring_numbering_enabled,
     without_fast_carbon_ring_numbering,
 )
-from .parent_selection import graph_parent_facts, locant_key, locant_set, replace_parent_facts as replace
+from .parent_selection import RING_TYPE_ORDER, graph_parent_facts, locant_key, locant_set, replace_parent_facts as replace
 from .ring_state_parent import (
     _inventory, _render, mapped_references, _skeletons, _VALENCE, _RingNumberingFrontier,
     _skeleton_references, is_supported_hw_chalcogen_core,
@@ -802,6 +802,16 @@ def parent_facts(mol,record,principal_class):
         replacement=record.method.startswith('skeletal-replacement-'))
     if facts is None:return None
     kind,details,identity=ring_type_evidence(mol,record.parent_atoms,mapping,record.parent)
+    if record.method == 'component-bridged-fused':
+        from rdkit import Chem
+        from .bridged_fused_parents import METHOD, seniority_details
+        row = next((row for row in skeletons(mol, Chem, frozenset(record.parent_atoms))
+                    if row[7] == METHOD and row[0] == record.parent), None)
+        if row is not None:
+            kind, details = RING_TYPE_ORDER['bridged-fused'], seniority_details(mol, row)
+    elif kind is None and 'von-Baeyer' in record.method:
+        # Its type is certain even when later type-specific facts are not.
+        kind = RING_TYPE_ORDER['nonfused-bridged']
     fusion = getattr(record, 'fusion_construction', None)
     if fusion is not None:
         from .fusion_components import component_list_key, fusion_descriptor_evidence
@@ -980,7 +990,9 @@ def heteropolycyclic_hydride(mol,Chem):
         parents.append(record)
     from .parent_selection import parent_frontier
     selected=parent_frontier(parents,lambda r:parent_facts(mol,r,()))
-    return selected[0] if len(selected)==1 else None
+    if len(selected) != 1 or selected[0].method == 'von-Baeyer':
+        return None  # A bicyclic or polycyclic parent keeps its established writer.
+    return selected[0]
 
 
 def _hydride_core_record(mol, Chem, ctx, inventory, scope, core, rows, system_count):
@@ -991,11 +1003,13 @@ def _hydride_core_record(mol, Chem, ctx, inventory, scope, core, rows, system_co
     numbering_frontier = _RingNumberingFrontier.for_context(ctx)
     for skeleton in rows:
         method=skeleton[7]
-        if not (method.startswith('skeletal-replacement-') or method in {
+        if method == 'von-Baeyer' and system_count > 1:
+            pass  # Comparable with a senior fused parent, but never returned.
+        elif not (method.startswith('skeletal-replacement-') or method in {
                 'dispiro','unsaturated-monocycle','monocyclic',
                 'Hantzsch-Widman','retained-fused','component-fused',
                 'component-fused-benzofuran-pyridine','component-fused-three-face-azine','component-fused-general',
-                'component-fused-system','component-spiro','component-assembly','benzo-heterocycle'}):
+                'component-fused-system','component-spiro','component-assembly','component-bridged-fused','benzo-heterocycle'}):
             continue  # Established P-23/P-24 writers own other methods.
         references=((None,) if skeleton[5] or len(skeleton)>8 else
                     mapped_references(skeleton))

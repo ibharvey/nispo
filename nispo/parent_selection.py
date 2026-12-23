@@ -254,14 +254,14 @@ def _criteria(left, right, *, identity_ties=True, p44_only=False):
             else:
                 spiro_rules = ("P-44.2.2.2.1.1", "P-44.2.2.2.1.2",
                                "P-44.2.2.2.1.2(locants)", "P-44.2.2.2.1.3")
-                section = {2: "3", 4: "5"}.get(left.ring_type)
+                section = {2: "3", 3: "4", 4: "5"}.get(left.ring_type)
                 for index, (a_detail, b_detail) in enumerate(zip(a_details, b_details), 1):
                     if (not same_parent and left.ring_type == right.ring_type == RING_TYPE_ORDER['fused'] and index == 5
                             and left.fusion_construction is not None and right.fusion_construction is not None):
                         from .fusion_components import component_list_criteria
                         yield from component_list_criteria(left.fusion_construction, right.fusion_construction)
                         continue
-                    if left.ring_type == 0 and index == 5 and a_detail != b_detail:
+                    if left.ring_type in {0, 3} and index == 5 and a_detail != b_detail:
                         # Equal seniority keys do not rank different components.
                         a_detail = b_detail = None
                     rule = (spiro_rules[min(index, 4) - 1] if left.ring_type == 0 else
