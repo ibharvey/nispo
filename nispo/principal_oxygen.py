@@ -261,7 +261,13 @@ def principal_oxygen_record(mol) -> AcyclicNameRecord:
     if not records:
         return AcyclicNameRecord("")
     records = parent_frontier(records, lambda record: record[3])
-    _, name, path, facts = min(records, key=lambda record: record[:3])
+    from .configured_parent_choice import preferred_configured
+
+    lowest = min(record[0] for record in records)
+    _, name, path, facts = preferred_configured(
+        mol, sorted((record for record in records if record[0] == lowest),
+                    key=lambda record: record[:3]),
+        lambda record: record[1], lambda record: _path_stereo_locants(record[2]))
     return AcyclicNameRecord(name, _path_stereo_locants(path), facts)
 
 

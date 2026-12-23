@@ -1,0 +1,82 @@
+"""Choose between parents and numberings that only the configuration tells apart.
+
+Renderers give several finished names for tied parent chains. The spelling
+decides between them, but stereodescriptors in the spelling are no criterion:
+``(1E)`` sorts before ``(1Z)`` although Z is senior. This module compares the
+spelling without descriptors first, and then the configuration of the
+original atoms.
+"""
+from __future__ import annotations
+
+import re
+
+_DESCRIPTORS = re.compile(
+    r"\((?:\d*[a-z]?'*(?:RS|SR|[RSrsEZ]|Ξ)(?:,|(?=\))))+\)-")
+
+
+_REPEATED = re.compile(r"(?<![\w,'])(\d+)-([(\[{][^ ]+?[)\]}])-(\d+)-\2(?=[-a-z])")
+
+
+def without_configuration(name):
+    """The spelling of ``name`` without its stereodescriptors.
+
+    Two prefixes that differ only in configuration are cited one by one. They
+    get the multiplied form here, as in the name of the constitution.
+    """
+    if ")-" not in name:
+        return name
+    plain = _DESCRIPTORS.sub("", name)
+    return _REPEATED.sub(_multiplied, plain) if plain != name else name
+
+
+def _multiplied(match):
+    first, second = sorted((match[1], match[3]), key=int)
+    return f"{first},{second}-bis{match[2]}"
+
+
+def _numbering_key(mol, mapping):
+    """P-14.4(j): low locants for all centres, then Z, R and r low."""
+    from .parent_annotations import stereo_numbering
+
+    key = stereo_numbering(mol, mapping)
+    return (1,) if key is None else (0, *key)
+
+
+def _seniority_key(mol, mapping):
+    """P-44.4.1.12: more Z bonds, then like pairs, then more R centres."""
+    from rdkit import Chem
+
+    from .stereochemistry import _indexed_bond_stereochemistry, assigned_atom_stereochemistry
+
+    bonds = [d for a, b, d in _indexed_bond_stereochemistry(mol, Chem)
+             if a in mapping and b in mapping]
+    centres = [d for i, d in assigned_atom_stereochemistry(
+        mol, Chem, atom_order="idx", include_pseudo=True) if i in mapping]
+    unlike = len(centres) == 2 and set(centres) == {"R", "S"}
+    return (-bonds.count("Z"), unlike, -centres.count("R"), -centres.count("r"))
+
+
+def preferred_configured(mol, rows, name, mapping):
+    """The preferred row among chemically tied parent candidates.
+
+    ``name`` and ``mapping`` read the finished name and the ``(atom, locant)``
+    pairs of the parent from a row.
+    """
+    rows = list(rows)
+    if len(rows) == 1:
+        return rows[0]
+    spelling = min(without_configuration(name(row)) for row in rows)
+    tied = [row for row in rows if without_configuration(name(row)) == spelling]
+    if len(tied) == 1:
+        return tied[0]
+    numbered = {}
+    for row in tied:
+        locants = dict(mapping(row))
+        key = (_numbering_key(mol, locants), name(row))
+        atoms = frozenset(locants)
+        if atoms not in numbered or key < numbered[atoms][0]:
+            numbered[atoms] = (key, row, locants)
+    if len(numbered) == 1:
+        return next(iter(numbered.values()))[1]
+    return min(numbered.values(), key=lambda entry: (
+        _seniority_key(mol, entry[2]), entry[0]))[1]
