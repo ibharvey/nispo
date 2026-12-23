@@ -1143,7 +1143,7 @@ def _geminal_alkoxyalkyl_prefix(mol, root_idx, blocked_idx):
     if parent == "ethyl":
         return _format_prefixes([("2", prefix) for prefix in prefixes]) + parent
     first, second = sorted(prefixes)
-    return ("di" + first if first == second else first + second) + parent
+    return ("di" + first if first == second else f"{first}({second})") + parent
 
 
 def substituent_from_root(mol, root_idx: int, blocked_idx: int) -> str:

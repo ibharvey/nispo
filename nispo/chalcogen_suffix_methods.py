@@ -10,6 +10,8 @@ does not apply.
 """
 from __future__ import annotations
 
+import re
+
 from .bluebook_ionic_acid_methods import _out, _plain, _sanitize
 
 _AFFIX = {8: "", 16: "thio", 34: "seleno", 52: "telluro"}
@@ -69,6 +71,10 @@ def _suffixed(name, old, chain, ring):
             if hydride == "benzene":
                 return head + hydride + ("-1-" if _top_level_locant(head) else "") + "carbo" + ring
             return head + hydride + chain
+    numbered = re.search(r"an(-\d+-)" + ("amide" if old == "amide" else "oic acid") + "$", name)
+    if numbered:
+        # An 'a' chain cites the locant of its suffix (P-31.1.4.2.4).
+        return name[:numbered.end(1)] + chain
     for ending, multiplier in ((("diamide", "di"), ("amide", "")) if old == "amide"
                                else (("dioic acid", "di"), ("oic acid", ""))):
         if name.endswith(ending):

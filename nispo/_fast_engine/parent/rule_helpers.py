@@ -4157,6 +4157,16 @@ def _group14_hydroxyhydride_name(carbon_names: Sequence[str], parent: str, hydro
     return carbon_text + parent + multiplier + "ol" if multiplier else ""
 
 
+def _interior_enclosure(name: str) -> bool:
+    """A prefix such as chloro(methoxy)methyl is compound although it has no locant."""
+    return ")" in name and not (name.startswith("(") and name.endswith(")"))
+
+
+def _linking_prefix(name: str) -> bool:
+    """P-16.5.1.1: methoxy run into a following methyl would read as methoxymethyl."""
+    return name.endswith(("oxy", "ylamino", "ylsulfanyl", "ylselanyl")) and name != "hydroxy"
+
+
 def _substituted_onium_name(names: Sequence[str], parent: str) -> str:
     counts = Counter(names)
     terms = []
@@ -4164,7 +4174,8 @@ def _substituted_onium_name(names: Sequence[str], parent: str) -> str:
         count = counts[name]
         if count > 1:
             name = _multiplied_prefix_unit_name(name)
-        is_complex = _needs_substituent_parentheses(name)
+        is_complex = (_needs_substituent_parentheses(name) or _interior_enclosure(name)
+                      or len(counts) > 1 and _linking_prefix(name))
         if count > 1 and (is_complex or _needs_repeated_onium_substituent_parentheses(name, count)):
             multiplier = _COMPLEX_MULTIPLIERS.get(count, "")
             term = f"{multiplier}({name})" if multiplier else ""
