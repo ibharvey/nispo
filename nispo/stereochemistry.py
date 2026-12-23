@@ -22,6 +22,25 @@ _ENCLOSED_STEREO_MULTIPLIER_RE = re.compile(
 )
 
 
+def pseudoasymmetric_cycle_descriptors(mol, Chem, atoms) -> dict[int, str]:
+    """P-92.6/P-93.5.1.1.2: the CIP labels that replace cis/trans in a PIN.
+
+    ``cis`` and ``trans`` are for general nomenclature (P-91.2.1.2.1). Full
+    mode cites the CIP descriptors of the two stereogenic ring atoms, as
+    assigned on the unchanged whole graph. They are ``r`` and ``s`` unless a
+    chiral ligand of the ring makes one of them reflection-variant. Fast mode
+    keeps the relative form, which name parsers read. An empty result means
+    the labels are not complete and the caller must keep that form.
+    """
+    from .output_typography import inside_naming
+
+    if not atoms or not inside_naming():
+        return {}
+    modern = dict(assigned_atom_stereochemistry(mol, Chem, include_pseudo=True))
+    labels = {idx: modern.get(idx) for idx in atoms}
+    return labels if None not in labels.values() else {}
+
+
 def relative_monocycle_configuration(mol, Chem, sequence) -> str:
     """Read the face relation of exactly two ligands on a saturated cycle.
 
@@ -207,6 +226,8 @@ def apply_locanted_stereochemical_prefix(
         return name
     relative_descriptor, relative_atoms = _mapped_relative_monocycle_stereo(
         mol, Chem, locant_by_atom, name)
+    if relative_descriptor and pseudoasymmetric_cycle_descriptors(mol, Chem, relative_atoms):
+        relative_descriptor, relative_atoms = "", frozenset()
 
     atom_pieces, unlocanted_atom_descriptors = _locanted_atom_stereo_pieces(
         mol,

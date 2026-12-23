@@ -46,6 +46,7 @@ from .route_plan import RoutePlan
 from .rule_dispatch import RuleSpec, compile_rules_for_context
 from .principal_selection import PrincipalDecision, PrincipalRequirement, PrincipalSelectionPipeline
 from .parent_selection import ParentFacts, parent_frontier
+from .configuration_presentation import outermost_name, preferred_configuration_presentation
 from .prefix_presentation import preferred_prefix_presentation, primed_ring_assembly_presentation
 from .ring_template_presentation import locanted_fused_component_presentation
 from .stereochemistry import (
@@ -453,14 +454,17 @@ class NamingEngine:
         self._fragment_rule = FragmentAssemblyRule(self._Chem, self)
 
     def name(self, mol, *, telemetry: CandidateTelemetry | None = None) -> str:
-        name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
+        with outermost_name() as outermost:
+            name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
         name = locanted_fused_component_presentation(mol, name)
-        return _implicit_unknown_configuration(primed_ring_assembly_presentation(name))
+        name = _implicit_unknown_configuration(primed_ring_assembly_presentation(name))
+        return preferred_configuration_presentation(mol, self._Chem, name) if outermost else name
 
     def name_result(self, mol, *, telemetry: CandidateTelemetry | None = None) -> NamingResult:
         source = self._Chem.Mol(mol)
         state = _SelectionState()
-        name = self._present(mol, self._name_or_general(mol, telemetry=telemetry, result_state=state))
+        with outermost_name() as outermost:
+            name = self._present(mol, self._name_or_general(mol, telemetry=telemetry, result_state=state))
         name = locanted_fused_component_presentation(mol, name)
         primed = primed_ring_assembly_presentation(name)
         if primed != name:
@@ -470,6 +474,8 @@ class NamingEngine:
         if name != primed:
             state.unresolved.append(SelectionLimitation(
                 'delivery', 'P-91.2.1.2.1', 'Unspecified configurations are left implicit in the general name.'))
+        if outermost:
+            name = preferred_configuration_presentation(source, self._Chem, name)
         _retain_unproved_stereochemistry(state, source, self._Chem, name)
         return state.result(name)
 

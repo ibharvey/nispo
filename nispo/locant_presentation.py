@@ -692,13 +692,41 @@ def component_prefix_locant_presentation(mol, Chem, component):
         mononuclear = len(core) == 1 and {mapping[idx] for idx in core} == {'1'}
         if not (mononuclear or _two_atom_substitution_scope(mol, bindings, subs)
                 or _monocyclic_substitution_scope(mol, bindings, subs)):
-            # The restoration proof rejects these same scope-local states.
-            return None
+            # The restoration proof rejects these same scope-local states,
+            # unless the only annotation is a configuration.
+            presentation = (_configured_substitution_presentation(mol, Chem, bindings, subs)
+                            if not structural_locants and len(core) <= 3 else None)
+            if presentation is not None and _formamide_n_locants_required(
+                    mol, Chem, component, presentation):
+                return None
+            return presentation
     presentation = substitution_locant_presentation(
         mol, Chem, bindings, subs)
+    if presentation is None and not structural_locants and len(core) <= 3:
+        presentation = _configured_substitution_presentation(mol, Chem, bindings, subs)
     if structural_locants and (presentation is None or presentation.rule != 'P-14.3.4.5'):
         return None
     if presentation is not None and _formamide_n_locants_required(mol, Chem, component, presentation):
+        return None
+    return presentation
+
+
+def _configured_substitution_presentation(mol, Chem, bindings, subs):
+    """P-14.3.4 on the constitution: a configuration never adds a locant.
+
+    Whether a position needs a locant depends on the constitution alone, so
+    ``hydroxy(phenyl)acetic acid`` keeps its form in both enantiomers. The
+    proof is repeated on a copy without configurations. Only the rules that
+    compare positions of the parent are accepted. The rules that compare
+    branches could mistake two branches that differ in configuration.
+    """
+    if not any(int(atom.GetChiralTag()) for atom in iter_atoms(mol)) and not any(
+            int(bond.GetStereo()) for bond in iter_bonds(mol)):
+        return None
+    flat = Chem.Mol(mol)
+    Chem.RemoveStereochemistry(flat)
+    presentation = substitution_locant_presentation(flat, Chem, bindings, subs)
+    if presentation is None or presentation.rule in {"P-14.3.4.4", "P-14.3.4.5"}:
         return None
     return presentation
 

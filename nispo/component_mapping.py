@@ -18,6 +18,7 @@ from .stereochemistry import (
     assigned_atom_stereochemistry,
     _indexed_bond_stereochemistry,
     _has_assigned_stereo,
+    pseudoasymmetric_cycle_descriptors,
 )
 
 
@@ -494,6 +495,12 @@ def _mapped_stereochemistry_plan(mol, Chem, component, locants,
         from .relative_cycle_evidence import mapped_component_relative_cycle
 
         relative_cycle = mapped_component_relative_cycle(descriptor_graph, Chem, locants)
+        # Substituent prefixes keep the relative word until delivery, since
+        # several branch writers compare the text of the same prefix.
+        if (relative_cycle is not None and not component.parent.endswith(('yl', 'ylidene'))
+                and pseudoasymmetric_cycle_descriptors(
+                    descriptor_graph, Chem, relative_cycle.tagged_atoms)):
+            relative_cycle = None
     missing=frozenset(i for i in component.atoms if int(mol.GetAtomWithIdx(i).GetChiralTag()) and i not in assigned)
     if component.nonstereogenic_atom_evidence is not None:
         from .cyclic_polyol_stereo import validate_cyclic_polyol_nonstereogenic_evidence
