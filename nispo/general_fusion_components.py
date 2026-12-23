@@ -318,7 +318,7 @@ def candidate_networks(core, faces, Chem, *, allow_peri_fused=False, _prune=True
 
     faces = tuple(frozenset(face) for face in faces)
     n = len(faces)
-    if n < 3:
+    if n < 2:
         return ()
     adjacency = {i: {j for j in range(n) if j != i and len(faces[i] & faces[j]) == 2}
                  for i in range(n)}

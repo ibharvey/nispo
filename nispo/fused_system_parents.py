@@ -119,6 +119,13 @@ def _drawn_numberings(mol):
     drawing = fused_orientation_frontier(mol, **scope)
     if not drawing.admitted:
         return ()
+    faces = drawing.graph_frontier.ring_faces
+    if max(map(len, faces)) > 7 and any(
+            candidate.horizontal_row_count != len(faces) for candidate in drawing.candidates):
+        return ()  # Which fusion bonds of a larger ring may slant is not settled here.
+    if len(faces) > 3 and any(candidate.horizontal_row_count < 3 for candidate in drawing.candidates) and any(
+            len(face) == 7 and sum(bool(set(face) & set(other)) for other in faces) > 2 for face in faces):
+        return ()  # Another heptagon shape could put this inner ring in a longer row.
     numbering = peripheral_numbering_frontier(
         mol, orientation_seeds=drawing.orientation_seeds, **scope)
     if not numbering.admitted:
@@ -305,11 +312,15 @@ def _parent(mol, numbers, edges, faces, Chem):
         return name, _component_numberings(component, numbers, edges, faces, Chem)
     if len(faces) == 2:
         name = _annulene_name(faces, numbers)
-        return (name, _two_ring_numberings(numbers, edges, faces)) if name else ('', ())
+        if name or set(numbers) == {6}:
+            return name, _two_ring_numberings(numbers, edges, faces) if name else ()
+        if any(len(face) == 6 and all(numbers[i] == 6 for i in face) for face in faces):
+            return '', ()  # P-25.2.2.4: benzo heterocycles have their own writer.
     winners = candidate_networks(mol, tuple(tuple(face) for face in faces), Chem, allow_peri_fused=True)
     if len(winners) != 1:
         return '', ()
-    return winners[0][0], _drawn_numberings(mol)
+    return winners[0][0], (_two_ring_numberings(numbers, edges, faces) if len(faces) == 2
+                           else _drawn_numberings(mol))
 
 
 @lru_cache(maxsize=2048)

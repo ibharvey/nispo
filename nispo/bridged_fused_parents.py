@@ -22,7 +22,10 @@ _MAX_ROWS = 128
 
 @lru_cache(maxsize=2048)
 def _fused_core(smiles):
-    """Name one element skeleton as a fused system with all tied numberings."""
+    """Name one element skeleton as a fused system with all tied numberings.
+
+    ``None`` means it is no fused system; an empty tuple, one without a name here.
+    """
     from rdkit import Chem
     from .fused_system_parents import _mancude
     from .mapped_ring_parents import _local_skeletons
@@ -38,6 +41,7 @@ def _fused_core(smiles):
     faces = tuple(map(frozenset, mol.GetRingInfo().AtomRings()))
     if (len(faces) != len(edges) - len(numbers) + 1
             or sum(len(face) >= 5 for face in faces) < 2
+            or not all(bond.IsInRing() for bond in mol.GetBonds())
             or any(len(one & two) not in {0, 2} for one, two in combinations(faces, 2))):
         return None  # P-52.2.4.1: at least two fused rings of five or more atoms.
     rows = tuple(row for row in _local_skeletons(
@@ -45,7 +49,7 @@ def _fused_core(smiles):
         if not row[5] and len(row) == 8
         and (row[7] in {'retained-fused', 'benzo-heterocycle'} or row[7].startswith('component-fused')))
     if not rows or len({row[0] for row in rows}) != 1:
-        return None
+        return ()
     symmetry = query.GetSubstructMatches(query, uniquify=False, maxMatches=_MAX_ROWS)
     numberings = set()
     for row, match in product(rows, symmetry):
@@ -102,6 +106,8 @@ def _splits(mol):
                 core = _fused_core(Chem.MolToSmiles(skeleton))
                 if core is None:
                     continue
+                if not core:
+                    return  # A smaller bridge would leave a senior system unnamed.
                 match = skeleton.GetSubstructMatch(core[1])
                 if len(match) == len(atoms):
                     named.append((chosen, core, tuple(atoms[i] for i in match)))

@@ -881,7 +881,9 @@ def _prefix(name):
 def _multiplied(name,count):
     if count==1: return name
     if not 2<=count<=6: return None
-    if name.startswith('[') and not re.fullmatch(r'\[\d+\]annulene',name):
+    # 'Diazepine' would name one ring with two nitrogen atoms.
+    if (name.startswith('[') and not re.fullmatch(r'\[\d+\]annulene',name)
+            or re.fullmatch(r'(?:ox|thi|selen|tellur|az)(?:ep|oc|on|ec)in[eo]',name)):
         return ('bis','tris','tetrakis','pentakis','hexakis')[count-2]+name
     return ('di','tri','tetra','penta','hexa')[count-2]+name
 
