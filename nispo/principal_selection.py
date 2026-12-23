@@ -2633,6 +2633,9 @@ class PrincipalSelectionPipeline:
     def _dehydro_parent_method(self,b,stage):
         from .dehydro_parent_methods import dehydro_parent_decision
         decision=dehydro_parent_decision(b.mol,b.Chem)
+        if decision is None:
+            from .didehydro_ring_parents import didehydro_ring_decision
+            decision=didehydro_ring_decision(b.mol,b.Chem)
         if decision is None:return None
         if b.ctx.telemetry is not None:
             b.ctx.telemetry.naming_method_selected_rule[decision.rule]+=1
