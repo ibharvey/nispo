@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from bisect import insort
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from itertools import combinations
@@ -21452,6 +21452,33 @@ def _generated_oxido_fused_template_preference(template_name: str) -> int:
     return 1
 
 
+def _configured_record_order(mol, records):
+    """P-14.4(j): put the preferred numbering first among records of one name.
+
+    Records of one name differ only in the direction of numbering. Without a
+    rule, the atom order of the input would decide between them.
+    """
+    from .output_typography import inside_naming
+
+    records = tuple(records)
+    if (len(records) < 2 or not inside_naming()
+            or not any(int(atom.GetChiralTag()) for atom in iter_atoms(mol))):
+        return records
+    from .configured_parent_choice import numbering_key
+
+    places = defaultdict(list)
+    for place, record in enumerate(records):
+        places[record[0]].append(place)
+    ordered = list(records)
+    for same in places.values():
+        if len(same) > 1:
+            best = sorted((records[place] for place in same), key=lambda record: numbering_key(
+                mol, {idx: str(loc) for loc, idx in enumerate(record[1], start=1)}))
+            for place, record in zip(same, best):
+                ordered[place] = record
+    return tuple(ordered)
+
+
 class _PolycyclicRecordParentRule:
     record_family = ""
     min_ring_count = 2
@@ -21482,7 +21509,8 @@ class _PolycyclicRecordParentRule:
             return
         rendered = 0
         max_records = _max_polycyclic_records_for_family(self.family, ctx)
-        for record_order, record in enumerate(ctx.polycyclic_parent_records(self.record_family)):
+        records = _configured_record_order(mol, ctx.polycyclic_parent_records(self.record_family))
+        for record_order, record in enumerate(records):
             name, seq = record[0], record[1]
             bridge_unsaturation_mismatches = int(record[2]) if len(record) > 2 else 0
             bridge_topology_mismatches = int(record[3]) if len(record) > 3 else 0

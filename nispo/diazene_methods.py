@@ -18,7 +18,11 @@ RULE = "P-68.3.1.3.2.1/P-68.3.1.3.2.2/P-14.5/P-16.5/P-82/P-93.4.2.1.3"
 
 
 def _carbon_arm(mol, Chem, root, nitrogen, blocked):
-    """Accept a simple alkyl tree or unsubstituted phenyl arm, with mapping."""
+    """Accept a simple alkyl tree or a phenyl arm, with mapping.
+
+    The phenyl ring can carry saturated acyclic carbon chains. The mapped
+    branch writer owns their spelling and locants.
+    """
     text, atoms = mapped_branch(mol, Chem, root, nitrogen)
     if not text or not atoms or blocked not in {n.GetIdx() for n in
             mol.GetAtomWithIdx(root).GetNeighbors()}:
@@ -27,18 +31,18 @@ def _carbon_arm(mol, Chem, root, nitrogen, blocked):
         return "", frozenset()
     ring_atoms = {i for i in atoms if mol.GetAtomWithIdx(i).IsInRing()}
     if ring_atoms:
-        if len(atoms) != 6 or len(ring_atoms) != 6 or not all(
-                mol.GetAtomWithIdx(i).GetIsAromatic() for i in atoms):
+        if (len(ring_atoms) != 6 or root not in ring_atoms
+                or not all(mol.GetAtomWithIdx(i).GetIsAromatic() for i in ring_atoms)):
             return "", frozenset()
-        # The P-68 source uses phenyl; additional ring substitution is outside
-        # this simple phenyl construction.
         if any(n.GetIdx() not in atoms | {nitrogen} and n.GetAtomicNum() > 1
                for i in atoms for n in mol.GetAtomWithIdx(i).GetNeighbors()):
             return "", frozenset()
-        if any(not mol.GetBondBetweenAtoms(i, j).GetIsAromatic()
-               for i in atoms for j in atoms if i < j
-               and mol.GetBondBetweenAtoms(i, j) is not None):
-            return "", frozenset()
+        for i in atoms:
+            for j in atoms:
+                bond = mol.GetBondBetweenAtoms(i, j) if i < j else None
+                if bond is not None and not bond.GetIsAromatic() and (
+                        bond.GetBondTypeAsDouble() != 1 or {i, j} <= ring_atoms):
+                    return "", frozenset()
     else:
         # P-29 ordinary acyclic organyl arms: saturated carbon trees, plus
         # the directly published ethenyl example in P-68.3.1.3.2.2.

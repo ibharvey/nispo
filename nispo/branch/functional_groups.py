@@ -1544,21 +1544,22 @@ def substituent_from_root(mol, root_idx: int, blocked_idx: int) -> str:
         cache[cache_key] = ""
         return ""
     best = ""
-    best_path: Sequence[int] = ()
-    best_key = None
+    rows = []
     for path in paths:
         name = _name_subtree_path(mol, path, atoms, blocked_idx)
-        if not name:
-            continue
-        path_key = (-len(path), substituent_locants(mol, path, atoms, blocked_idx), name)
-        if best_key is None or path_key < best_key:
-            best_key = path_key
-            best = name
-            best_path = path
-    if best:
+        if name:
+            rows.append(((-len(path), substituent_locants(mol, path, atoms, blocked_idx)), name, path))
+    if rows:
         from ..acyclic_parent_scope import numbered_substituent_path
+        from ..configured_parent_choice import preferred_configured
 
-        best = _with_substituent_atom_stereo_prefix(mol, numbered_substituent_path(mol, best_path), best)
+        lowest = min(row[0] for row in rows)
+        rows = [(key, name, numbered_substituent_path(mol, path)) for key, name, path in rows if key == lowest]
+        _key, best, best_path = preferred_configured(
+            mol, sorted(rows, key=lambda row: row[1]),
+            lambda row: row[1],
+            lambda row: tuple((idx, str(loc)) for loc, idx in enumerate(row[2], start=1)))
+        best = _with_substituent_atom_stereo_prefix(mol, best_path, best)
     cache[cache_key] = best
     return best
 
@@ -1571,7 +1572,9 @@ def _with_substituent_atom_stereo_prefix(mol, path: Sequence[int], name: str) ->
     assigned = assigned_atom_stereochemistry(mol, Chem, atom_order="idx", include_pseudo=True)
     pieces = {(locant_by_atom[idx], 'atom'): descriptor
               for idx, descriptor in assigned
-              if idx in locant_by_atom and descriptor in {'R', 'S'}}
+              if idx in locant_by_atom and (
+                  descriptor in {'R', 'S'}
+                  or descriptor in {'r', 's'} and not mol.GetAtomWithIdx(idx).IsInRing())}
     from ..stereochemistry import _indexed_bond_stereochemistry
     for begin, end, descriptor in _indexed_bond_stereochemistry(mol, Chem):
         if begin not in locant_by_atom or end not in locant_by_atom:
@@ -1694,8 +1697,8 @@ def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: i
         # Locants already placed inside that root keep their own hyphens.
         return prefix_text + parent
     if (prefix_text and not repl and parent[0].isalpha() and not prefix_text[-1].isdigit()
-            and parent.endswith(("ylidene", "ylidyne"))):
-        # P-16.2.4: a prefix joins a letter-led ylidene root directly.
+            and (parent.endswith(("ylidene", "ylidyne")) or prefix_text[-1] in ")]}")):
+        # P-16.2.4: a prefix joins a letter-led root directly.
         return prefix_text + parent
     pieces = []
     if prefix_text:

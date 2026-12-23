@@ -237,7 +237,10 @@ def mapped_principal_decision(mol, Chem, *, minimum=0, carbon_branch_resolver=No
     best = [(row, facts) for row, facts in usable if len(row.principal_centers) == maximum]
     if all(facts is not None for _row, facts in best):
         best = parent_frontier(best, lambda row: row[1])
-    row, _facts = min(best, key=lambda candidate: candidate[0].name)
+    from .configured_parent_choice import preferred_configured
+
+    row, _facts = preferred_configured(
+        mol, best, lambda candidate: candidate[0].name, lambda candidate: candidate[0].atom_locants)
     rule = _RULE + ('/P-72.2.2.2.1' if kind in _ACID_ANIONS else '')
     return MethodDecision(
         row.name, 'substitutive', row.principal_centers, scope, rule, row.atom_locants,

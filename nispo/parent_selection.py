@@ -490,9 +490,13 @@ def _prefix_comparison_keys(prefixes):
     prefix_locs = tuple(sorted(keys)) if all(key is not None for key in keys) else None
     citation = None
     if prefix_locs is not None:
+        from .configured_parent_choice import without_configuration
+
+        # Prefixes that differ only in configuration are the same prefix
+        # here. P-14.4(j) compares the configurations later.
         grouped = {}
         for locant, text in prefixes:
-            grouped.setdefault(text, []).append(locant)
+            grouped.setdefault(without_configuration(text), []).append(locant)
         citation = tuple(loc for text in sorted(grouped, key=_formatting.prefix_alphabetization_key)
                          for loc in sorted(grouped[text]))
     return prefix_locs, citation
@@ -524,6 +528,9 @@ def _prefix_comparison_values(prefixes):
 
 
 def _name_comparison_value(name):
+    from .configured_parent_choice import without_configuration
+
+    name = without_configuration(name)
     return (_formatting.prefix_alphabetization_key(name)[:3],)
 
 
@@ -793,7 +800,7 @@ def graph_parent_facts(mol, atoms, locants, *, principal_class, suffix_centers=(
             prefix_count=len(prefixes) if prefixes is not None else None,
             prefix_locants=prefix_locs, prefix_citation_locants=citation,
             substituent_nonstandard_key=substituent_nonstandard, substituent_isotope_key=branch_isotope,
-            alphanumerical_key=_formatting.prefix_alphabetization_key(name)[:3] if name is not None else None,
+            alphanumerical_key=_name_comparison_value(name)[0] if name is not None else None,
             numbering_scope=numbering_scope,
             stereo_identity=configuration_identity,
             stereo_numbering_key=stereo_numbering_key,

@@ -116,12 +116,27 @@ def _ring_locants(mol, ring, host):
     return tuple((idx, str(i + 1)) for i, idx in enumerate(order))
 
 
+def _acid_label(mol, group):
+    """The descriptor of one carboxyl group: its carbon and acid hydrogen.
+
+    A nuclide on an oxygen atom needs a role locant and is not covered.
+    """
+    roles = dict(group["roles"])
+    if any(mol.GetAtomWithIdx(i).GetIsotope()
+           for role in ("carbonyl_oxygen", "hydroxyl_oxygen") for i in roles[role]):
+        return None
+    carbon = mol.GetAtomWithIdx(group["center"]).GetIsotope()
+    parts = [f"{carbon}C"] if carbon else []
+    parts += [f"{mol.GetAtomWithIdx(i).GetIsotope()}H" for i in roles["hydroxyl_hydrogen"]]
+    return "(" + ",".join(parts) + ")" if parts else ""
+
+
 def isotope_diacid_decision(mol, Chem):
     """Return a mapped mixed prefix/suffix name for one geminal diacid family.
 
     The graph scope is a neutral saturated cycloalkane (3–10 ring atoms) with
     exactly two carboxyl groups attached to the same ring carbon and no other
-    substituents. Only mapped carboxyl-carbon isotopes are composed. Separate
+    substituents. Isotopes of the carboxyl carbon and acid hydrogen are composed. Separate
     acid maps and attachment locants preserve ownership: the ring host belongs
     to the parent and is never included in an acid component's atom set.
     """
@@ -138,22 +153,17 @@ def isotope_diacid_decision(mol, Chem):
     ring, host = parent
     group_atoms = set().union(*(group["atoms"] for group in groups))
     heavy_atoms = {a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1}
-    if heavy_atoms != ring | group_atoms:
+    if heavy_atoms != ring | (group_atoms & heavy_atoms):
         return None
     if any(a.GetAtomicNum() not in {1, 6, 8} for a in mol.GetAtoms()):
         return None
 
     centers = {group["center"] for group in groups}
-    if any(a.GetIsotope() and a.GetIdx() not in centers for a in mol.GetAtoms()):
+    if any(a.GetIsotope() and a.GetIdx() not in group_atoms for a in mol.GetAtoms()):
         return None
-    label_masses = []
-    for group in groups:
-        labels = [(idx, mol.GetAtomWithIdx(idx).GetAtomicNum(), mol.GetAtomWithIdx(idx).GetIsotope())
-                  for idx in group["atoms"] if mol.GetAtomWithIdx(idx).GetIsotope()]
-        if len(labels) > 1 or any(z != 6 or idx != group["center"]
-                                  for idx, z, _mass in labels):
-            return None
-        label_masses.append(labels[0][2] if labels else 0)
+    labels = [_acid_label(mol, group) for group in groups]
+    if any(label is None for label in labels):
+        return None
 
     maps = tuple(CharacteristicGroupMap(
         f"acid-{i + 1}", group["atoms"], group["roles"]
@@ -172,10 +182,10 @@ def isotope_diacid_decision(mol, Chem):
         # P-82.2.2.2 gives multiplicative naming for identically modified
         # groups; the isotope mass is part of the descriptor, not a selector
         # whitelist.
-        if not label_masses[0] or label_masses[0] != label_masses[1]:
+        if not labels[0] or labels[0] != labels[1]:
             return None
-        name = f"{parent_name}-1,1-di[({label_masses[0]}C)carboxylic acid]"
-        suffix_atoms = frozenset(group_atoms)
+        name = f"{parent_name}-1,1-di[{labels[0]}carboxylic acid]"
+        suffix_atoms = frozenset(group_atoms & heavy_atoms)
         prefix_atoms = frozenset()
         roles = (
             ("parent hydride", ring, locants),
@@ -188,15 +198,13 @@ def isotope_diacid_decision(mol, Chem):
             return None
         selected_index = member_indices[0]
         prefix_index = 1 - selected_index
-        if label_masses[selected_index] <= 0:
+        if not labels[selected_index]:
             return None
         selected, prefix = groups[selected_index], groups[prefix_index]
-        prefix_mass, suffix_mass = label_masses[prefix_index], label_masses[selected_index]
-        prefix_text = "1-" + (f"({prefix_mass}C)" if prefix_mass else "") + "carboxy"
-        suffix_text = f"({suffix_mass}C)" if suffix_mass else ""
-        name = prefix_text + parent_name + "-1-" + suffix_text + "carboxylic acid"
-        suffix_atoms = selected["atoms"]
-        prefix_atoms = prefix["atoms"]
+        name = (f"1-{labels[prefix_index]}carboxy{parent_name}"
+                f"-1-{labels[selected_index]}carboxylic acid")
+        suffix_atoms = selected["atoms"] & heavy_atoms
+        prefix_atoms = prefix["atoms"] & heavy_atoms
         roles = (
             ("parent hydride", ring, locants),
             ("principal acid suffix", suffix_atoms, ()),

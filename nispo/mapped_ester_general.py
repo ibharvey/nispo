@@ -466,7 +466,10 @@ def mapped_ester_decision(mol, Chem, *, require_parent_proof=False):
             candidates = parent_frontier(candidates, lambda row: row[1])
         if require_parent_proof and len({row.name for row, _facts, _arms in candidates}) != 1:
             return None
-        row, _facts, selected = min(candidates, key=lambda option: option[0].name)
+        from .configured_parent_choice import preferred_configured
+
+        row, _facts, selected = preferred_configured(
+            mol, candidates, lambda option: option[0].name, lambda option: option[0].atom_locants)
         name, locants = row.name, row.atom_locants
         acid_atoms = scope - frozenset().union(*(a.atoms | {a.group.ligand} for a in selected))
         locants = tuple((i, locant) for i, locant in locants if i in acid_atoms)

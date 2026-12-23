@@ -29,6 +29,8 @@ def _simple_isotope_prefix(name):
         r"fluoro|chloro|bromo|iodo|nitro|sulfanyl)", base
     )) and not _is_composite_substituent_name(base)
 
+_LOCANTED_NUCLIDE = re.compile(r"\((?:[^()]*,)?\d+-\d+[A-Z]")
+
 COMPLEX_MULT = {
     2: "bis",
     3: "tris",
@@ -171,6 +173,9 @@ def alkyl_to_alkoxy(name: str) -> str:
     for suffix, oxy_suffix in (("methyl", "methoxy"), ("ethyl", "ethoxy")):
         if name.endswith(suffix) and _safe_substituted_alkoxy_stem(name[: -len(suffix)]):
             return name[: -len(suffix)] + oxy_suffix
+    if re.search(r"(?:[a-z)\]}](?<!phenyl)(?<!bi)(?<!di)(?<!ter)(?<!quater))phenyl$", name):
+        # P-63.2.2.2: phenoxy is retained with full substitution.
+        return name[:-2] + "oxy"
     return f"({name})oxy"
 
 
@@ -303,7 +308,9 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
         if type(row) in (list, tuple) and len(row) == 2 and type(row[1]) is str:
             loc, name = row
             locator = "" if omit_locants else f"{loc}-"
-            if _prefix_needs_parentheses(name):
+            # Without its own locant, an open nuclide locant would seem to
+            # belong to the complete name.
+            if _prefix_needs_parentheses(name) or omit_locants and _LOCANTED_NUCLIDE.match(name):
                 return locator+_enclose_prefix(name, hierarchical_enclosures)
             return f"{locator}{name}"
     grouped: dict[str, list[str]] = defaultdict(list)
@@ -427,7 +434,18 @@ def prefix_alphabetization_key(name: str) -> tuple:
     text = re.sub(r"(?<![a-z])(?:tert|sec|t|as|s)-", "", text)
     letters = re.sub(r"[^a-zA-Z]", "", text).lower()
     locants = tuple(int(loc) for loc in re.findall(r"\d+", text))
-    return letters, italic, locants, name
+    return letters, italic, locants, _configuration_order(name)
+
+
+_CONFIGURATION_ORDER = str.maketrans("ZE", "EZ")
+
+
+def _configuration_order(name: str) -> str:
+    """Let Z sort before E where only the configuration differs (P-31.1.4.3.4)."""
+    if "E" not in name and "Z" not in name:
+        return name
+    return re.sub(r"(?<=[(,])\d*[EZ](?=[,)])",
+                  lambda match: match[0].translate(_CONFIGURATION_ORDER), name)
 
 
 def _multiplied_prefix_unit_name(name: str) -> str:

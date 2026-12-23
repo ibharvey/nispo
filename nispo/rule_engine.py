@@ -46,6 +46,9 @@ from .route_plan import RoutePlan
 from .rule_dispatch import RuleSpec, compile_rules_for_context
 from .principal_selection import PrincipalDecision, PrincipalRequirement, PrincipalSelectionPipeline
 from .parent_selection import ParentFacts, parent_frontier
+from .configuration_presentation import (
+    outermost_name, preferred_configuration_presentation, unknown_bond_presentation,
+)
 from .prefix_presentation import preferred_prefix_presentation, primed_ring_assembly_presentation
 from .ring_template_presentation import locanted_fused_component_presentation
 from .stereochemistry import (
@@ -453,14 +456,20 @@ class NamingEngine:
         self._fragment_rule = FragmentAssemblyRule(self._Chem, self)
 
     def name(self, mol, *, telemetry: CandidateTelemetry | None = None) -> str:
-        name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
+        with outermost_name() as outermost:
+            name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
         name = locanted_fused_component_presentation(mol, name)
-        return _implicit_unknown_configuration(primed_ring_assembly_presentation(name))
+        name = _implicit_unknown_configuration(primed_ring_assembly_presentation(name))
+        if not outermost:
+            return name
+        name = preferred_configuration_presentation(mol, self._Chem, name)
+        return unknown_bond_presentation(mol, self._Chem, name, self.name)
 
     def name_result(self, mol, *, telemetry: CandidateTelemetry | None = None) -> NamingResult:
         source = self._Chem.Mol(mol)
         state = _SelectionState()
-        name = self._present(mol, self._name_or_general(mol, telemetry=telemetry, result_state=state))
+        with outermost_name() as outermost:
+            name = self._present(mol, self._name_or_general(mol, telemetry=telemetry, result_state=state))
         name = locanted_fused_component_presentation(mol, name)
         primed = primed_ring_assembly_presentation(name)
         if primed != name:
@@ -470,6 +479,9 @@ class NamingEngine:
         if name != primed:
             state.unresolved.append(SelectionLimitation(
                 'delivery', 'P-91.2.1.2.1', 'Unspecified configurations are left implicit in the general name.'))
+        if outermost:
+            name = preferred_configuration_presentation(source, self._Chem, name)
+            name = unknown_bond_presentation(source, self._Chem, name, self.name)
         _retain_unproved_stereochemistry(state, source, self._Chem, name)
         return state.result(name)
 
@@ -2484,6 +2496,26 @@ def _principal_citation_candidates_bound(mol, prepared):
     return [item for count, item in by_count if count == maximum] if maximum else prepared
 
 
+def _preferred_configured_twin(prepared, selected):
+    """P-31.1.4.3.4: the same name and parent, numbered to give R the low locant."""
+    from .configured_parent_choice import configuration_twin_key
+    from .output_typography import inside_naming
+
+    if ")-" not in selected.name or not inside_naming():
+        return selected
+    best, best_key = selected, configuration_twin_key(selected.name)
+    if best_key is None:
+        return selected
+    for item in prepared:
+        if (item is selected or item.candidate.parent_atoms != selected.candidate.parent_atoms
+                or candidate_safety_reasons(item.candidate)):
+            continue
+        key = configuration_twin_key(item.name)
+        if key is not None and key[0] == best_key[0] and key[1] < best_key[1]:
+            best, best_key = item, key
+    return best
+
+
 def _select_best_prepared_candidate_item(prepared: list[_PreparedCandidate]) -> _PreparedCandidate | None:
     if not prepared:
         return None
@@ -2525,6 +2557,7 @@ def _select_best_prepared_candidate_item(prepared: list[_PreparedCandidate]) -> 
     selected = _senior_fused_lactam_candidate(prepared, selected)
     if selected is None:
         return None
+    selected = _preferred_configured_twin(prepared, selected)
     # Heuristic ranking chooses an available GENERAL rendering only. It
     # cannot settle an unknown source comparison, even on the same parent.
     return replace(selected, parent_comparison=comparison,

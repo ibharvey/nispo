@@ -18,6 +18,7 @@ from .stereochemistry import (
     assigned_atom_stereochemistry,
     _indexed_bond_stereochemistry,
     _has_assigned_stereo,
+    pseudoasymmetric_cycle_descriptors,
 )
 
 
@@ -328,6 +329,35 @@ def _complete_hydrogen_isotope_scope(mol, component, locants, entries, mass,
     return bool(actual) and actual == expected
 
 
+def _is_sole_hydrogen(mol, atom_id):
+    """P-82.2.1: a cited site with one hydrogen needs no count of one."""
+    if atom_id is None:
+        return False
+    neighbors = mol.GetAtomWithIdx(atom_id).GetNeighbors()
+    return (len(neighbors) == 1
+            and neighbors[0].GetTotalNumHs(includeNeighbors=True) == 1)
+
+
+def _sole_carbon_hydrogens(mol, Chem, component, entries):
+    """P-82.6.1.1: the hydrogens of an unlocanted one-carbon alcohol or thiol.
+
+    ``methanol`` is written without locants, and a nuclide on its oxygen or
+    sulfur is cited before the suffix, so a nuclide before the name can only
+    replace a hydrogen of the carbon atom.
+    """
+    if re.fullmatch(r"methan(?:e|\([^()]*\))?(?:ol|thiol)", component.parent) is None:
+        return False
+    carbons = {i for i in component.atoms if mol.GetAtomWithIdx(i).GetAtomicNum() == 6}
+    if len(carbons) != 1:
+        return False
+    if component.prefixes:
+        from .locant_presentation import component_prefix_locant_presentation
+        if component_prefix_locant_presentation(mol, Chem, component) is None:
+            return False
+    return all(atom_id is not None and {n.GetIdx() for n in mol.GetAtomWithIdx(atom_id).GetNeighbors()}
+               == carbons for atom_id, _locant, _omit in entries)
+
+
 def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_atoms=None,
                                     sole_hydrogen_atoms=()):
     """Build descriptor text and original-atom facts in one typed pass.
@@ -414,6 +444,8 @@ def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_a
                 # one position is the only one left with hydrogen; a
                 # mononuclear parent needs none.
                 locator = ""
+            if _sole_carbon_hydrogens(mol, Chem, component, entries):
+                locator = ""
             if not component.prefixes and _complete_hydrogen_isotope_scope(
                     mol, component, locants, entries, mass, skeletal_atoms):
                 # P-82.6.2 retains the locants when other groups occupy sites
@@ -422,7 +454,8 @@ def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_a
                 locator = ""
         count = len(positions) > 1 or symbol == "H"
         if (symbol == "H" and len(positions) == 1
-                and ((symbol, mass) in omit_single_count or entries[0][0] in sole_hydrogen_atoms)):
+                and ((symbol, mass) in omit_single_count or entries[0][0] in sole_hydrogen_atoms
+                     or locator and _is_sole_hydrogen(mol, entries[0][0]))):
             count = False
         if labelling:
             # Source P-83.1/.2 counts/locants describe a substance, rather
@@ -494,6 +527,12 @@ def _mapped_stereochemistry_plan(mol, Chem, component, locants,
         from .relative_cycle_evidence import mapped_component_relative_cycle
 
         relative_cycle = mapped_component_relative_cycle(descriptor_graph, Chem, locants)
+        # Substituent prefixes keep the relative word until delivery, since
+        # several branch writers compare the text of the same prefix.
+        if (relative_cycle is not None and not component.parent.endswith(('yl', 'ylidene'))
+                and pseudoasymmetric_cycle_descriptors(
+                    descriptor_graph, Chem, relative_cycle.tagged_atoms)):
+            relative_cycle = None
     missing=frozenset(i for i in component.atoms if int(mol.GetAtomWithIdx(i).GetChiralTag()) and i not in assigned)
     if component.nonstereogenic_atom_evidence is not None:
         from .cyclic_polyol_stereo import validate_cyclic_polyol_nonstereogenic_evidence
@@ -1088,8 +1127,42 @@ def mapped_branch(mol, Chem, root, blocked):
             preferred = preferred_carbamoyl_prefix(mol, root, blocked, text, atoms)
             if preferred is not None:
                 text = preferred
+        if not text:
+            text, atoms = _configured_carbon_branch(mol, Chem, root, blocked)
         cache[key] = text, atoms
     return cache[key]
+
+
+def _configured_carbon_branch(mol, Chem, root, blocked):
+    """Bind a branched hydrocarbyl or haloalkyl prefix with configurations.
+
+    The typed writers decline a chain choice that their annotation evidence
+    leaves open. The prefix of the constitution exists all the same, and a
+    ring must not lose its seniority over a chain (P-44.1.2.2) for that
+    reason. Accept the general prefix if it cites every assigned unit.
+    """
+    from .branch_rules import collect_subtree
+    from .parent_rules import _simple_or_branch_prefix
+
+    atoms = frozenset(collect_subtree(mol, root, blocked))
+    if (mol.GetAtomWithIdx(root).GetAtomicNum() != 6
+            or mol.GetBondBetweenAtoms(root, blocked).GetBondTypeAsDouble() != 1):
+        return '', frozenset()
+    configured = False
+    for idx in atoms:
+        atom = mol.GetAtomWithIdx(idx)
+        if (atom.GetAtomicNum() not in {6, 9, 17, 35, 53} or atom.IsInRing()
+                or atom.GetIsotope() or atom.GetFormalCharge() or atom.GetNumRadicalElectrons()
+                or atom.GetAtomicNum() != 6 and atom.GetDegree() != 1):
+            return '', frozenset()
+        configured = (configured or bool(int(atom.GetChiralTag()))
+                      or any(int(bond.GetStereo()) for bond in atom.GetBonds()))
+    if not configured:
+        return '', frozenset()
+    text = _simple_or_branch_prefix(mol, root, blocked)
+    if text and _general_branch_stereo_is_cited(mol, Chem, atoms, text):
+        return text, atoms
+    return '', frozenset()
 
 
 def mapped_general_branch(mol, Chem, root, blocked):
@@ -1343,7 +1416,8 @@ def _general_branch_stereo_is_cited(mol, Chem, atoms, text):
                 if tagged else {})
     expected = Counter(assigned.get(i) for i in tagged)
     cited = Counter(_locanted_atom_stereo_descriptors_in_name(text)
-                    + _internal_atom_stereo_descriptors_in_name('(' + text + ')'))
+                    + _internal_atom_stereo_descriptors_in_name('(' + text + ')')
+                    + re.findall(r"(?<=[(,])\d+([rs])(?=[,)])", text))
     bond_expected = Counter(value for a, b, value in _indexed_bond_stereochemistry(mol, Chem)
                             if a in atoms and b in atoms)
     return expected == cited and bond_expected == Counter(

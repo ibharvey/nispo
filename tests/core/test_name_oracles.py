@@ -477,3 +477,29 @@ def test_neutral_prefix_retains_three_acid_hydrogens_and_the_named_cation():
 ])
 def test_ambiguous_or_out_of_scope_charge_inventory_declines(raw):
     assert recover_neutral_diphosphooxy('2-diphosphooxyethyltrimethylazanium',lambda _:raw) is None
+
+
+# Reading of centres that OPSIN 2.9 does not recognise. Hand-written names.
+@pytest.mark.parametrize('names', [
+    ('(1r,4r)-1-bromo-4-chlorocyclohexane', '(1s,4s)-1-bromo-4-chlorocyclohexane'),
+    ('(2R,3r,4S)-2,4-difluoropentan-3-ol', '(2R,3s,4S)-2,4-difluoropentan-3-ol'),
+    ('4-[(1r,3r)-3-fluorocyclobutyl]pyridine', '4-[(1s,3s)-3-fluorocyclobutyl]pyridine'),
+])
+def test_unread_centres_are_unique_and_conserve_constitution(names, assert_graphs):
+    graphs = [Chem.MolFromSmiles(graph) for graph in assert_graphs.parse_names(names)]
+    assert all(graphs)
+    for name, graph in zip(names, graphs, strict=True):
+        rdCIPLabeler.AssignCIPLabels(graph)
+        written = [entry[-1] for entry in name[name.index('(') + 1:name.index(')')].split(',')]
+        assert sorted(a.GetProp('_CIPCode') for a in graph.GetAtoms()
+                      if a.HasProp('_CIPCode')) == sorted(written)
+        Chem.RemoveStereochemistry(graph)
+    assert Chem.CanonSmiles(Chem.MolToSmiles(graphs[0])) == Chem.CanonSmiles(Chem.MolToSmiles(graphs[1]))
+
+
+@pytest.mark.parametrize('name', [
+    '(1r,4s)-1-bromo-4-chlorocyclohexane', '(2r,4r)-1-bromo-4-chlorocyclohexane',
+    '(1r)-1-bromo-4-chlorocyclohexane', '(2R,3R,4S)-2,4-difluoropentan-3-ol',
+])
+def test_impossible_or_partial_labels_of_unread_centres_are_declined(name, assert_graphs):
+    assert assert_graphs.parse_names([name]) == ['']

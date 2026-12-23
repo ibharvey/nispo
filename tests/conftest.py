@@ -167,6 +167,15 @@ def assert_graphs(request):
     parsed = {}
     raw = {}
     supplements = {}
+    # Names with r, s or ring centres that OPSIN 2.9 rejects. The proof reads only the name and
+    # fixes the complete graph, so contracts on raw OPSIN results accept it too.
+    unread_centres = {}
+
+    def parse_located(name):
+        completed = subprocess.run([java, '-jar', str(jar), '-r', '-o', 'extendedsmi'],
+                                   input=name+'\n', capture_output=True, text=True,
+                                   check=True, timeout=120)
+        return completed.stdout.strip()
 
     def canonical(value):
         mol = Chem.Mol(value) if isinstance(value, Chem.Mol) else Chem.MolFromSmiles(value)
@@ -201,11 +210,17 @@ def assert_graphs(request):
             from _name_oracles.functional_operations import (
                 recover_amine_dianion, recover_symmetric_dianhydride)
             from _name_oracles.phospho_hydrogen import recover_neutral_diphosphooxy
+            from _name_oracles.unread_centres import recover_unread_centres
             for name, proof in verify_names(missing, include_uppercase=True).items():
                 if proof.get('unique'):
                     parsed[name] = canonical(proof['graph'])
                     supplements[name] = proof['mode']
             for name in missing:
+                if raw[name] is None:
+                    graph = recover_unread_centres(name, parse_located)
+                    if graph:
+                        unread_centres[name] = parsed[name] = canonical(graph)
+                        supplements[name] = 'unique-CIP-labels-of-unread-centres'
                 phospho = recover_neutral_diphosphooxy(
                     name, lambda part: parse_names([part], raw_only=True)[0])
                 if phospho:
@@ -257,7 +272,7 @@ def assert_graphs(request):
                         parsed[name] = graph
                         supplements[name] = 'oxime-hydroxy-explicit-hydrogen-count'
         recovered = raw if raw_only else parsed
-        return [recovered.get(name) or '' for name in names]
+        return [recovered.get(name) or unread_centres.get(name) or '' for name in names]
 
     def check(inputs, names, *, raw_only=False):
         inputs, names = list(inputs), list(names)

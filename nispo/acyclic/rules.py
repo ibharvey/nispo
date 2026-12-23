@@ -1299,19 +1299,26 @@ def _best_acyclic_record_from_paths(mol, paths: Sequence[Sequence[int]]) -> Acyc
         ]
         if records:
             if not prefer_complete_stereo:
-                return min(records, key=lambda record: record.name)
+                return _preferred_configured_record(mol, records)
             complete_stereo_names = [
                 AcyclicNameRecord(name, _rendered_path_stereo_locants(mol, oriented))
                 for oriented, name in rendered_names
                 if _complete_path_stereo_prefix(mol, oriented)
             ]
             if complete_stereo_names:
-                return min(complete_stereo_names, key=lambda record: record.name)
+                return _preferred_configured_record(mol, complete_stereo_names)
             if first_records is None:
                 first_records = records
     if first_records:
-        return min(first_records, key=lambda record: record.name)
+        return _preferred_configured_record(mol, first_records)
     return AcyclicNameRecord("")
+
+
+def _preferred_configured_record(mol, records) -> AcyclicNameRecord:
+    from ..configured_parent_choice import preferred_configured
+
+    return preferred_configured(
+        mol, records, lambda record: record.name, lambda record: record.stereo_locants)
 
 
 def _render_senior_terminal_acid(mol, orientations):
@@ -1480,7 +1487,7 @@ def _bluebook_hydrocarbon_record(mol, paths):
         records.append(AcyclicNameRecord(name, locants, facts))
     records = parent_frontier(records, lambda record: record.parent_selection)
     if records:
-        return min(records, key=lambda record: record.name)
+        return _preferred_configured_record(mol, records)
     # Ring-containing alternatives belong to their earlier ring/chain and
     # method comparison. Do not turn a failed acyclic alternative there into
     # a barrier for a separately supported cyclic parent construction.
