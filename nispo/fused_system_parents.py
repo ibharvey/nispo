@@ -15,7 +15,7 @@ from functools import lru_cache
 from itertools import product
 
 METHOD = 'component-fused-system'
-_ELEMENTS = frozenset({6, 7, 8, 16})
+_ELEMENTS = frozenset({6, 7, 8, 16, 34, 52})
 _MAX_ATOMS = 40
 _MAX_RINGS = 9
 _MAX_SYMMETRY = 512

@@ -318,15 +318,15 @@ def _hw_name(numbers, saturated):
 
 
 def is_supported_hw_chalcogen_core(mol, core):
-    """Whether ``core`` is one ordinary neutral Se/Te Hantzsch–Widman cycle.
+    """Whether ``core`` is an ordinary neutral Se/Te cycle or fused system.
 
-    This narrow predicate is shared with mapped-ring parent construction. It
-    does not widen the general/fused valence table: only a connected simple
-    3–10-membered cycle with ordinary C/N/O/S/Se/Te atoms is admitted, and a
+    This predicate is shared with mapped-ring parent construction. It does not
+    widen the general valence table: only a connected 3–10-membered cycle, or a
+    system of rings without a spiro atom, of C/N/O/S/Se/Te atoms is admitted. A
     Se/Te atom elsewhere in the molecule blocks this operation.
     """
     core = frozenset(core)
-    if not 3 <= len(core) <= 10 or not core:
+    if not 3 <= len(core) <= 30:
         return False
     if any(a.GetAtomicNum() in {34, 52} and a.GetIdx() not in core for a in iter_atoms(mol)):
         return False
@@ -338,7 +338,9 @@ def is_supported_hw_chalcogen_core(mol, core):
         if a in core and b in core:
             neighbors[a].add(b)
             neighbors[b].add(a)
-    if any(len(row) != 2 for row in neighbors.values()):
+    if any(len(row) not in {2, 3} for row in neighbors.values()):
+        return False
+    if len(core) > 10 and all(len(row) == 2 for row in neighbors.values()):
         return False
     reached, stack = set(), [next(iter(core))]
     while stack:
@@ -390,8 +392,6 @@ def _reference_states(numbers, edges, allow_tetravalent_carbon=False, saturated_
     """All distinct H populations of maximum noncumulative pi-bond matchings."""
     from rdkit import Chem
     degree = Counter(i for edge in edges for i in edge)
-    if any(n in {34, 52} for n in numbers) and not _simple_hw_cycle(numbers, edges):
-        return ()
     if any((degree[i] not in {2, 3}
             and not (allow_tetravalent_carbon and n == 6 and degree[i] == 4))
            or degree[i] > _HW_VALENCE[n] for i, n in enumerate(numbers)):
@@ -1963,8 +1963,9 @@ def select_ring_state(ctx, *, skeleton_source=None):
     peroxol_chalcogens = {i for group in recognize_peroxols(mol) for i in group.atoms
         if mol.GetAtomWithIdx(i).GetAtomicNum() in {16, 34, 52}}
     rings = mol.GetRingInfo().AtomRings()
-    chalcogen_core = (frozenset(rings[0]) if len(rings) == 1
-                      and is_supported_hw_chalcogen_core(mol, rings[0]) else frozenset())
+    ring_atoms = frozenset().union(*rings)
+    chalcogen_core = (ring_atoms if is_supported_hw_chalcogen_core(mol, ring_atoms)
+                      else frozenset())
     if any((a.GetAtomicNum() not in {1, 6, 7, 8, 9, 16, 17, 35, 53}
             and not (a.GetAtomicNum() in {34, 52} and a.GetIdx() in chalcogen_core)
             and a.GetIdx() not in peroxol_chalcogens) or a.GetFormalCharge()

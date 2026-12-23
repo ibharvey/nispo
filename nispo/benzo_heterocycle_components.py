@@ -12,9 +12,14 @@ import re
 _NAME = re.compile(r'\[(\d+(?:,\d+)*)\](benz.+)')
 _MONOCYCLE = re.compile(r'(?:\[(\d+(?:,\d+)*)\])?[a-z]+?(ol|(?:ep|oc|on|ec)in)[eo]')
 _CONTRACTED = (('furo', 'furan'), ('thieno', 'thiophene'), ('pyrano', 'pyran'))
-_SIZES = (('ole', 5), ('furan', 5), ('thiophene', 5), ('pyran', 6), ('epine', 7),
+_SIZES = (('ole', 5), ('furan', 5), ('ophene', 5), ('pyran', 6), ('epine', 7),
           ('ocine', 8), ('onine', 9), ('ecine', 10), ('ine', 6))
-_HETERO = (8, 16, 7)
+
+
+def _elements(name):
+    """Heteroatoms to try for a component name, in their citation order."""
+    heavy = tuple(number for number, stem in ((34, 'selen'), (52, 'tellur')) if stem in name)
+    return (8, 16, *heavy, 7)
 
 
 def benzo_prefix(name):
@@ -71,7 +76,7 @@ def monocycle_component(name):
             or positions[-1] > size or len(positions) > 4):
         return None
     edges = tuple((i, (i + 1) % size) for i in range(size))
-    for elements in product(_HETERO, repeat=len(positions)):
+    for elements in product(_elements(name), repeat=len(positions)):
         numbers = [6] * size
         for position, element in zip(positions, elements, strict=True):
             numbers[position - 1] = element
@@ -129,7 +134,7 @@ def benzo_component(name):
     count = size + 4
     # Atoms run round the perimeter: heterocycle, junction, benzo ring, junction.
     edges = tuple((i, (i + 1) % count) for i in range(count)) + ((size - 2, count - 1),)
-    for elements in product(_HETERO, repeat=len(positions)):
+    for elements in product(_elements(name), repeat=len(positions)):
         numbers = [6] * count
         for position, element in zip(positions, elements, strict=True):
             numbers[position - 1] = element

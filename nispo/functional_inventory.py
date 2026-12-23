@@ -489,16 +489,18 @@ def _senior_sulfur_acid_query(Chem):
 
 
 def _spectator_heavy_chalcogen(atom, senior_sulfur_acid):
-    """Se/Te cited only as a prefix beside a senior sulfur acid (P-42.1).
+    """Se/Te owned by a ring name or cited only as a prefix (P-42.1).
 
-    Admits an acyclic selanyl/tellanyl link between carbon atoms, or a
-    selenono/selenino (tellurono/tellurino) acid group on carbon when the
+    Admits an ordinary divalent annular atom, an acyclic selanyl/tellanyl
+    link between carbon atoms, or a selenono/selenino (tellurono/tellurino) acid group on carbon when the
     molecule also holds a sulfonic or sulfinic acid, which P-42.1 ranks
     above every Se/Te oxoacid.
     """
     if (atom.GetFormalCharge() or atom.GetNumRadicalElectrons() or atom.GetIsotope()
-            or atom.IsInRing() or int(atom.GetChiralTag())):
+            or int(atom.GetChiralTag())):
         return False
+    if atom.IsInRing():
+        return atom.GetDegree() == 2 and atom.GetTotalValence() == 2
     heavy = [n for n in atom.GetNeighbors() if n.GetAtomicNum() > 1]
     carbons = [n for n in heavy if n.GetAtomicNum() == 6]
     if atom.GetTotalNumHs():

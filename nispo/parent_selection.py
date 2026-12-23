@@ -648,6 +648,13 @@ def _parent_annotation_flags(mol):
     return cached
 
 
+def _divalent_annular(mol, index):
+    """An ordinary ring selenium or tellurium atom, ranked by Table 4.2 alone."""
+    atom = mol.GetAtomWithIdx(index)
+    return (atom.GetAtomicNum() in {34, 52} and atom.IsInRing() and atom.GetDegree() == 2
+            and atom.GetTotalValence() == 2 and not atom.GetFormalCharge())
+
+
 def graph_parent_facts(mol, atoms, locants, *, principal_class, suffix_centers=(),
                        suffix_locants=(), prefixes=None, kind="chain",
                        name=None, replacement=False, indicated_h=(),
@@ -674,7 +681,7 @@ def graph_parent_facts(mol, atoms, locants, *, principal_class, suffix_centers=(
     if radicals or charged_atoms & atoms or not allow_annotations and annotated:
         return None
     if not atoms <= mapping.keys() or any(locant_key(mapping[i]) is None for i in atoms) or any(view.atomic_nums[i] not in
-        {6, 7, 8, 16} for i in atoms):
+        {6, 7, 8, 16} and not (kind == "ring" and _divalent_annular(mol, i)) for i in atoms):
         return None
     if charge_role_proofs:
         from .neutral_charge_components import neutral_charge_prefix_facts

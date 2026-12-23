@@ -271,7 +271,7 @@ def benzo_heterocycle_skeletons(mol):
     # P-25.2.2.4: benzo + a Hantzsch-Widman ring (5 to 10 members) or, for
     # 11 and more members, benzo + a replacement name of the mancude
     # monocycle (3-benzoxacycloundecine).
-    if (not 5 <= len(hetero) <= 24 or any(n not in {6,7,8,16} for n in numbers)
+    if (not 5 <= len(hetero) <= 24 or any(n not in {6,7,8,16,34,52} for n in numbers)
             or not 1 <= sum(n != 6 for n in numbers) <= 4):
         return
     def outer_path(face, start, end):
@@ -305,7 +305,7 @@ def benzo_heterocycle_skeletons(mol):
         element_numbers = tuple(mol.GetAtomWithIdx(i).GetAtomicNum() for i in seq)
         hetero_set = tuple(int(loc) for loc,n in zip(locants,element_numbers) if n != 6)
         ordered = tuple(tuple(int(loc) for loc,n in zip(locants,element_numbers) if n == e)
-                        for e in (8,16,7))
+                        for e in (8,16,34,52,7))
         # Only the HW ending/counts are needed: the compulsory locants belong
         # to this bicyclic graph, not the isolated monocycle numbering.
         component = (_hw_name(next(_monocyclic_skeletons(mol, first))[3], False)

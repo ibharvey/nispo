@@ -140,7 +140,7 @@ def unique_capped_pi_graph(numbers, edges, hydrogens, *, allow_automorphisms=Fal
     graph has no substituents, suffix sites, isotopes or stereochemistry.
     """
     from rdkit import Chem
-    valence={6:4,7:3,8:2,16:2}
+    valence={6:4,7:3,8:2,16:2,34:2,52:2}
     degree=Counter(i for edge in edges for i in edge)
     occupancy=tuple(valence[n]-degree[i]-h for i,(n,h) in enumerate(zip(numbers,hydrogens)))
     if any(value not in {0,1} for value in occupancy):return False
@@ -185,7 +185,7 @@ def conventional_pi_graph(numbers, edges, hydrogens, bonds):
     """
     from rdkit import Chem
 
-    valence = {6: 4, 7: 3, 8: 2, 16: 2}
+    valence = {6: 4, 7: 3, 8: 2, 16: 2, 34: 2, 52: 2}
     if any(number not in valence for number in numbers):
         return False
     adjacency = {i: set() for i in range(len(numbers))}
@@ -246,7 +246,7 @@ def joint_hydrogen_states(numbers, edges, reference_h, actual_h, demands, actual
     The bounded callers supply at most ten annular atoms. No distance or name
     spelling enters this chemical proof or the subsequent numbering decision.
     """
-    valence = {6: 4, 7: 3, 8: 2, 16: 2}
+    valence = {6: 4, 7: 3, 8: 2, 16: 2, 34: 2, 52: 2}
     degree = Counter(i for edge in edges for i in edge)
     delta = tuple(a-b for a, b in zip(actual_h, reference_h))
     if actual_pi is None or any(d not in {0, 1} for d in delta) or sum(delta) % 2:
