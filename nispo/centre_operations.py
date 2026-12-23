@@ -103,6 +103,10 @@ def _ylium(mol, Chem):
             return None
         return CentreName(name + 'ium', RULE_YLIUM)
     count = _COUNT.get(len(centres))
+    # Nitrogen centres already cited as bis(aminyl) or bis(carboxamidyl).
+    match = re.fullmatch(r'(.*)' + _MULT.get(len(centres), '#') + r'\(((?:amin|(?:carbox)?amid)yl)\)', name)
+    if match and all(mol.GetAtomWithIdx(i).GetAtomicNum() == 7 for i in centres):
+        return CentreName(name[:-1] + 'ium)', RULE_YLIUM)
     match = re.fullmatch(r'(.*-)([\d,]+)-' + (count or '#') + r'yl', name)
     if not match or match.group(2).count(',') != len(centres) - 1:
         return None
@@ -114,7 +118,8 @@ def _n_class(mol, idx, Chem):
     atom = mol.GetAtomWithIdx(idx)
     bonds = list(atom.GetBonds())
     if any(b.GetBondType() == Chem.BondType.DOUBLE for b in bonds):
-        if len(bonds) == 1 and bonds[0].GetOtherAtom(atom).GetAtomicNum() == 6:
+        # Imines of lambda-5 phosphanes and arsanes are named alike.
+        if len(bonds) == 1 and bonds[0].GetOtherAtom(atom).GetAtomicNum() in (6, 15, 33):
             return 'imine'
         return None
     if any(b.GetBondType() != Chem.BondType.SINGLE for b in bonds):
@@ -172,6 +177,9 @@ def _n_radical(mol, Chem):
     name = _engine_name(capped)
     if not name:
         return None
+    if kind == 'imine':
+        # Only the nitrogen centre would need the P locants to be cited.
+        name = re.sub(r'^(?:P,P,P|As,As,As)-(?=[a-z]*-(?:λ|lambda)5-)', '', name)
     ending = {'amine': 'amin', 'amide': 'amid', 'imine': 'imin'}[kind]
     term = ending + ('ylidene' if lost == 2 else 'yl')
     k = len(centres)
@@ -985,9 +993,16 @@ def centre_operation_name(mol, Chem):
         if all(a.GetFormalCharge() <= 0 for a in mol.GetAtoms()):
             found = _anion(mol, Chem)
         elif any(a.GetFormalCharge() < 0 for a in mol.GetAtoms()):
-            found = _zwitterion(mol, Chem)
+            found = _cumulative(mol, Chem) or _zwitterion(mol, Chem)
         else:
             found = _ylium(mol, Chem) or _onium_suffix(mol, Chem)
     else:
         found = _n_radical(mol, Chem) or _acyl_radical(mol, Chem)
-    return found or _multiplied(mol, Chem)
+    return found or _multiplied(mol, Chem) or _cumulative(mol, Chem)
+
+
+def _cumulative(mol, Chem):
+    """P-70.3: several centres on one parent, or centres in prefixes."""
+    from .centre_parents import RULE, centre_parent_name
+    name = centre_parent_name(mol, Chem)
+    return CentreName(name, RULE) if name else None
