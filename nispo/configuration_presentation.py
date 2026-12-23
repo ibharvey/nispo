@@ -213,8 +213,94 @@ def _preferred_unit(mol, Chem, name, match, units):
     return f"(1{owners[0][first]},{second}{owners[0][other]})-"
 
 
+_BOND_LABEL = re.compile(r"(?<=[(,])(\d*[a-z]?'*)([EZ])(?=[,)])")
+_DESCRIPTOR_LIST = re.compile(r"\((\d+[a-z]?(?:[RSrsEZ]|Ξ|seqCis|seqTrans)"
+                              r"(?:,\d+[a-z]?(?:[RSrsEZ]|Ξ|seqCis|seqTrans))+)\)-")
+
+
+def unknown_bond_presentation(mol, Chem, name, name_of):
+    """P-91.2.1.2.1: cite a double bond that is drawn as unknown with ``Ξ``.
+
+    An ordinary bond without a configuration stays implicit. Only a bond that
+    the input marks as unknown gets the descriptor. The Z and E isomers are
+    named, and their common name shows the place of the descriptor.
+    """
+    unknown = [b.GetIdx() for b in mol.GetBonds()
+               if b.GetStereo() == Chem.BondStereo.STEREOANY
+               and b.GetBondType() == Chem.BondType.DOUBLE]
+    if not name or not unknown:
+        return name
+    names = []
+    for stereo in (Chem.BondStereo.STEREOCIS, Chem.BondStereo.STEREOTRANS):
+        isomer = Chem.Mol(mol)
+        for index in unknown:
+            bond = isomer.GetBondWithIdx(index)
+            sides = [min((n.GetIdx() for n in atom.GetNeighbors() if n.GetIdx() != other.GetIdx()),
+                         default=None)
+                     for atom, other in ((bond.GetBeginAtom(), bond.GetEndAtom()),
+                                         (bond.GetEndAtom(), bond.GetBeginAtom()))]
+            if None in sides:
+                return name
+            bond.SetStereoAtoms(*sides)
+            bond.SetStereo(stereo)
+        isomer = Chem.MolFromSmiles(Chem.MolToSmiles(isomer))
+        names.append(name_of(isomer) if isomer is not None else "")
+    first, second = (_BOND_LABEL.split(text) for text in names)
+    if len(first) != len(second) or not all(names):
+        return name
+    changed = [i for i, (a, b) in enumerate(zip(first, second)) if a != b]
+    if len(changed) != len(unknown) or any(i % 3 != 2 for i in changed):
+        return name
+    for i in changed:
+        first[i] = "Ξ"
+    return "".join(first)
+
+
+def _sequence_rule_bonds(mol, Chem, name):
+    """P-93.4.2.1.1: seqCis and seqTrans where only configurations differ.
+
+    The labeler writes ``z`` and ``e`` for a double bond whose ends are ranked
+    by the last sequence rules. A name that also has other double bonds is
+    left with its general descriptors, because the text does not tell them
+    apart.
+    """
+    centres = sum(1 for atom in mol.GetAtoms() if int(atom.GetChiralTag()))
+    configured = [bond for bond in mol.GetBonds() if int(bond.GetStereo())]
+    if centres + len(configured) < 3 or not configured:
+        return name
+    from rdkit.Chem import rdCIPLabeler
+
+    graph = Chem.Mol(mol)
+    for item in (*graph.GetAtoms(), *graph.GetBonds()):
+        item.ClearProp("_CIPCode")
+    try:
+        rdCIPLabeler.AssignCIPLabels(graph, maxRecursiveIterations=1_000_000)
+    except (ValueError, RuntimeError):
+        return name
+    labels = [bond.GetProp("_CIPCode") for bond in graph.GetBonds() if bond.HasProp("_CIPCode")]
+    cited = _BOND_LABEL.findall(name)
+    if (not labels or len(set(labels)) != 1 or labels[0] not in {"z", "e"}
+            or len(cited) != len(labels)
+            or {label for _locant, label in cited} != {labels[0].upper()}):
+        return name
+    word = "seqCis" if labels[0] == "z" else "seqTrans"
+    return _BOND_LABEL.sub(lambda match: match[1] + word, name)
+
+
+def _ascending_descriptors(match):
+    """P-91.3: the descriptors of one component in the order of their locants."""
+    def key(descriptor):
+        locant, letter = re.match(r"(\d+)((?:[a-z](?=[RSrsEZΞ]))?)", descriptor).groups()
+        return int(locant), letter
+
+    return "(" + ",".join(sorted(match[1].split(","), key=key)) + ")-"
+
+
 def preferred_configuration_presentation(mol, Chem, name):
     """Write the preferred descriptors of a finished full-mode name."""
+    if "E" in name or "Z" in name:
+        name = _sequence_rule_bonds(mol, Chem, name)
+        name = _DESCRIPTOR_LIST.sub(_ascending_descriptors, name)
     name = _nuclide_descriptors(mol, name)
     name = _relative_to_labels(mol, Chem, name)
     if "2-" in name:

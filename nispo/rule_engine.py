@@ -46,7 +46,9 @@ from .route_plan import RoutePlan
 from .rule_dispatch import RuleSpec, compile_rules_for_context
 from .principal_selection import PrincipalDecision, PrincipalRequirement, PrincipalSelectionPipeline
 from .parent_selection import ParentFacts, parent_frontier
-from .configuration_presentation import outermost_name, preferred_configuration_presentation
+from .configuration_presentation import (
+    outermost_name, preferred_configuration_presentation, unknown_bond_presentation,
+)
 from .prefix_presentation import preferred_prefix_presentation, primed_ring_assembly_presentation
 from .ring_template_presentation import locanted_fused_component_presentation
 from .stereochemistry import (
@@ -458,7 +460,10 @@ class NamingEngine:
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
         name = locanted_fused_component_presentation(mol, name)
         name = _implicit_unknown_configuration(primed_ring_assembly_presentation(name))
-        return preferred_configuration_presentation(mol, self._Chem, name) if outermost else name
+        if not outermost:
+            return name
+        name = preferred_configuration_presentation(mol, self._Chem, name)
+        return unknown_bond_presentation(mol, self._Chem, name, self.name)
 
     def name_result(self, mol, *, telemetry: CandidateTelemetry | None = None) -> NamingResult:
         source = self._Chem.Mol(mol)
@@ -476,6 +481,7 @@ class NamingEngine:
                 'delivery', 'P-91.2.1.2.1', 'Unspecified configurations are left implicit in the general name.'))
         if outermost:
             name = preferred_configuration_presentation(source, self._Chem, name)
+            name = unknown_bond_presentation(source, self._Chem, name, self.name)
         _retain_unproved_stereochemistry(state, source, self._Chem, name)
         return state.result(name)
 
