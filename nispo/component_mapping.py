@@ -1416,7 +1416,8 @@ def _general_branch_stereo_is_cited(mol, Chem, atoms, text):
                 if tagged else {})
     expected = Counter(assigned.get(i) for i in tagged)
     cited = Counter(_locanted_atom_stereo_descriptors_in_name(text)
-                    + _internal_atom_stereo_descriptors_in_name('(' + text + ')'))
+                    + _internal_atom_stereo_descriptors_in_name('(' + text + ')')
+                    + re.findall(r"(?<=[(,])\d+([rs])(?=[,)])", text))
     bond_expected = Counter(value for a, b, value in _indexed_bond_stereochemistry(mol, Chem)
                             if a in atoms and b in atoms)
     return expected == cited and bond_expected == Counter(
