@@ -165,7 +165,7 @@ def systematic_acid_hydrogen_record(mol, group):
     if mass <= 0:
         return None
     return AcidOxygenIsotopeRecord(
-        (("H", mass, "", True),), (h_idx,), ((h_idx, hydroxyl, "hydroxyl_oxygen"),),
+        (("H", mass, "O", True),), (h_idx,), ((h_idx, hydroxyl, "hydroxyl_oxygen"),),
         frozenset({h_idx}), status="source-rule-generalized-nuclide",
     )
 

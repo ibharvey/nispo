@@ -2685,15 +2685,11 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
                     isotope_parts = typed_acid.record.parts
                     isotope_role_evidence_mode = "component-parts"
                 elif ending.endswith("oic acid"):
-                    # The cited systematic hydroxyl-H descriptor is inserted
-                    # by the acid suffix writer, not by the parent isotope
-                    # descriptor builder. Retain its atom evidence on the
-                    # construction while leaving it out of parent-level parts.
                     if (len(typed_acid.record.parts) != 1
                             or typed_acid.record.parts[0][0] != "H"):
                         return None
-                    ending = typed_acid.component_text
-                    isotope_role_evidence_mode = "typed-suffix"
+                    isotope_parts = typed_acid.record.parts
+                    isotope_role_evidence_mode = "component-parts"
                 else:
                     return None
             else:
@@ -2707,6 +2703,13 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
                     isotope_parts, local_isotopes = retained_acid_isotope_parts(mol, groups[0])
                     if not isotope_parts:
                         return None
+                elif ending.endswith("oic acid"):
+                    from .acid_oxygen_isotope_methods import systematic_acid_hydrogen_record
+
+                    record = systematic_acid_hydrogen_record(mol, groups[0])
+                    if record is None:
+                        return None
+                    isotope_parts, local_isotopes = record.parts, record.owned_atom_ids
                 else:
                     ending, local_isotopes = systematic_acid_suffix(mol, ending, groups[0])
                     if not ending:
