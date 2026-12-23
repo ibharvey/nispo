@@ -376,14 +376,14 @@ def _ordinary_annular_cn_bond(mol, carbon, nitrogen, *, allow_polycycle=False):
 
     Admit ordinary C/N/O/S monocycles and small edge-fused systems with
     standard neutral valence and noncumulative annular bonds. The extended
-    inventory also permits up to four edge-fused faces in a branch.
+    inventory also permits up to six edge-fused faces in a branch.
     """
     bond = mol.GetBondBetweenAtoms(carbon.GetIdx(), nitrogen.GetIdx())
     if bond is None or not bond.IsInRing() or not nitrogen.IsInRing():
         return False
     rings = mol.GetRingInfo().AtomRings()
     candidates = [ring for ring in rings if carbon.GetIdx() in ring
-                  and nitrogen.GetIdx() in ring and 3 <= len(ring) <= 7]
+                  and nitrogen.GetIdx() in ring and 3 <= len(ring) <= 10]
     if len(candidates) != 1:
         return False
     component = {frozenset(candidates[0])}
@@ -397,15 +397,15 @@ def _ordinary_annular_cn_bond(mol, carbon, nitrogen, *, allow_polycycle=False):
     if len(component) == 2:
         left, right = tuple(component)
         shared = left & right
-        if (len(left) not in {5,6} or len(right) not in {5,6}
+        if (not all(5 <= len(face) <= 10 for face in component)
                 or len(shared) != 2 or mol.GetBondBetweenAtoms(*sorted(shared)) is None
                 or any(mol.GetAtomWithIdx(i).GetAtomicNum() not in {6,7} for i in shared)):
             return False
     elif len(component) != 1:
-        if not allow_polycycle or len(component) > 4:
+        if not allow_polycycle or len(component) > 6:
             return False
         faces = tuple(component)
-        if any(len(face) not in {5, 6, 7} for face in faces):
+        if not all(5 <= len(face) <= 10 for face in faces):
             return False
         for j, face in enumerate(faces):
             for other in faces[:j]:

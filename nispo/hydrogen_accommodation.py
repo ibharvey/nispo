@@ -174,6 +174,69 @@ def unique_capped_pi_graph(numbers, edges, hydrogens, *, allow_automorphisms=Fal
     return len(identities)==1
 
 
+@lru_cache(maxsize=2048)
+def conventional_pi_graph(numbers, edges, hydrogens, bonds):
+    """Whether a source pi graph is the one an unmarked mancude name denotes.
+
+    Several localized isomers can share one H population when an antiaromatic
+    ring joins benzenoid rings. Without a delta locant the name means the
+    arrangement that keeps the most ring atoms aromatic with the fewest double
+    bonds left outside aromatic rings, provided exactly one does. `bonds` gives (order, aromatic) per edge of the source graph.
+    """
+    from rdkit import Chem
+
+    valence = {6: 4, 7: 3, 8: 2, 16: 2}
+    if any(number not in valence for number in numbers):
+        return False
+    adjacency = {i: set() for i in range(len(numbers))}
+    for left, right in edges:
+        adjacency[left].add(right)
+        adjacency[right].add(left)
+    occupancy = tuple(valence[n] - len(adjacency[i]) - h
+                      for i, (n, h) in enumerate(zip(numbers, hydrogens, strict=True)))
+    if any(value not in {0, 1} for value in occupancy):
+        return False
+    required = frozenset(i for i, value in enumerate(occupancy) if value)
+    budget = [20000]
+
+    def matchings(remaining):
+        budget[0] -= 1
+        if budget[0] < 0:
+            return
+        if not remaining:
+            yield frozenset()
+            return
+        first = min(remaining, key=lambda i: (len(adjacency[i] & remaining), i))
+        for second in sorted(adjacency[first] & remaining):
+            for pairs in matchings(remaining - {first, second}):
+                yield pairs | {frozenset((first, second))}
+
+    states = {}
+    for pairs in matchings(required):
+        graph = Chem.RWMol()
+        for number, count in zip(numbers, hydrogens, strict=True):
+            atom = Chem.Atom(number)
+            atom.SetNumExplicitHs(count)
+            atom.SetNoImplicit(True)
+            graph.AddAtom(atom)
+        for left, right in edges:
+            graph.AddBond(left, right, Chem.BondType.DOUBLE if frozenset((left, right)) in pairs
+                          else Chem.BondType.SINGLE)
+        mol = graph.GetMol()
+        try:
+            Chem.SanitizeMol(mol)
+        except (ValueError, RuntimeError):
+            return False
+        state = tuple((bond.GetBondTypeAsDouble(), bond.GetIsAromatic()) for bond in mol.GetBonds())
+        # Exocyclic double bonds can leave a quinoid ring perceived as aromatic.
+        states[state] = (sum(atom.GetIsAromatic() for atom in mol.GetAtoms()),
+                         -sum(order == 2 for order, _aromatic in state))
+    if budget[0] < 0 or not states:
+        return False
+    most = max(states.values())
+    return most[0] > 0 and [state for state, count in states.items() if count == most] == [bonds]
+
+
 @lru_cache(maxsize=8192)
 def joint_hydrogen_states(numbers, edges, reference_h, actual_h, demands, actual_pi):
     """Prove all maximally paired suffix operations for one reference H state.

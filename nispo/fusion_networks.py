@@ -863,6 +863,10 @@ _RETAINED_PREFIXES = dict(zip(
 def _prefix(name):
     if name in _RETAINED_PREFIXES:
         return _RETAINED_PREFIXES[name]
+    from .benzo_heterocycle_components import benzo_prefix
+    benzo = benzo_prefix(name)
+    if benzo is not None:
+        return benzo
     # Small carbocyclic prefixes cannot simply become parent names on rerooting.
     if name.startswith('cyclo') and name.endswith('a'):
         return name
@@ -878,7 +882,7 @@ def _multiplied(name,count):
     if count==1: return name
     if not 2<=count<=6: return None
     if name.startswith('[') and not re.fullmatch(r'\[\d+\]annulene',name):
-        return ('bis','tris','tetrakis','pentakis','hexakis')[count-2]+'('+name+')'
+        return ('bis','tris','tetrakis','pentakis','hexakis')[count-2]+name
     return ('di','tri','tetra','penta','hexa')[count-2]+name
 
 
@@ -942,6 +946,17 @@ def _fusion_descriptor_text(child_component, target_component, own, other,
     return _fusion_numbers(child_component, own, prime) + separator + target
 
 
+def _multiplied_descriptor(descriptions, depth):
+    """P-25.3.6.1/P-25.3.8: separators for one multiplied fusion prefix.
+
+    Identical terminal hydrocarbon units cite only the positions of the unit
+    that carries them, separated by commas (letters) or colons (locants).
+    """
+    if depth == 1:
+        return (':' if any('-' in text for text in descriptions) else ',').join(descriptions)
+    return (';' if any(':' in text for text in descriptions) else ':').join(descriptions)
+
+
 def _fusion_descriptor(network, child, target, first_order, prime, target_prime, *, terminal=False):
     # The caller already has the edge in its component tree. Share its spelling
     # across complete numberings that select the same two native bindings.
@@ -983,11 +998,11 @@ def _branched_multiparent(network, roots, center, graph, sibling_orders):
                 descriptions = []
                 for ordinal, node in enumerate(order):
                     descriptor = _fusion_descriptor(network, node, target, depth == 1,
-                                                    depth - 1 + ordinal, target_prime)
+                                                    depth - 1 + ordinal, target_prime, terminal=True)
                     if descriptor is None:
                         return None
                     descriptions.append(descriptor)
-                text = prefix+'['+(':' if depth == 1 else ';').join(descriptions)+']'
+                text = prefix+'['+_multiplied_descriptor(descriptions, depth)+']'
             key = _branch_citation_key(network, group[0], target, graph=graph)
             if text is None or key[0] is None:
                 return None
@@ -1101,10 +1116,10 @@ def _render_rerooted(network, roots, *, sibling_orders=None):
                               if frozenset(group) <= indices), tuple(sorted(group)))
                 for ordinal,node in enumerate(order):
                     descriptor = _fusion_descriptor(network, node, target, depth == 1,
-                                                    depth - 1 + ordinal, target_prime)
+                                                    depth - 1 + ordinal, target_prime, terminal=True)
                     if descriptor is None: return None
                     descriptions.append(descriptor)
-                text = prefix+'['+(':' if depth==1 else ';').join(descriptions)+']'
+                text = prefix+'['+_multiplied_descriptor(descriptions, depth)+']'
             if text is None: return None
             key = _branch_citation_key(network, group[0], target, graph=graph)
             if key[0] is None: return None

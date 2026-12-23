@@ -28,8 +28,15 @@ _RETAINED = (
     'phenoxazine', 'phenothiazine', 'phenoselenazine', 'phenotellurazine',
     'phenoxathiine', 'phenoxaselenine', 'phenoxatellurine',
 )
-_SYSTEMATIC_COMPONENTS = ('pentalene', 'heptalene', 'octalene',
+_SYSTEMATIC_COMPONENTS = ('pentalene', 'heptalene', 'octalene', 'biphenylene',
+                          'triphenylene', 'trinaphthylene',
                           'acenaphthylene', 'aceanthrylene', 'acephenanthrylene')
+# Catalogue spellings outside the P-25.2.1 tables: their preferred names are
+# ordinary fusion names, so they do not stand in the way of a decomposition.
+_SUPERSEDED = ('beta-carboline', 'chromene', 'isochromene', 'thiochromene',
+               'isothiochromene', 'anthyridine', 'thebenidine', 'isobenzofuran',
+               'isobenzothiophene', 'benzofuran', 'triphenodioxazine',
+               'triphenodithiazine')
 
 
 @lru_cache(maxsize=1)
@@ -53,7 +60,8 @@ def _component_index():
     # Also detect catalogue components whose preferred spelling or treatment
     # has not yet been established. They cannot silently be split into rings.
     known = set()
-    seen = set()
+    seen = {component.identity for name in _SUPERSEDED
+            if (component := resolve_component(name)) is not None}
     for rows in _catalog().values():
         for component in rows:
             if component.ring_count > 1 and component.identity not in seen:
@@ -358,6 +366,10 @@ def candidate_networks(core, faces, Chem, *, allow_peri_fused=False, _prune=True
         rows = _component_rows(core, tuple(_cycle(core, face)))
         values = []
         for name, sequence, component in rows:
+            if len(face) > 6 and name.startswith('cyclo'):
+                # P-25.3.2.1.1: the annulene is the parent spelling of the
+                # component whose fusion prefix is 'cyclohepta' and so on.
+                name = f'[{len(face)}]annulene'
             if resolve_component(name) == component:
                 values.append((name, component, dict(zip(sequence, map(str, range(1, len(sequence)+1)), strict=True))))
         if not values:
@@ -388,21 +400,63 @@ def candidate_networks(core, faces, Chem, *, allow_peri_fused=False, _prune=True
             else:
                 unknown.add(subset)
 
+    # P-25.3.5: a benzene ring and a heteromonocycle without a retained joint
+    # name form one benzo heterocycle. Two benzene rings on one heteromonocycle
+    # are instead cited together by a multiplied prefix.
+    carbon_six = {i for i, face in enumerate(faces) if len(face) == 6
+                  and all(core.GetAtomWithIdx(a).GetAtomicNum() == 6 for a in face)}
+    hetero_faces = {i for i, face in enumerate(faces) if len(face) >= 5
+                    and any(core.GetAtomWithIdx(a).GetAtomicNum() != 6 for a in face)}
+    # A benzene ring of a larger carbocyclic component stays in that prefix.
+    carbocyclic = frozenset().union(*(
+        subset for subset in groups if len(subset) > 1 and all(
+            core.GetAtomWithIdx(a).GetAtomicNum() == 6 for i in subset for a in faces[i])))
+    benzo_pairs = {}
+    if not symmetric_benzo:
+        from .benzo_heterocycle_components import benzo_pair
+        for center in hetero_faces:
+            for ring in adjacency[center] & carbon_six - carbocyclic:
+                pair = frozenset((center, ring))
+                if pair in groups or any(core.GetAtomWithIdx(a).GetAtomicNum() != 6
+                                         for a in faces[center] & faces[ring]):
+                    continue
+                atoms = faces[center] | faces[ring]
+                named = benzo_pair(core, atoms)
+                if named is None:
+                    unknown.add(pair)
+                    continue
+                unknown.discard(pair)
+                groups[pair] = [(*named, mapping)
+                                for mapping in _retained_mappings(target, atoms, named[1], Chem)]
+                benzo_pairs[pair] = (center, ring)
+
+    def multiplied_benzo(selected):
+        """Heteromonocycles that carry two or more terminal benzene rings as parts."""
+        single = {next(iter(part)) for part in selected if len(part) == 1}
+        return {center for center in single & hetero_faces
+                if sum(adjacency[ring] == {center} for ring in carbon_six & single) > 1}
+
     all_faces = frozenset(range(n))
     partitions = []
     def partition(remaining, selected):
         if not remaining:
             # Do not split a retained component when it can be formed by
             # merging complete components of this same partition.
+            multiplied = multiplied_benzo(selected)
             for subset in groups:
-                if len(subset) < 2:
+                if len(subset) < 2 or subset in benzo_pairs and benzo_pairs[subset][0] in multiplied:
                     continue
+                if subset in selected and subset in benzo_pairs and any(
+                        frozenset((ring,)) in selected and adjacency[ring] == {benzo_pairs[subset][0]}
+                        for ring in adjacency[benzo_pairs[subset][0]] & carbon_six - subset):
+                    return
                 within = [part for part in selected if part <= subset]
                 if len(within) > 1 and frozenset().union(*within) == subset:
                     return
             # Unknown polycyclic units may supersede a decomposition.
             if any(not (symmetric_benzo and len(subset) == 2 and symmetric_benzo[0] in subset
                         and bool(subset & set(symmetric_benzo[1])))
+                   and not (len(subset) == 2 and subset & multiplied and subset & carbon_six)
                    and len([part for part in selected if part <= subset]) > 1
                    and frozenset().union(*(part for part in selected if part <= subset)) == subset
                    for subset in unknown):
@@ -423,13 +477,6 @@ def candidate_networks(core, faces, Chem, *, allow_peri_fused=False, _prune=True
         return parse_network(text, resolve_component, expected_shape=target_shape)
     for parts in partitions:
         if len(parts) < 2:
-            continue
-        # An isolated benzene/heterocycle pair requires the separate P-25.3.5
-        # benzoheterocycle and multiparent comparison.
-        if (not symmetric_benzo and any(a.GetAtomicNum() != 6 for a in core.GetAtoms())
-                and any(len(part) == 1 and len(faces[next(iter(part))]) == 6
-               and all(core.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in faces[next(iter(part))])
-               for part in parts)):
             continue
         atoms = [frozenset().union(*(faces[i] for i in part)) for part in parts]
         paths = {}

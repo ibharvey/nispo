@@ -972,7 +972,7 @@ def heteropolycyclic_hydride(mol,Chem):
                     'dispiro','unsaturated-monocycle','monocyclic',
                     'Hantzsch-Widman','retained-fused','component-fused',
                     'component-fused-benzofuran-pyridine','component-fused-three-face-azine','component-fused-general',
-                    'component-spiro','benzo-heterocycle'}):
+                    'component-fused-system','component-spiro','benzo-heterocycle'}):
                 continue  # Established P-23/P-24 writers own other methods.
             references=((None,) if skeleton[5] or len(skeleton)>8 else
                         _reference_states(skeleton[3],skeleton[4]))

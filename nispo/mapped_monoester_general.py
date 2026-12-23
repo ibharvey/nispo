@@ -172,7 +172,7 @@ def mapped_monoester_decision(mol, Chem):
         proposal = rows[0]
         if (not proposal.name or not proposal.hydrogen_budget_proved or not proposal.annotation_coverage
                 or proposal.method not in {'retained-fused', 'Hantzsch-Widman', 'monocyclic',
-                                           'component-fused', 'benzo-heterocycle', 'von-Baeyer', 'spiro',
+                                           'component-fused', 'component-fused-system', 'benzo-heterocycle', 'von-Baeyer', 'spiro',
                                            'skeletal-replacement-von-Baeyer', 'skeletal-replacement-spiro'}
                 or not _complete_component(mol, Chem, group, proposal, organyl, organyl_atoms, ring=True)):
             return None

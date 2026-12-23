@@ -36,7 +36,8 @@ def ring_naming_decision(mol,Chem):
         elif record.method in {'retained-fused', 'Hantzsch-Widman', 'monocyclic'}:
             rules = ('P-12.1', 'P-25.2.1', 'P-29', 'P-44', 'P-53')
         elif record.method in {'component-fused', 'component-fused-benzofuran-pyridine',
-                               'component-fused-three-face-azine', 'component-fused-general'}:
+                               'component-fused-three-face-azine', 'component-fused-general',
+                               'component-fused-system'}:
             rules = ('P-25.3.2', 'P-25.3.3.1', 'P-25.7.1.3', 'P-54.4', 'P-58.2')
         elif record.method == 'component-spiro':
             rules = ('P-24.5.1', 'P-24.5.2', 'P-23.3', 'P-14.4')
