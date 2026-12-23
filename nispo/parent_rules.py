@@ -10565,6 +10565,9 @@ def _phosphate_ester_name(owner_names: Sequence[str], hydrogen_count: int, paren
     owner_text = _thiooxo_ester_owner_text(owner_names)
     if not owner_text:
         return ""
+    if len(owner_names) == 1 and " " not in owner_text:
+        # P-65.6.3.2: a single organyl component is a separate word without marks.
+        owner_text = _strip_outer_parentheses(owner_text)
     hydrogen_text = {0: "", 1: "hydrogen", 2: "dihydrogen"}[hydrogen_count]
     return " ".join(part for part in (owner_text, hydrogen_text, parent) if part)
 

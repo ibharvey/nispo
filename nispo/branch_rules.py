@@ -188,7 +188,8 @@ def branch_prefix(
             if telemetry is not None:
                 telemetry.branch_prefix_produced["empty"] += 1
             return ""
-        prefix = _replacement_chain_prefix(mol, idx, parent_idx)
+        prefix = (_replacement_chain_prefix(mol, idx, parent_idx)
+                  or _nitrogen_chain_prefix(mol, idx, parent_idx))
         if prefix:
             cache[key] = prefix
             return prefix
@@ -247,6 +248,17 @@ def branch_prefix(
         return prefix
     finally:
         in_progress.discard(key)
+
+
+def _nitrogen_chain_prefix(mol, idx: int, parent_idx: int) -> str:
+    """P-68.3.1.3: triazenyl and formazanyl groups are hydride prefixes."""
+    root = mol.GetAtomWithIdx(idx)
+    if root.IsInRing() or root.GetAtomicNum() not in (6, 7) or not any(
+            n.GetAtomicNum() == 7 for n in root.GetNeighbors()):
+        return ""
+    from .heteroatom_parent_methods import nitrogen_chain_prefix
+
+    return nitrogen_chain_prefix(mol, idx, parent_idx)
 
 
 def _replacement_chain_prefix(mol, idx: int, parent_idx: int) -> str:

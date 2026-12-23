@@ -527,6 +527,19 @@ _UNPARENTHESIZED_HYPHENATED_PREFIXES = {
 }
 
 
+_HYDRIDE_PREFIXES = ("sulfanyl", "selanyl", "tellanyl", "silyl", "germyl", "stannyl",
+                     "phosphanyl", "arsanyl", "amino")
+
+
+def _substituted_hydride_prefix(name: str) -> bool:
+    """P-16.5.1.1: methylsulfanyl, dimethylsilyl and similar are compound prefixes."""
+    for ending in _HYDRIDE_PREFIXES:
+        if name.endswith(ending) and name != ending:
+            head = name[:-len(ending)]
+            return head.removesuffix("di").endswith(("yl", "oxy", "amino", "oxo"))
+    return False
+
+
 @lru_cache(maxsize=32768)
 def _is_composite_substituent_name(name: str) -> bool:
     if name.endswith("diazenyl") and name != "diazenyl":
@@ -534,6 +547,8 @@ def _is_composite_substituent_name(name: str) -> bool:
     if name.endswith("phosphoryl") and _has_leading_multiplier(name):
         return True
     if name.endswith(("acetyl", "benzoyl", "formyl")):
+        return True
+    if _substituted_hydride_prefix(name):
         return True
     return name.endswith("amino") and _has_leading_multiplier(name)
 

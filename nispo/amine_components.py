@@ -339,7 +339,7 @@ def _chain_proposal(mol,Chem,groups,covered,seq,mapping,sites,nmap,scope,*,site_
             # A cut C=C/C#C needs an ylidene/ylidyne component,
             # rather than the single-free-valence prefix below.
             order=mol.GetBondBetweenAtoms(idx,root).GetBondTypeAsDouble()
-            if order!=1 and not(order==2 and neighbor.GetAtomicNum()==8):
+            if order!=1 and not(order==2 and neighbor.GetAtomicNum() in (7,8)):
                 failed=True;break
             text,owned=resolver(mol,Chem,root,idx)
             if not text or owned&(mapping.keys()|embedded) or any(c.isspace() for c in text):

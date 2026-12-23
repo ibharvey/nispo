@@ -841,15 +841,48 @@ def _group14_prefix(mol, idx: int, parent_idx: int) -> str:
         return ""
     if atom.GetSymbol() == "Si":
         if _is_trimethylsilyl_group(mol, idx, parent_idx):
-            return "tms"
+            return "trimethylsilyl"
         if _is_tbdms_group(mol, idx, parent_idx):
-            return "tbdms"
+            return "tert-butyldi(methyl)silyl"
     heavy = [
         nbr.GetIdx()
         for nbr in atom.GetNeighbors()
         if nbr.GetIdx() != parent_idx and nbr.GetAtomicNum() > 1
     ]
     return _substituted_hydride_prefix(mol, heavy, idx, suffix)
+
+
+_HEAVY_PNICTOGEN = {33: ("arsanyl", "arsono"), 51: ("stibanyl", "stibono"), 83: ("bismuthanyl", "")}
+
+
+def _heavy_pnictogen_prefix(mol, idx: int, parent_idx: int) -> str:
+    """P-68.3.2 and P-67.1.4: arsono, and arsanyl with its own oxo and organyl prefixes."""
+    atom, bond = mol.GetAtomWithIdx(idx), mol.GetBondBetweenAtoms(idx, parent_idx)
+    if (atom.IsInRing() or atom.GetFormalCharge() or atom.GetNumRadicalElectrons() or atom.GetIsotope()
+            or atom.GetChiralTag() or bond is None or bond.GetBondType() != Chem.BondType.SINGLE):
+        return ""
+    hydride, acid = _HEAVY_PNICTOGEN[atom.GetAtomicNum()]
+    others = [n for n in atom.GetNeighbors() if n.GetIdx() != parent_idx and n.GetAtomicNum() > 1]
+    double = [n for n in others
+              if mol.GetBondBetweenAtoms(idx, n.GetIdx()).GetBondType() == Chem.BondType.DOUBLE]
+    hydroxy = [n for n in others if n.GetAtomicNum() == 8 and n.GetDegree() == 1
+               and n.GetTotalNumHs() == 1 and not n.GetFormalCharge() and not n.GetIsotope()]
+    if any(n.GetAtomicNum() != 8 or n.GetDegree() != 1 or n.GetIsotope() for n in double):
+        return ""
+    valence = atom.GetTotalValence()
+    if acid and valence == 5 and len(double) == 1 and len(hydroxy) == 2:
+        return acid
+    if valence not in (3, 5):
+        return ""
+    texts = ["oxo"] * len(double)
+    for neighbor in others:
+        if neighbor.GetIdx() not in {n.GetIdx() for n in double}:
+            texts.append(branch_prefix(mol, neighbor.GetIdx(), idx))
+    if not all(texts):
+        return ""
+    lambda_text = "" if valence == 3 else ("-" if texts else "") + "lambda5-"
+    return _format_prefixes([("1", text) for text in texts], omit_locants=True,
+                            separate_unlocanted=True, hierarchical_enclosures=True) + lambda_text + hydride
 
 
 def _is_trimethylsilyl_group(mol, silicon_idx: int, blocked_idx: int) -> bool:
@@ -920,6 +953,11 @@ _HEAVY_CHALCOGEN_WORDS = {
 
 def _selenium_prefix(mol, idx: int, parent_idx: int) -> str:
     """Se and Te prefixes (P-63.1.5, P-65.3.2.3: selenono, selenino)."""
+    from ..acyclic_parent_scope import hydride_chain_prefix
+
+    chain = hydride_chain_prefix(mol, idx, parent_idx, lambda i, host: branch_prefix(mol, i, host))
+    if chain:
+        return chain
     atom = mol.GetAtomWithIdx(idx)
     words = _HEAVY_CHALCOGEN_WORDS.get(atom.GetSymbol())
     if words is None or atom.GetFormalCharge() != 0:
@@ -1551,6 +1589,9 @@ def _with_substituent_atom_stereo_prefix(mol, path: Sequence[int], name: str) ->
             key = (int(match[1]), 'bond' if match[2] in 'EZ' else 'atom')
             pieces.setdefault(key, match[2])
         name = name[leading.end():]
+    if len(path) == 1:
+        # P-91.3: the only carbon of a methyl-type prefix has no locant.
+        return '(' + pieces[1, 'atom'] + ')-' + name if (1, 'atom') in pieces else name
     text = ','.join(str(locant) + descriptor
                     for (locant, _kind), descriptor in sorted(pieces.items()))
     return '(' + text + ')-' + name

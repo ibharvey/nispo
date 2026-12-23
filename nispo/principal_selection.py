@@ -1318,6 +1318,25 @@ class PrincipalSelectionPipeline:
             output_name=decision.name, direct_route=decision.method + ':' + decision.rule,
             atom_locants=decision.atom_locants, comparison=decision)
 
+    @staticmethod
+    def _heteroatom_parent_decision(b, view, heterohost):
+        """Amines, heterones and hydride chains whose parent is not carbon."""
+        from .heteroatom_parent_methods import (
+            amino_heterone_decision, arsonic_acid_decision, heteroatom_amine_decision,
+            nitrogen_chain_decision, ring_bearing_hydride_decision)
+        decision = None
+        if view.elements['N'] and (heterohost or any(view.elements[e] for e in ('S', 'Se', 'Te'))):
+            decision = heteroatom_amine_decision(b.mol, b.Chem)
+            if decision is None and view.elements['O'] and heterohost:
+                decision = amino_heterone_decision(b.mol, b.Chem)
+        if decision is None and view.elements['O'] >= 3 and (view.elements['As'] or view.elements['Sb']):
+            decision = arsonic_acid_decision(b.mol, b.Chem)
+        if decision is None and view.elements['N'] >= 3:
+            decision = nitrogen_chain_decision(b.mol, b.Chem)
+        if decision is None and heterohost and view.ring_count and not view.elements['N']:
+            decision = ring_bearing_hydride_decision(b.mol, b.Chem)
+        return decision
+
     def _source_functional_family_method(self, b, stage):
         """Source-specific acid, nitrile, azinic and heterohydride classes."""
         view = graph_view(b.mol, b.Chem)
@@ -1455,6 +1474,8 @@ class PrincipalSelectionPipeline:
         if decision is None and view.elements['O'] and heterohost:
             from .hetero_functional_methods import acyclic_heterone_decision
             decision = acyclic_heterone_decision(b.mol, b.Chem)
+        if decision is None and not any(view.formal_charges):
+            decision = self._heteroatom_parent_decision(b, view, heterohost)
         if decision is None:
             return None
         if b.ctx.telemetry is not None:

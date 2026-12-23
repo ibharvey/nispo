@@ -30,6 +30,7 @@ from .functional_groups import (
     _is_terminal_carbonyl_oxygen,
     _is_trimethylsilyl_group,
     _group14_prefix,
+    _heavy_pnictogen_prefix,
     _metal_prefix,
     _phosphorus_prefix,
     _selenium_prefix,
@@ -1943,6 +1944,24 @@ def _branch_rule_sets() -> dict[str, tuple[BranchRuleSet, ...]]:
         "Sn": (
             (
                 BranchRuleSpec(_group14_prefix),
+                BranchRuleSpec(_resource_prefix),
+            ),
+        ),
+        "As": (
+            (
+                BranchRuleSpec(_heavy_pnictogen_prefix),
+                BranchRuleSpec(_resource_prefix),
+            ),
+        ),
+        "Sb": (
+            (
+                BranchRuleSpec(_heavy_pnictogen_prefix),
+                BranchRuleSpec(_resource_prefix),
+            ),
+        ),
+        "Bi": (
+            (
+                BranchRuleSpec(_heavy_pnictogen_prefix),
                 BranchRuleSpec(_resource_prefix),
             ),
         ),

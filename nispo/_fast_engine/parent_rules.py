@@ -2446,7 +2446,7 @@ def _hydrazine_parent_name(names_by_side: Sequence[tuple[str, Sequence[str]]]) -
             # A locanted or otherwise complex substituent must stay grouped
             # with its hydrazine attachment instead of becoming a locant of
             # the hydrazine parent. Simple substituents keep the public form.
-            owner = f"({bare})" if _needs_substituent_parentheses(bare) else bare
+            owner = f"({bare})" if _needs_substituent_parentheses(bare) or ")" in bare else bare
             pieces.append(f"{locant_text}-{owner}")
             continue
         multiplier = MULT.get(len(locants), "")

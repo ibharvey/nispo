@@ -885,7 +885,7 @@ def _is_composite_substituent_name(name: str) -> bool:
         # P-16.5.1.1: carbothioyl, (organyl)carbamothioyl, dithiocarboxy units.
         return True
     if name in {'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy',
-                'phosphonooxy', 'sulfooxy', 'sulfinooxy', 'arsonooxy', 'boronooxy'}:
+                'phosphonooxy', 'sulfooxy', 'sulfinooxy', 'arsonooxy', 'stibonooxy', 'boronooxy'}:
         # P-16.5.1.1: a prefix built on oxy is a compound prefix.
         return True
     if name == 'hydroxyphosphonoyl':
@@ -940,7 +940,8 @@ def _is_composite_substituent_name(name: str) -> bool:
     # one substituent, e.g. methylperoxy or methyldisulfanyl.
     if name.endswith("peroxy") and name not in {"peroxy", "hydroperoxy"}:
         return True
-    if name.endswith("disulfanyl") and name != "disulfanyl":
+    if (name.endswith(("disulfanyl", "diselanyl", "ditellanyl"))
+            and name not in {"disulfanyl", "diselanyl", "ditellanyl"}):
         return True
     if name.endswith("diazenyl") and name != "diazenyl":
         return True

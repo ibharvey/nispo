@@ -168,6 +168,11 @@ def _oxygen_prefix(mol, idx: int, parent_idx: int) -> str:
             phosphorus = _phosphorus_prefix(mol, heavy[0], idx)
             if phosphorus:
                 return phosphorus + "oxy"
+        if mol.GetAtomWithIdx(heavy[0]).GetAtomicNum() in (5, 33, 51):
+            acid = _branch_rules().branch_prefix(mol, heavy[0], idx)
+            if acid in ("borono", "arsono", "stibono"):
+                # P-67.1.4.3: the acid prefix and oxy form one word.
+                return acid + "oxy"
         if mol.GetAtomWithIdx(heavy[0]).IsInRing():
             ring = _ring_substituent_prefix(mol, heavy[0], idx)
             if not ring:

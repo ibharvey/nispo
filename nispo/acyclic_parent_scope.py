@@ -193,18 +193,23 @@ def is_heteroatom_path(mol, path):
     return all(mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in path)
 
 
-def has_suffix_group(mol):
+def has_suffix_group(mol, ignored=None):
     """Whether some group is cited as a suffix (P-41), so a plain hydride cannot be senior.
 
     This is a structural screen, not a class ranking: a chalcogen hydride, an
     amine-type nitrogen, a nitrile, or a carbon with a chalcogen or nitrogen
     double bond. Pseudohalides (-N=C=O and its analogues) are prefixes.
+    ``ignored`` atoms belong to the parent that the caller is testing.
     """
-    cached = mol_cache_get(mol, "acyclic_scope_suffix")
+    ignored = frozenset(() if ignored is None else (ignored,) if isinstance(ignored, int) else ignored)
+    key = "acyclic_scope_suffix", ignored
+    cached = mol_cache_get(mol, key)
     if cached is not None:
         return cached
     found = False
     for atom in mol.GetAtoms():
+        if atom.GetIdx() in ignored:
+            continue
         number = atom.GetAtomicNum()
         if number in _CHALCOGENS:
             found = atom.GetDegree() < 3 and bool(atom.GetTotalNumHs(includeNeighbors=True))
@@ -218,19 +223,20 @@ def has_suffix_group(mol):
                      or any(order == 3 and n.GetAtomicNum() == 7 for order, n in orders))
         if found:
             break
-    return mol_cache_set(mol, "acyclic_scope_suffix", found)
+    return mol_cache_set(mol, key, found)
 
 
 def _ring_bond(mol, first, second):
     return mol.GetBondBetweenAtoms(first.GetIdx(), second.GetIdx()).IsInRing()
 
 
-def substitutive_parent_paths(mol, allowed, replacement_paths, excluded_ends=()):
+def substitutive_parent_paths(mol, allowed, replacement_paths, excluded_ends=(), suffixes=True):
     """Parent paths for a neutral molecule in decreasing seniority of class.
 
     ``replacement_paths`` are the writer's own proposals that may cross
     heteroatoms; only those that meet P-51.4.1 survive. An empty result means
-    that this scope does not apply and the writer keeps its own order.
+    that this scope does not apply and the writer keeps its own order. A
+    writer that cites every group as a prefix passes ``suffixes=False``.
     """
     numbers = {mol.GetAtomWithIdx(i).GetAtomicNum() for i in allowed}
     if numbers <= {6} or not neutral_closed_shell(mol):
@@ -243,7 +249,7 @@ def substitutive_parent_paths(mol, allowed, replacement_paths, excluded_ends=())
         most = max((count for count, _ in counted), default=0)
         if most >= REPLACEMENT_THRESHOLD:
             groups.append([path for count, path in counted if count == most])
-    hydrides = [] if has_suffix_group(mol) else heteroatom_hydride_paths(mol, allowed)
+    hydrides = [] if suffixes and has_suffix_group(mol) else heteroatom_hydride_paths(mol, allowed)
     if hydrides:
         groups.append(hydrides[:MAX_PATHS])
     carbon = carbon_chain_paths(mol, allowed, excluded_ends)
@@ -252,14 +258,22 @@ def substitutive_parent_paths(mol, allowed, replacement_paths, excluded_ends=())
     return groups
 
 
+def _hydroxy_locants(mol, path):
+    """Positions of the simple hydroxy groups that a parent writer may cite as -ol."""
+    return tuple(i for i, atom in enumerate(path, 1)
+                 if mol.GetAtomWithIdx(atom).GetAtomicNum() == 6
+                 for n in mol.GetAtomWithIdx(atom).GetNeighbors()
+                 if n.GetAtomicNum() == 8 and n.GetDegree() == 1 and n.GetTotalNumHs() == 1)
+
+
 def carbon_parent_key(mol, path, attachment_locants):
-    """P-44.4.1 and P-45.2: unsaturation, then number and locants of prefixes."""
+    """P-31.1.4, P-44.4.1 and P-45.2: suffix, unsaturation, then the prefixes."""
     orders = [mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() for a, b in zip(path, path[1:])]
     multiple = tuple(i for i, order in enumerate(orders, 1) if order != 1)
     double = tuple(i for i, order in enumerate(orders, 1) if order == 2)
     hetero = tuple(i for i, atom in enumerate(path, 1)
                    if mol.GetAtomWithIdx(atom).GetAtomicNum() != 6)
-    return (-len(path), -len(multiple), -len(double), hetero, multiple, double,
+    return (-len(path), -len(multiple), -len(double), (hetero, _hydroxy_locants(mol, path)), multiple, double,
             -len(attachment_locants), tuple(sorted(attachment_locants)))
 
 

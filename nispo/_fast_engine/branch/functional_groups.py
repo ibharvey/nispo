@@ -518,9 +518,9 @@ def _group14_prefix(mol, idx: int, parent_idx: int) -> str:
         return ""
     if atom.GetSymbol() == "Si":
         if _is_trimethylsilyl_group(mol, idx, parent_idx):
-            return "tms"
+            return "trimethylsilyl"
         if _is_tbdms_group(mol, idx, parent_idx):
-            return "tbdms"
+            return "tert-butyldi(methyl)silyl"
     heavy = [
         nbr.GetIdx()
         for nbr in atom.GetNeighbors()

@@ -163,7 +163,8 @@ def _substitutive_parent_record(mol, paths, allow_ring_atoms):
     if all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in allowed):
         return None
     groups = substitutive_parent_paths(
-        mol, allowed, paths, [i for i in allowed if is_carbonyl_carbon(mol, i)])
+        mol, allowed, paths, [i for i in allowed if is_carbonyl_carbon(mol, i)],
+        suffixes=False)
 
     def prefixes_for(path):
         return _path_substituent_prefixes(mol, path, skip_plain_hydrogen=True)
