@@ -265,7 +265,8 @@ class Namer:
         """Azolium rings with the charge drawn on the other nitrogen atom.
 
         Both drawings are one structure, so the numbering rules choose
-        between them. Returns (ring atoms, namer) pairs."""
+        between them. With hydrogen on both nitrogen atoms the drawn form is
+        kept, as for other ring tautomers. Returns (ring atoms, namer) pairs."""
         out = []
         Chem = self.Chem
         for ring in self.mol.GetRingInfo().AtomRings():
@@ -282,7 +283,8 @@ class Namer:
             for other in atoms:
                 if (other.GetAtomicNum() != 7 or other.GetFormalCharge()
                         or other.GetNumRadicalElectrons()
-                        or other.GetDegree() + other.GetTotalNumHs() != 3):
+                        or other.GetDegree() + other.GetTotalNumHs() != 3
+                        or other.GetTotalNumHs() and charged[0].GetTotalNumHs()):
                     continue
                 copy = Chem.RWMol(self.kek)
                 old, new = copy.GetAtomWithIdx(charged[0].GetIdx()), copy.GetAtomWithIdx(other.GetIdx())
