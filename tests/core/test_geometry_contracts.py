@@ -356,3 +356,25 @@ def test_nonhelical_graph_is_declined_with_supplied_identity_retained():
     assert result.generation_status == 'unavailable' and not result.name and result.unresolved
     assert result.canonical_smiles == Chem.MolToSmiles(graph)
     assert result.coordinates and result.conformer_id == graph.GetConformer().GetId()
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize('smiles', [
+    'Br[C@H]1CC[C@@H](I)CC1', 'Br[C@H]1CC[C@H](I)CC1', 'O=C(O)C[C@H]1C[C@@H](Cl)C1',
+    'CC[C@H]1CC[C@@H](O[C@H]2CC[C@H](F)CC2)CC1', 'C[C@H](F)[C@@H](CO)[C@@H](C)F',
+    'F[C@H]1C[C@H]2CC[C@@H](C1)O2', 'C1C[C@H]2C[C@H]2O1', 'C[C@H](Br)CC(C[C@@H](C)Br)=O',
+    'O[C@@H](c1ccccc1)c1ccncc1', 'O[C@@H](C1CC1)C(=O)O',
+    'C/C=C\\CC(O)C/C=C/C', '[2H]C1CCC(CCO)CC1', '[2H]c1ccc(CC(=O)O)cc1',
+])
+def test_configured_names_do_not_depend_on_atom_order(smiles, naming, assert_graphs):
+    from rdkit import Chem
+
+    mol = Chem.MolFromSmiles(smiles)
+    inputs = [smiles]
+    for shift in (1, 3):
+        order = list(range(mol.GetNumAtoms()))
+        inputs.append(Chem.MolToSmiles(Chem.RenumberAtoms(mol, order[shift:] + order[:shift]),
+                                       canonical=False))
+    names = naming.order_invariant_names(inputs)
+    assert len(set(names)) == 1
+    assert_graphs(inputs, names)
