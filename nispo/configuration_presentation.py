@@ -82,6 +82,57 @@ def _omit_sole_centre_locants(name):
     return _SOLE_CENTRE.sub(rewrite, name)
 
 
+_ACETIC_WORD = re.compile(
+    r"(?:^|(?<= ))(?P<label>\(2?[RSrs]\)-)?(?P<prefixes>2(?:,2)*-\S+)"
+    r"(?P<parent>acetic acid|acetate|acetaldehyde|acetonitrile)$")
+_PREFIX_LOCANTS = re.compile(r"2(?:,2)*-")
+
+
+def _enclosed_end(text, start):
+    """The index after the group that opens at ``start``."""
+    depth = 0
+    for index in range(start, len(text)):
+        if text[index] in "([{":
+            depth += 1
+        elif text[index] in ")]}":
+            depth -= 1
+            if not depth:
+                return index + 1
+    return -1
+
+
+def _omit_acetic_prefix_locants(name):
+    """P-14.3.4.6: only one atom of these parents can carry a prefix.
+
+    Rewrite the prefixes of a last word such as ``2-(A)-2-(B)acetic acid``.
+    Every prefix must have the locant 2, otherwise the word is not changed.
+    """
+    word = _ACETIC_WORD.search(name)
+    if word is None:
+        return name
+    text, position, units = word["prefixes"], 0, []
+    while position < len(text):
+        cited = _PREFIX_LOCANTS.match(text, position)
+        if cited is None:
+            return name
+        letters = re.compile(r"[a-z]*").match(text, cited.end())
+        end = letters.end()
+        if end < len(text) and text[end] in "([{":
+            end = _enclosed_end(text, end)
+            unit = text[cited.end():end]
+        else:
+            unit = letters[0]
+            if units and "," in cited[0]:
+                return name
+            if units:
+                unit = f"({unit})"
+        if not unit or end < 0 or end < len(text) and text[end] != "-":
+            return name
+        units.append(unit)
+        position = end + 1
+    return name[:word.start()] + (word["label"] or "") + "".join(units) + word["parent"]
+
+
 def _carbocycle_units(mol, Chem):
     """Saturated carbocycles whose only substituted atoms are two labelled atoms."""
     units = []
@@ -166,6 +217,8 @@ def preferred_configuration_presentation(mol, Chem, name):
     """Write the preferred descriptors of a finished full-mode name."""
     name = _nuclide_descriptors(mol, name)
     name = _relative_to_labels(mol, Chem, name)
+    if "2-" in name:
+        name = _omit_acetic_prefix_locants(name)
     return _omit_sole_centre_locants(name) if ")-" in name else name
 
 
