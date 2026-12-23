@@ -17,6 +17,7 @@ _ELEMENTS = frozenset({6, 7, 8, 16})
 _MAX_ATOMS = 36
 _MAX_BRIDGES = 3
 _MAX_PATHS = 60
+_MAX_COMPOSITE = 3
 _MAX_ROWS = 128
 
 
@@ -219,6 +220,9 @@ def skeletons(mol, Chem):
     ranked = [(_core_key(working, split), split) for split in splits]
     senior = min(key for key, _split in ranked)
     splits = [split for key, split in ranked if key == senior]
+    if any(specs[0][1] and len(specs[0][2]) > _MAX_COMPOSITE
+           for split in splits for specs, _boundary in split[0]):
+        return ()  # Longer composite bridges have no independent reader to confirm them.
     if len({split[1][0] for split in splits}) != 1:
         return ()  # Component seniority beyond the shared key is not decided here.
     found = []
