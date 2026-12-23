@@ -197,20 +197,25 @@ _LOCATED_BENZO_NAMES = {
 
 @lru_cache(maxsize=1024)
 def _ring_numbering_terms(locs, edges, perimeter, fixed_key, indicated,
-                          site_locs, states, absolute_edges, von_baeyer, accommodated):
+                          site_locs, states, absolute_edges, von_baeyer, accommodated=None):
     """Reuse only the exact primitive locant form of proved H states.
 
     States and their witnesses have already been proved on the original
     numbered graph. Every returned row still gets its own rendering and
     record; no parent vocabulary, prefix, annotation or name is cached here.
-    `accommodated` holds the suffix sites whose bonds need indicated hydrogen.
+    `accommodated` holds the suffix sites whose bonds need indicated hydrogen,
+    or None when every site does.
     Any other site leaves P-31.1.4.2.4 to give that hydrogen low locants.
     """
     leading = tuple(sorted((locs[j] for j in indicated), key=locant_key))
     suffix_locs = tuple(sorted(site_locs, key=locant_key))
     degrees = _ring_degrees(len(locs), edges)
-    peripheral = sum(degrees[j] != 2 for j in indicated)
-    accommodation = (-sum(loc in leading for loc in accommodated)
+    # The bond between two assembly units does not make its ends fusion atoms.
+    linked = {j for edge in edges for j in edge
+              if max(degrees[i] for i in edge) < 4
+              and len({locs[i].endswith("'") for i in edge}) == 2}
+    peripheral = sum(degrees[j] - (j in linked) != 2 for j in indicated)
+    accommodation = (-sum(loc in leading for loc in (site_locs if accommodated is None else accommodated))
                      if site_locs and len(leading) >= len(site_locs) else 0)
     leading_key = tuple(map(locant_key, leading))
     suffix_key = tuple(map(locant_key, suffix_locs))
@@ -714,6 +719,10 @@ def mapped_references(skeleton):
 
     if is_mancude_spiro(skeleton):
         return references(skeleton[0], tuple(skeleton[2]), tuple(skeleton[3]), tuple(skeleton[4]))
+    if len(skeleton) > 7 and skeleton[7] == 'component-assembly':
+        from .hydro_ring_assemblies import references as assembly_references
+
+        return assembly_references(tuple(skeleton[2]), tuple(skeleton[3]), tuple(skeleton[4]))
     return _reference_states(skeleton[3], skeleton[4])
 
 
@@ -721,7 +730,7 @@ def _skeleton_references(skeleton):
     if skeleton[5] or len(skeleton) > 8:
         return (None,)
     parent, _seq, locants, numbers, edges = skeleton[:5]
-    if len(skeleton) > 7 and skeleton[7] == 'component-spiro':
+    if len(skeleton) > 7 and skeleton[7] in {'component-spiro', 'component-assembly'}:
         return mapped_references(skeleton)
     fixed_h = ()
     if parent == 'fluorene':
@@ -977,7 +986,7 @@ def _render_atom_sets(mol):
 
 @lru_cache(maxsize=512)
 def _ring_perimeter(edges, size, saturated, parent='', numbers=()):
-    if saturated or 'spiro[' in parent or 'spirobi[' in parent:
+    if saturated or any(mark in parent for mark in ('spiro[', 'spirobi[', "'-bi")):
         return frozenset(range(size))
     peripheral = peripheral_ring_atoms(edges)
     if peripheral is not None:
@@ -1503,7 +1512,8 @@ def _render_once(ctx, skeleton, reference, inventory, *, principal=None, scope=N
                 'component-fused', 'component-fused-benzofuran-pyridine', 'component-fused-benzocarbazole',
                 'component-fused-three-face-azine', 'component-fused-general',
                 'component-fused-benzo-imidazothiazole', 'component-fused-peri-ketone',
-                'component-fused-system', 'benzo-heterocycle', 'component-spiro'}
+                'component-fused-system', 'benzo-heterocycle', 'component-spiro',
+                'component-assembly'}
                 or len(skeleton)>7 and skeleton[7] == 'retained-fused'
                 and (kind in {'acid', 'carboxylate'} and len(groups) == 1
                      and any(g.kind in _CARBONYLS and g.center in core for g in inventory.groups)

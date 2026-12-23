@@ -261,7 +261,10 @@ def _criteria(left, right, *, identity_ties=True, p44_only=False):
                         from .fusion_components import component_list_criteria
                         yield from component_list_criteria(left.fusion_construction, right.fusion_construction)
                         continue
-                    rule = (spiro_rules[index - 1] if left.ring_type == 0 and index <= 4 else
+                    if left.ring_type == 0 and index == 5 and a_detail != b_detail:
+                        # Equal seniority keys do not rank different components.
+                        a_detail = b_detail = None
+                    rule = (spiro_rules[min(index, 4) - 1] if left.ring_type == 0 else
                             f"P-44.2.2.2.{section}.{index}" if section else "P-44.2.2.2-details")
                     if same_parent and (a_detail is None or b_detail is None):
                         a_detail = b_detail = ()

@@ -961,43 +961,63 @@ def heteropolycyclic_hydride(mol,Chem):
     ctx=MoleculeContext(mol,Chem)
     scope=frozenset(a.GetIdx() for a in iter_atoms(mol)
                     if a.GetAtomicNum()>1 or a.GetIsotope())
-    parents=[]
+    from .hydro_ring_assemblies import assembly_cores, skeletons as assembly_skeletons
+    parents, assembled = [], set()
+    for pair in assembly_cores(mol, systems):
+        record = _hydride_core_record(mol, Chem, ctx, inventory, scope, pair[0] | pair[1],
+                                      assembly_skeletons(mol, Chem, pair), len(systems))
+        if record is not None:
+            # Both units belong to one senior assembly instead of competing.
+            parents.append(record)
+            assembled |= {pair[0], pair[1]}
     for core in systems:
-        if _requires_relative_ring_writer(mol, Chem, core):return None
-        candidates=[]
-        numbering_frontier = _RingNumberingFrontier.for_context(ctx)
-        for skeleton in skeletons(mol,Chem,core):
-            method=skeleton[7]
-            if not (method.startswith('skeletal-replacement-') or method in {
-                    'dispiro','unsaturated-monocycle','monocyclic',
-                    'Hantzsch-Widman','retained-fused','component-fused',
-                    'component-fused-benzofuran-pyridine','component-fused-three-face-azine','component-fused-general',
-                    'component-fused-system','component-spiro','benzo-heterocycle'}):
-                continue  # Established P-23/P-24 writers own other methods.
-            references=((None,) if skeleton[5] or len(skeleton)>8 else
-                        mapped_references(skeleton))
-            for reference in references:
-                candidates.extend(_render(ctx,skeleton,reference,inventory,scope=scope,
-                                          numbering_frontier=numbering_frontier))
-        # Vocabulary eligibility and the fixed-parent numbering are decided
-        # within this physical system, before comparing distinct P-44 parents.
-        # An unrendered competing system leaves preference open.
-        if numbering_frontier is not None:
-            candidates.extend(numbering_frontier.finish())
-        if not candidates or len({r.parent for r in candidates})!=1:return None
-        key=min(r.numbering_key for r in candidates)
-        finalists=[r for r in candidates if r.numbering_key==key]
-        if len({r.name for r in finalists})!=1:return None
-        # P-22.1.3/P-53 retain the exact unmodified mono-/dimethylbenzene
-        # hydrides. Their existing ring-chain parent writer owns that
-        # vocabulary; a bare benzene construction must not bypass it.
-        record=finalists[0]
-        if (len(systems)==1 and record.parent=='benzene'
-                and len(record.prefixes) in {1,2}
-                and all(text=='methyl' for _,text in record.prefixes)
-                and not any(a.GetIsotope() or int(a.GetChiralTag()) for a in iter_atoms(mol))):
+        if core in assembled:
+            continue
+        record = _hydride_core_record(mol, Chem, ctx, inventory, scope, core,
+                                      skeletons(mol, Chem, core), len(systems))
+        if record is None:
             return None
-        parents.append(finalists[0])
+        parents.append(record)
     from .parent_selection import parent_frontier
     selected=parent_frontier(parents,lambda r:parent_facts(mol,r,()))
     return selected[0] if len(selected)==1 else None
+
+
+def _hydride_core_record(mol, Chem, ctx, inventory, scope, core, rows, system_count):
+    """The one function-free name with this core as parent, if it is decided."""
+    if _requires_relative_ring_writer(mol, Chem, core):
+        return None
+    candidates=[]
+    numbering_frontier = _RingNumberingFrontier.for_context(ctx)
+    for skeleton in rows:
+        method=skeleton[7]
+        if not (method.startswith('skeletal-replacement-') or method in {
+                'dispiro','unsaturated-monocycle','monocyclic',
+                'Hantzsch-Widman','retained-fused','component-fused',
+                'component-fused-benzofuran-pyridine','component-fused-three-face-azine','component-fused-general',
+                'component-fused-system','component-spiro','component-assembly','benzo-heterocycle'}):
+            continue  # Established P-23/P-24 writers own other methods.
+        references=((None,) if skeleton[5] or len(skeleton)>8 else
+                    mapped_references(skeleton))
+        for reference in references:
+            candidates.extend(_render(ctx,skeleton,reference,inventory,scope=scope,
+                                      numbering_frontier=numbering_frontier))
+    # Vocabulary eligibility and the fixed-parent numbering are decided
+    # within this physical system, before comparing distinct P-44 parents.
+    # An unrendered competing system leaves preference open.
+    if numbering_frontier is not None:
+        candidates.extend(numbering_frontier.finish())
+    if not candidates or len({r.parent for r in candidates})!=1:return None
+    key=min(r.numbering_key for r in candidates)
+    finalists=[r for r in candidates if r.numbering_key==key]
+    if len({r.name for r in finalists})!=1:return None
+    # P-22.1.3/P-53 retain the exact unmodified mono-/dimethylbenzene
+    # hydrides. Their existing ring-chain parent writer owns that
+    # vocabulary; a bare benzene construction must not bypass it.
+    record=finalists[0]
+    if (system_count==1 and record.parent=='benzene'
+            and len(record.prefixes) in {1,2}
+            and all(text=='methyl' for _,text in record.prefixes)
+            and not any(a.GetIsotope() or int(a.GetChiralTag()) for a in iter_atoms(mol))):
+        return None
+    return record

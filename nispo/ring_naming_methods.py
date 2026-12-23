@@ -41,6 +41,8 @@ def ring_naming_decision(mol,Chem):
             rules = ('P-25.3.2', 'P-25.3.3.1', 'P-25.7.1.3', 'P-54.4', 'P-58.2')
         elif record.method == 'component-spiro':
             rules = ('P-24.5.1', 'P-24.5.2', 'P-23.3', 'P-14.4')
+        elif record.method == 'component-assembly':
+            rules = ('P-28.2', 'P-31.1.4.3.4', 'P-52.2.7', 'P-54.3')
         elif record.method == 'benzo-heterocycle':
             rules = ('P-25.2.2.4', 'P-25.3.5', 'P-54.4', 'P-58.2')
         elif record.method in {'skeletal-replacement-localized-bicyclic',
