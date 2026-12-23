@@ -1861,6 +1861,71 @@ def _acyl_halide_prefix(mol, idx: int, parent_idx: int) -> str:
 _CHALCOGENO_ACYL = {16: "carbonothioyl", 34: "carbonoselenoyl", 52: "carbonotelluroyl"}
 
 
+_CHALCOGENO_AFFIX = {16: "thio", 34: "seleno", 52: "telluro"}
+
+
+def _chalcogenoacyl_prefix(mol, idx: int, parent_idx: int) -> str:
+    """P-65.1.7/P-66.1.4.3: -C(=X)- acyl prefixes with X = S, Se or Te.
+
+    The prefix of the ordinary acyl group is written first and its ending is
+    then replaced: carbamoyl to carbamothioyl, the -oyl of a chain to -ethioyl
+    and the -carbonyl of a ring to -carbothioyl. Hydroxy and chalcogen
+    hydride ligands take the prefixes of the free acids.
+    """
+    from ..acyclic_parent_scope import neutral_closed_shell
+
+    atom, bond = mol.GetAtomWithIdx(idx), mol.GetBondBetweenAtoms(idx, parent_idx)
+    if (atom.GetAtomicNum() != 6 or atom.IsInRing() or bond is None
+            or bond.GetBondType() != Chem.BondType.SINGLE or not neutral_closed_shell(mol)
+            or atom.GetDegree() + atom.GetTotalNumHs() != 3):
+        return ""
+    others = [n for n in atom.GetNeighbors() if n.GetIdx() != parent_idx]
+    partners = [n for n in others
+                if mol.GetBondBetweenAtoms(idx, n.GetIdx()).GetBondType() == Chem.BondType.DOUBLE]
+    affix = _CHALCOGENO_AFFIX.get(partners[0].GetAtomicNum()) if len(partners) == 1 else None
+    if affix is None or partners[0].GetDegree() != 1 or any(n.GetIsotope() for n in (atom, *others)):
+        return ""
+    ligand = next((n for n in others if n.GetIdx() != partners[0].GetIdx()), None)
+    if ligand is None:
+        return f"methane{affix}yl"
+    number = ligand.GetAtomicNum()
+    if number in (8, 16, 34, 52):
+        if ligand.GetDegree() != 1 or ligand.GetTotalNumHs() != 1:
+            return ""
+        if number == 8:
+            return f"hydroxycarbono{affix}yl"
+        return f"di{affix}carboxy" if number == partners[0].GetAtomicNum() else ""
+    if number == 7 and not ligand.IsInRing() and ligand.GetDegree() == 2:
+        far = next(n for n in ligand.GetNeighbors() if n.GetIdx() != idx)
+        if far.GetAtomicNum() == 7:
+            plain = (ligand.GetTotalNumHs() == 1 and far.GetDegree() == 1 and far.GetTotalNumHs() == 2)
+            return f"hydrazinecarbo{affix}yl" if plain else ""
+    if number not in (6, 7):
+        return ""
+    copy = Chem.RWMol(mol)
+    copy.GetAtomWithIdx(partners[0].GetIdx()).SetAtomicNum(8)
+    analogue = copy.GetMol()
+    try:
+        Chem.SanitizeMol(analogue)
+    except (ValueError, RuntimeError):
+        return ""
+    ordinary = _carbonyl_substituent_prefix(analogue, idx, parent_idx)
+    if number == 7 and not ligand.IsInRing():
+        if ordinary.endswith("carbamoyl"):
+            return ordinary[:-2] + affix + "yl"
+        return ""
+    if ordinary.endswith("acetyl"):
+        return ordinary[:-6] + f"ethane{affix}yl"
+    if ordinary.endswith("benzoyl"):
+        head = ordinary[:-7]
+        return head + "benzene" + ("-1-" if head else "") + f"carbo{affix}yl"
+    if ligand.IsInRing() and ordinary.endswith("carbonyl") and not ordinary.endswith("ylcarbonyl"):
+        return ordinary[:-8] + f"carbo{affix}yl"
+    if ordinary.endswith(("anoyl", "enoyl", "ynoyl")):
+        return ordinary[:-3] + f"e{affix}yl"
+    return ""
+
+
 def _heteroacyl_carbon_prefix(mol, idx: int, parent_idx: int) -> str:
     """P-65.2.1.5/P-65.2.1.6 acyl prefixes on a heteroatom-substituted carbon.
 
@@ -1870,6 +1935,9 @@ def _heteroacyl_carbon_prefix(mol, idx: int, parent_idx: int) -> str:
     anything else, so the general writers still decide.
     """
     atom = mol.GetAtomWithIdx(idx)
+    replaced = _chalcogenoacyl_prefix(mol, idx, parent_idx)
+    if replaced:
+        return replaced
     if atom.IsInRing() or atom.GetTotalNumHs() or atom.GetDegree() != 3:
         return ""
     double = [b.GetOtherAtom(atom) for b in atom.GetBonds()

@@ -863,6 +863,12 @@ _UNPARENTHESIZED_HYPHENATED_PREFIXES = {
 }
 
 
+_SIMPLE_CHALCOGENOACYL = frozenset({'carbamothioyl', 'carbamoselenoyl', 'carbamotelluroyl'})
+_CHALCOGENOACYL_ENDINGS = tuple(
+    head + affix + tail for affix in ('thio', 'seleno', 'telluro')
+    for head, tail in (('carbamo', 'yl'), ('carbo', 'yl'), ('di', 'carboxy')))
+
+
 @lru_cache(maxsize=32768)
 def _is_composite_substituent_name(name: str) -> bool:
     # These unmodified retained acyl prefixes are simple units. Substituted
@@ -874,6 +880,9 @@ def _is_composite_substituent_name(name: str) -> bool:
         # even when its complete spelling contains no internal locant.
         return True
     if name.endswith('carbamoyl') and name != 'carbamoyl':
+        return True
+    if name.endswith(_CHALCOGENOACYL_ENDINGS) and name not in _SIMPLE_CHALCOGENOACYL:
+        # P-16.5.1.1: carbothioyl, (organyl)carbamothioyl, dithiocarboxy units.
         return True
     if name in {'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy',
                 'phosphonooxy', 'sulfooxy', 'sulfinooxy', 'arsonooxy', 'boronooxy'}:

@@ -1419,6 +1419,17 @@ class PrincipalSelectionPipeline:
             decision = carbonic_replacement_acid_decision(b.mol, b.Chem)
             if decision is None and any(view.elements[e] for e in ('S', 'Se', 'Te')):
                 decision = carboxylic_chalcogen_acid_decision(b.mol, b.Chem)
+        heavy_chalcogen = view.elements['S'] or view.elements['Se'] or view.elements['Te']
+        if (decision is None and view.elements['C'] and not any(view.formal_charges)
+                and (heavy_chalcogen or view.elements['N'] >= 4)):
+            from .chalcogen_suffix_methods import (
+                chalcogen_acid_decision, chalcogen_amide_decision, chalcogen_oxo_suffix_decision)
+            if heavy_chalcogen:
+                decision = chalcogen_acid_decision(b.mol, b.Chem)
+                if decision is None and view.elements['N'] and view.elements['O']:
+                    decision = chalcogen_oxo_suffix_decision(b.mol, b.Chem)
+            if decision is None and view.elements['N']:
+                decision = chalcogen_amide_decision(b.mol, b.Chem)
         if decision is None and view.elements['S'] and view.elements['N'] and view.elements['C']:
             from .bluebook_ionic_acid_methods import imidothioic_acid_decision, thioamide_decision
             if method_bond_counts(b.mol, b.Chem)[6, 7, 2]:
