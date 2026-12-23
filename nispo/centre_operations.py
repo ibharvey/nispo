@@ -993,9 +993,16 @@ def centre_operation_name(mol, Chem):
         if all(a.GetFormalCharge() <= 0 for a in mol.GetAtoms()):
             found = _anion(mol, Chem)
         elif any(a.GetFormalCharge() < 0 for a in mol.GetAtoms()):
-            found = _zwitterion(mol, Chem)
+            found = _cumulative(mol, Chem) or _zwitterion(mol, Chem)
         else:
             found = _ylium(mol, Chem) or _onium_suffix(mol, Chem)
     else:
         found = _n_radical(mol, Chem) or _acyl_radical(mol, Chem)
-    return found or _multiplied(mol, Chem)
+    return found or _multiplied(mol, Chem) or _cumulative(mol, Chem)
+
+
+def _cumulative(mol, Chem):
+    """P-70.3: several centres on one parent, or centres in prefixes."""
+    from .centre_parents import RULE, centre_parent_name
+    name = centre_parent_name(mol, Chem)
+    return CentreName(name, RULE) if name else None
