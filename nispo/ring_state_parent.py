@@ -189,20 +189,33 @@ class _RingStatePlan:
         return _finish_ring_state(self, frontier)
 
 
+_LOCATED_BENZO_NAMES = {
+    'benzofuran': '1-benzofuran', 'isobenzofuran': '2-benzofuran',
+    'benzothiophene': '1-benzothiophene', 'benzimidazole': '1,3-benzimidazole',
+}
+
+
 @lru_cache(maxsize=1024)
 def _ring_numbering_terms(locs, edges, perimeter, fixed_key, indicated,
-                          site_locs, states, absolute_edges, von_baeyer):
+                          site_locs, states, absolute_edges, von_baeyer, accommodated=None):
     """Reuse only the exact primitive locant form of proved H states.
 
     States and their witnesses have already been proved on the original
     numbered graph. Every returned row still gets its own rendering and
     record; no parent vocabulary, prefix, annotation or name is cached here.
+    `accommodated` holds the suffix sites whose bonds need indicated hydrogen,
+    or None when every site does.
+    Any other site leaves P-31.1.4.2.4 to give that hydrogen low locants.
     """
     leading = tuple(sorted((locs[j] for j in indicated), key=locant_key))
     suffix_locs = tuple(sorted(site_locs, key=locant_key))
     degrees = _ring_degrees(len(locs), edges)
-    peripheral = sum(degrees[j] != 2 for j in indicated)
-    accommodation = (-sum(loc in leading for loc in site_locs)
+    # The bond between two assembly units does not make its ends fusion atoms.
+    linked = {j for edge in edges for j in edge
+              if max(degrees[i] for i in edge) < 4
+              and len({locs[i].endswith("'") for i in edge}) == 2}
+    peripheral = sum(degrees[j] - (j in linked) != 2 for j in indicated)
+    accommodation = (-sum(loc in leading for loc in (site_locs if accommodated is None else accommodated))
                      if site_locs and len(leading) >= len(site_locs) else 0)
     leading_key = tuple(map(locant_key, leading))
     suffix_key = tuple(map(locant_key, suffix_locs))
@@ -310,15 +323,15 @@ def _hw_name(numbers, saturated):
 
 
 def is_supported_hw_chalcogen_core(mol, core):
-    """Whether ``core`` is one ordinary neutral Se/Te Hantzsch–Widman cycle.
+    """Whether ``core`` is an ordinary neutral Se/Te cycle or fused system.
 
-    This narrow predicate is shared with mapped-ring parent construction. It
-    does not widen the general/fused valence table: only a connected simple
-    3–10-membered cycle with ordinary C/N/O/S/Se/Te atoms is admitted, and a
+    This predicate is shared with mapped-ring parent construction. It does not
+    widen the general valence table: only a connected 3–10-membered cycle, or a
+    system of rings without a spiro atom, of C/N/O/S/Se/Te atoms is admitted. A
     Se/Te atom elsewhere in the molecule blocks this operation.
     """
     core = frozenset(core)
-    if not 3 <= len(core) <= 10 or not core:
+    if not 3 <= len(core) <= 30:
         return False
     if any(a.GetAtomicNum() in {34, 52} and a.GetIdx() not in core for a in iter_atoms(mol)):
         return False
@@ -330,7 +343,9 @@ def is_supported_hw_chalcogen_core(mol, core):
         if a in core and b in core:
             neighbors[a].add(b)
             neighbors[b].add(a)
-    if any(len(row) != 2 for row in neighbors.values()):
+    if any(len(row) not in {2, 3} for row in neighbors.values()):
+        return False
+    if len(core) > 10 and all(len(row) == 2 for row in neighbors.values()):
         return False
     reached, stack = set(), [next(iter(core))]
     while stack:
@@ -382,8 +397,6 @@ def _reference_states(numbers, edges, allow_tetravalent_carbon=False, saturated_
     """All distinct H populations of maximum noncumulative pi-bond matchings."""
     from rdkit import Chem
     degree = Counter(i for edge in edges for i in edge)
-    if any(n in {34, 52} for n in numbers) and not _simple_hw_cycle(numbers, edges):
-        return ()
     if any((degree[i] not in {2, 3}
             and not (allow_tetravalent_carbon and n == 6 and degree[i] == 4))
            or degree[i] > _HW_VALENCE[n] for i, n in enumerate(numbers)):
@@ -542,6 +555,17 @@ def _peripheral_junction_locants(query, original):
 
 
 def _skeletons(ctx):
+    """Catalogued constructions first, then any other P-52.2.4 fused parent."""
+    found = False
+    for skeleton in _catalogued_skeletons(ctx):
+        found = True
+        yield skeleton
+    if not found:
+        from .fused_system_parents import molecule_skeletons
+        yield from molecule_skeletons(ctx.mol, ctx.Chem)
+
+
+def _catalogued_skeletons(ctx):
     mol, Chem = ctx.mol, ctx.Chem
     rings = mol.GetRingInfo().AtomRings()
     if len(rings) == 1:
@@ -689,10 +713,30 @@ def _skeletons(ctx):
                     False, (), template['ring_state_method'])
 
 
+def mapped_references(skeleton):
+    """The mancude hydrogen states against which one skeleton row is read."""
+    from .spiro_component_hydrides import is_mancude_spiro, references
+
+    if is_mancude_spiro(skeleton):
+        return references(skeleton[0], tuple(skeleton[2]), tuple(skeleton[3]), tuple(skeleton[4]))
+    if len(skeleton) > 7 and skeleton[7] == 'component-bridged-fused':
+        from .bridged_fused_parents import references as bridged_references
+
+        return bridged_references(tuple(skeleton[3]), tuple(skeleton[4]), skeleton[6])
+    if len(skeleton) > 7 and skeleton[7] == 'component-assembly':
+        from .hydro_ring_assemblies import references as assembly_references
+
+        return assembly_references(tuple(skeleton[2]), tuple(skeleton[3]), tuple(skeleton[4]))
+    return _reference_states(skeleton[3], skeleton[4])
+
+
 def _skeleton_references(skeleton):
     if skeleton[5] or len(skeleton) > 8:
         return (None,)
     parent, _seq, locants, numbers, edges = skeleton[:5]
+    if len(skeleton) > 7 and skeleton[7] in {
+            'component-spiro', 'component-assembly', 'component-bridged-fused'}:
+        return mapped_references(skeleton)
     fixed_h = ()
     if parent == 'fluorene':
         fixed_h = (locants.index('9'),)
@@ -947,7 +991,7 @@ def _render_atom_sets(mol):
 
 @lru_cache(maxsize=512)
 def _ring_perimeter(edges, size, saturated, parent='', numbers=()):
-    if saturated:
+    if saturated or any(mark in parent for mark in ('spiro[', 'spirobi[', "'-bi")):
         return frozenset(range(size))
     peripheral = peripheral_ring_atoms(edges)
     if peripheral is not None:
@@ -1004,7 +1048,11 @@ def _ring_perimeter(edges, size, saturated, parent='', numbers=()):
     if peripheral is not None:
         return peripheral
     from .three_face_benzoxepine_acid import perimeter as fused_acid_perimeter
-    return fused_acid_perimeter(parent, edges, size)
+    peripheral = fused_acid_perimeter(parent, edges, size)
+    if peripheral is not None:
+        return peripheral
+    from .fused_system_parents import perimeter as fused_system_perimeter
+    return fused_system_perimeter(parent, edges, size, tuple(numbers))
 
 
 @lru_cache(maxsize=512)
@@ -1309,8 +1357,13 @@ def _build_ring_preparation(mol, Chem, core, inventory_groups, groups, scope,
                                            for n in atom.GetNeighbors())))
             sulfonamide_ylidene = (kind == 'sulfonamide' and idx not in core
                                    and atom.GetAtomicNum() == 6)
+            # An unspecified double bond leaves the ring atom with a complete
+            # -ylidene branch; E/Z descriptors belong to other writers.
+            plain_ylidene = (atom.GetAtomicNum() == 6 and idx in core and not atom.GetFormalCharge()
+                             and not atom.GetNumRadicalElectrons()
+                             and not int(mol.GetBondBetweenAtoms(idx, neighbor).GetStereo()))
             allowed = order == 1 or order == 2 and (
-                atom.GetAtomicNum() in {7, 8} or carbon_ylidene or sulfonamide_ylidene)
+                plain_ylidene or atom.GetAtomicNum() in {7, 8} or carbon_ylidene or sulfonamide_ylidene)
             rows.append((neighbor, allowed))
         branch_edges[idx] = tuple(rows)
     return _RingPreparation(carbonyls, oxygen_suffix_groups,
@@ -1337,6 +1390,9 @@ def _ring_render_branches(ctx, seq, nmap, mapping, core, needed, scope, prepared
             text, atoms = branch(mol, Chem, branch_root, idx)
             if not text or any(c.isspace() for c in text) or atoms & (core | embedded):
                 return None
+            if (mol.GetAtomWithIdx(branch_root).GetAtomicNum() == 6 and not text.endswith('ylidene')
+                    and mol.GetBondBetweenAtoms(branch_root, idx).GetBondTypeAsDouble() == 2):
+                return None
             prefixes.append((mapping[idx], text))
             prefix_branch_ownership.append((int(branch_root), int(idx), frozenset(atoms), str(text)))
             embedded.update(atoms)
@@ -1359,7 +1415,9 @@ def _render_once(ctx, skeleton, reference, inventory, *, principal=None, scope=N
     # Its explicit bond locants remain sufficient for a fused graph with an
     # internal junction, where a single all-atom outer perimeter need not exist.
     perimeter = (frozenset(range(len(seq))) if absolute is not None else
-                 _ring_perimeter(tuple(edges), len(seq), saturated, parent, tuple(numbers)))
+                 _ring_perimeter(tuple(edges), len(seq), saturated or (
+                     len(skeleton) > 7 and skeleton[7] == 'component-bridged-fused'),
+                                 parent, tuple(numbers)))
     if perimeter is None:
         return ()
     core, mapping = frozenset(seq), dict(zip(seq, locs))
@@ -1461,7 +1519,8 @@ def _render_once(ctx, skeleton, reference, inventory, *, principal=None, scope=N
                 'component-fused', 'component-fused-benzofuran-pyridine', 'component-fused-benzocarbazole',
                 'component-fused-three-face-azine', 'component-fused-general',
                 'component-fused-benzo-imidazothiazole', 'component-fused-peri-ketone',
-                'benzo-heterocycle'}
+                'component-fused-system', 'benzo-heterocycle', 'component-spiro',
+                'component-assembly', 'component-bridged-fused'}
                 or len(skeleton)>7 and skeleton[7] == 'retained-fused'
                 and (kind in {'acid', 'carboxylate'} and len(groups) == 1
                      and any(g.kind in _CARBONYLS and g.center in core for g in inventory.groups)
@@ -1488,9 +1547,15 @@ def _render_once(ctx, skeleton, reference, inventory, *, principal=None, scope=N
                 # cases. Distinct localized isomers still fail this check.
                 unique_pi = unique_capped_pi_graph(tuple(numbers), tuple(edges), tuple(map(int,actual)),
                                                     allow_automorphisms=True)
+        if not unique_pi and len(skeleton) > 7 and skeleton[7] == 'component-fused-system':
+            from .hydrogen_accommodation import conventional_pi_graph
+
+            unique_pi = conventional_pi_graph(
+                tuple(numbers), tuple(edges), tuple(map(int, actual)),
+                tuple(original_bonds[tuple(sorted((seq[a], seq[b])))] for a, b in edges))
         if (len(skeleton) > 7 and skeleton[7] in {
                 'component-fused-general', 'component-fused-benzo-imidazothiazole',
-                'component-fused-peri-ketone'} and not unique_pi):
+                'component-fused-system', 'component-fused-peri-ketone'} and not unique_pi):
             # The indexed witness proves numbered topology, not a localized
             # pi assignment. Leave distinct allocations to the complete
             # Delta or bond-locanted writer instead of emitting a bare name.
@@ -1567,10 +1632,14 @@ def _render_once(ctx, skeleton, reference, inventory, *, principal=None, scope=N
     rows = []
     # P-31.1.1 compound bond locants and explicitly marked von Baeyer
     # endpoint omission remain separate inputs to the pure locant conversion.
+    inverse_sites = {site: seq.index(site) for site in sites}
     terms = _ring_numbering_terms(tuple(locs), tuple(edges), perimeter, fixed_key,
         tuple(indicated), tuple(mapping[i] for i in sites), tuple(states),
         unsaturation.edge_locants if unsaturation is not None else None,
-        bool(getattr(absolute, 'von_baeyer', False)))
+        bool(getattr(absolute, 'von_baeyer', False)),
+        tuple(mapping[i] for i in sites
+              if not saturated and demand[inverse_sites[i]] > h[inverse_sites[i]]
+              - (inverse_sites[i] in indicated)))
     for state, added, hydro, leading, suffix_locs, chemical_key in terms:
         plan = _RingStatePlan(rendering, state, added, hydro, leading, suffix_locs, chemical_key)
         if numbering_frontier is None:
@@ -1644,8 +1713,7 @@ def _finish_ring_state(plan, numbering_frontier=None):
     hbase = ','.join(loc+'H' for loc in leading)+'-' if leading else ''
     # P-25.2.2.4: benzoheterocycle position locants are compulsory in
     # preferred names, including hydrogenated derivatives.
-    vocabulary = {'benzofuran': '1-benzofuran', 'isobenzofuran': '2-benzofuran',
-        'benzothiophene': '1-benzothiophene', 'benzimidazole': '1,3-benzimidazole'}.get(parent, parent)
+    vocabulary = _LOCATED_BENZO_NAMES.get(parent, parent)
     hydride = hbase+vocabulary
     locant_presentation = None
     if getattr(absolute, 'unsaturation', None) is not None:
@@ -1864,7 +1932,8 @@ def _finish_ring_state(plan, numbering_frontier=None):
     fusion = None
     if method in {'component-fused', 'component-fused-benzofuran-pyridine', 'component-fused-benzocarbazole',
                   'component-fused-three-face-azine', 'component-fused-general',
-                  'component-fused-benzo-imidazothiazole', 'component-fused-peri-ketone'}:
+                  'component-fused-benzo-imidazothiazole', 'component-fused-peri-ketone',
+                  'component-fused-system'}:
         from .fusion_components import fusion_construction
         fusion = fusion_construction(parent)
     issues=()
@@ -1911,8 +1980,9 @@ def select_ring_state(ctx, *, skeleton_source=None):
     peroxol_chalcogens = {i for group in recognize_peroxols(mol) for i in group.atoms
         if mol.GetAtomWithIdx(i).GetAtomicNum() in {16, 34, 52}}
     rings = mol.GetRingInfo().AtomRings()
-    chalcogen_core = (frozenset(rings[0]) if len(rings) == 1
-                      and is_supported_hw_chalcogen_core(mol, rings[0]) else frozenset())
+    ring_atoms = frozenset().union(*rings)
+    chalcogen_core = (ring_atoms if is_supported_hw_chalcogen_core(mol, ring_atoms)
+                      else frozenset())
     if any((a.GetAtomicNum() not in {1, 6, 7, 8, 9, 16, 17, 35, 53}
             and not (a.GetAtomicNum() in {34, 52} and a.GetIdx() in chalcogen_core)
             and a.GetIdx() not in peroxol_chalcogens) or a.GetFormalCharge()

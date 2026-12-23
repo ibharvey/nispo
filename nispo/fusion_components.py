@@ -213,12 +213,32 @@ def component_from_graph(mol, labels):
            locant_set(labels[i] for i in hetero),
            tuple(locant_set(labels[i] for i in hetero if mol.GetAtomWithIdx(i).GetAtomicNum() == e)
                  for e in _COUNT_ELEMENTS),
-           locant_set(labels[i] for i in junctions) if peripheral else None)
+           locant_set(labels[i] for i in junctions) if peripheral else
+           _interior_junction_locants(mol, labels, junctions))
     symbols = [f'[{a.GetSymbol()}:{labels[a.GetIdx()]}]' for a in iter_atoms(mol)]
     identity = Chem.MolFragmentToSmiles(mol, atomsToUse=list(labels), atomSymbols=symbols, canonical=True)
     return FusionComponent(identity, key, tuple(sorted(counts.items())), mol.GetNumAtoms(), rank,
         tuple(sorted((labels[a.GetIdx()], a.GetAtomicNum()) for a in iter_atoms(mol))),
         frozenset(frozenset((labels[b.GetBeginAtomIdx()], labels[b.GetEndAtomIdx()])) for b in iter_bonds(mol)))
+
+
+def _interior_junction_locants(mol, labels, junctions):
+    """Fusion-carbon locants with P-25.3.3.3 superscripts on interior atoms."""
+    from .catacondensed_numbering import _interior_carbon_mappings
+
+    fused = set(junctions)
+    interior = {i for i in junctions
+                if all(n.GetDegree() > 2 for n in mol.GetAtomWithIdx(i).GetNeighbors())
+                and sum(i in ring for ring in mol.GetRingInfo().AtomRings()) == 3}
+    outer = {i: labels[i] for i in labels if i not in interior}
+    if len(outer) + len(interior) != len(labels) or any(
+            atom.GetDegree() > 2 and atom.GetAtomicNum() != 6 for atom in iter_atoms(mol)):
+        return None
+    maps = _interior_carbon_mappings(mol, frozenset(labels), interior, outer)
+    if not maps:
+        return None
+    numbered = {**outer, **maps[0]}
+    return locant_set(numbered[i] for i in fused)
 
 
 @lru_cache(maxsize=2048)
@@ -310,7 +330,12 @@ def resolve_component(name):
         return component
     from .benzo_seven_member_fusion_components import benzo_seven_member_component
 
-    return benzo_seven_member_component(name)
+    component = benzo_seven_member_component(name)
+    if component is not None:
+        return component
+    from .benzo_heterocycle_components import benzo_component, monocycle_component
+
+    return monocycle_component(name) or benzo_component(name)
 
 
 @lru_cache(maxsize=1)

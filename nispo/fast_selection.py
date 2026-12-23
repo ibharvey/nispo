@@ -43,7 +43,7 @@ _FUSED_ARENE_LIMITATION = SelectionLimitation(
 )
 _FUSED_HYDRIDE_METHODS = frozenset({
     'component-fused', 'component-fused-benzofuran-pyridine', 'component-fused-three-face-azine',
-    'component-fused-general', 'retained-fused',
+    'component-fused-general', 'component-fused-system', 'retained-fused',
 })
 
 

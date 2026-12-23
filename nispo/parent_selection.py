@@ -254,14 +254,17 @@ def _criteria(left, right, *, identity_ties=True, p44_only=False):
             else:
                 spiro_rules = ("P-44.2.2.2.1.1", "P-44.2.2.2.1.2",
                                "P-44.2.2.2.1.2(locants)", "P-44.2.2.2.1.3")
-                section = {2: "3", 4: "5"}.get(left.ring_type)
+                section = {2: "3", 3: "4", 4: "5"}.get(left.ring_type)
                 for index, (a_detail, b_detail) in enumerate(zip(a_details, b_details), 1):
                     if (not same_parent and left.ring_type == right.ring_type == RING_TYPE_ORDER['fused'] and index == 5
                             and left.fusion_construction is not None and right.fusion_construction is not None):
                         from .fusion_components import component_list_criteria
                         yield from component_list_criteria(left.fusion_construction, right.fusion_construction)
                         continue
-                    rule = (spiro_rules[index - 1] if left.ring_type == 0 and index <= 4 else
+                    if left.ring_type in {0, 3} and index == 5 and a_detail != b_detail:
+                        # Equal seniority keys do not rank different components.
+                        a_detail = b_detail = None
+                    rule = (spiro_rules[min(index, 4) - 1] if left.ring_type == 0 else
                             f"P-44.2.2.2.{section}.{index}" if section else "P-44.2.2.2-details")
                     if same_parent and (a_detail is None or b_detail is None):
                         a_detail = b_detail = ()
@@ -655,6 +658,13 @@ def _parent_annotation_flags(mol):
     return cached
 
 
+def _divalent_annular(mol, index):
+    """An ordinary ring selenium or tellurium atom, ranked by Table 4.2 alone."""
+    atom = mol.GetAtomWithIdx(index)
+    return (atom.GetAtomicNum() in {34, 52} and atom.IsInRing() and atom.GetDegree() == 2
+            and atom.GetTotalValence() == 2 and not atom.GetFormalCharge())
+
+
 def graph_parent_facts(mol, atoms, locants, *, principal_class, suffix_centers=(),
                        suffix_locants=(), prefixes=None, kind="chain",
                        name=None, replacement=False, indicated_h=(),
@@ -681,7 +691,7 @@ def graph_parent_facts(mol, atoms, locants, *, principal_class, suffix_centers=(
     if radicals or charged_atoms & atoms or not allow_annotations and annotated:
         return None
     if not atoms <= mapping.keys() or any(locant_key(mapping[i]) is None for i in atoms) or any(view.atomic_nums[i] not in
-        {6, 7, 8, 16} for i in atoms):
+        {6, 7, 8, 16} and not (kind == "ring" and _divalent_annular(mol, i)) for i in atoms):
         return None
     if charge_role_proofs:
         from .neutral_charge_components import neutral_charge_prefix_facts

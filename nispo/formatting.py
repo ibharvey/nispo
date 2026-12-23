@@ -1126,6 +1126,9 @@ def attach_suffix(parent: str, suffix: str, locants=()) -> str:
     if not parent or not suffix:return ''
     parent = complete_parent_name(parent)
     stem=parent[:-1] if parent.endswith('e') and suffix[0] in 'aeiouy' else parent
+    # P-31.1.4.3.4: the last component of a spiro parent elides inside its bracket.
+    if parent.endswith('e]') and suffix[0] in 'aeiouy' and ('spiro[' in parent or 'spirobi[' in parent):
+        stem = parent[:-2] + ']'
     return stem+('-'+','.join(map(str,locants))+'-' if locants else '')+suffix
 
 

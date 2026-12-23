@@ -52,7 +52,8 @@ def mapped_aryloxy_prefix(mol, Chem, root, host, atoms):
     row = rows[0]
     component = row.construction
     if (not row.name or row.method not in {'retained-fused', 'Hantzsch-Widman',
-                                           'monocyclic', 'component-fused', 'benzo-heterocycle'}
+                                           'monocyclic', 'component-fused', 'component-fused-system',
+                                           'benzo-heterocycle'}
             or row.preference_issues or not row.hydrogen_budget_proved or not row.annotation_coverage
             or component is None or component.atoms & component.embedded_atoms
             or component.atoms | component.embedded_atoms != owned

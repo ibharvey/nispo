@@ -322,14 +322,14 @@ def ordinary_amide_numbering_proof(mol, Chem, partition, selected):
         rows = []
         if any(mol.GetAtomWithIdx(i).IsInRing() for i in core):
             from .mapped_ring_parents import skeletons
-            from .ring_state_parent import _render, _reference_states
+            from .ring_state_parent import _render, mapped_references
             from .naming_context import MoleculeContext
             from types import SimpleNamespace
             groups = tuple(g for g in inventory.principal if g.owner in core)
             local = SimpleNamespace(groups=inventory.groups, principal=groups)
             ctx = MoleculeContext(scratch, Chem)
             for skeleton in skeletons(scratch, Chem, core):
-                refs = (None,) if skeleton[5] or len(skeleton) > 8 else _reference_states(skeleton[3], skeleton[4])
+                refs = (None,) if skeleton[5] or len(skeleton) > 8 else mapped_references(skeleton)
                 for reference in refs:
                     rows.extend(_render(ctx, skeleton, reference, local, principal=groups))
             if rows and len({row.parent for row in rows}) == 1:

@@ -2665,6 +2665,9 @@ class PrincipalSelectionPipeline:
     def _dehydro_parent_method(self,b,stage):
         from .dehydro_parent_methods import dehydro_parent_decision
         decision=dehydro_parent_decision(b.mol,b.Chem)
+        if decision is None:
+            from .didehydro_ring_parents import didehydro_ring_decision
+            decision=didehydro_ring_decision(b.mol,b.Chem)
         if decision is None:return None
         if b.ctx.telemetry is not None:
             b.ctx.telemetry.naming_method_selected_rule[decision.rule]+=1
@@ -2935,7 +2938,8 @@ class PrincipalSelectionPipeline:
                         and set(general.parent_atoms) == {
                             atom for atom, _locant in proof.atom_locants
                             if b.mol.GetAtomWithIdx(atom).GetAtomicNum() == 6}
-                        and general.name[2:].translate(enclosure) == proof.name.translate(enclosure)):
+                        and (general.name[2:].translate(enclosure) == proof.name.translate(enclosure)
+                             or _single_ring_branch(b.mol, general.parent_atoms))):
                     return PrincipalDecision(
                         stage, PrincipalRequirement('carboxylic-acid',
                             tuple(sorted(proof.principal_centers)), proof.method),
@@ -3659,3 +3663,16 @@ def _principal_lactone_branches_supported(mol, parent_atoms):
         ):
             return False
     return True
+
+
+def _single_ring_branch(mol, parent_atoms):
+    """Whether a chain's only substituent is one ring, joined at one ring atom.
+
+    The two chain writers then differ only in how they cite that ring's
+    hydrogenation, and P-31.1.4.3.4 is applied by the mapped ring writer.
+    """
+    parent = set(parent_atoms)
+    branches = [neighbor for i in parent for neighbor in mol.GetAtomWithIdx(i).GetNeighbors()
+                if neighbor.GetIdx() not in parent and neighbor.GetAtomicNum() > 1
+                and not (neighbor.GetAtomicNum() == 8 and neighbor.GetDegree() == 1)]
+    return len(branches) == 1 and branches[0].IsInRing()

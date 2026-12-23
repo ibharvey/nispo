@@ -143,6 +143,7 @@ def mapped_ring_acid_decision(mol, Chem):
                                   'component-fused', 'benzo-heterocycle',
                                   'component-fused-benzofuran-pyridine',
                                   'component-fused-three-face-azine', 'component-fused-general',
+                                  'component-fused-system',
                                   'von-Baeyer', 'spiro', 'component-spiro',
                                   'skeletal-replacement-von-Baeyer', 'skeletal-replacement-spiro'}):
         return None

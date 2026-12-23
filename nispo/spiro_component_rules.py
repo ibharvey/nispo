@@ -1309,7 +1309,7 @@ def _proved_hydride_component_names(mol, Chem, spiro_idx: int) -> list[_Componen
     caller's original atoms. No parser selects a component or a numbering.
     """
     from .mapped_ring_parents import _core_graph, skeletons
-    from .ring_state_parent import _inventory, _reference_states, _render
+    from .ring_state_parent import _inventory, _render, mapped_references
 
     if mol.GetStereoGroups() or any(a.GetIsotope() or a.GetFormalCharge()
             or a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
@@ -1345,7 +1345,7 @@ def _proved_hydride_component_names(mol, Chem, spiro_idx: int) -> list[_Componen
     rows = []
     for skeleton in skeletons(graph, Chem, frozenset(range(graph.GetNumAtoms()))):
         references = ((None,) if skeleton[5] or len(skeleton) > 8
-                      else _reference_states(skeleton[3], skeleton[4]))
+                      else mapped_references(skeleton))
         for reference in references:
             rows.extend(_render(ctx, skeleton, reference, inventory))
     if not rows or len({row.parent for row in rows}) != 1:

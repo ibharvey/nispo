@@ -199,6 +199,30 @@ def _horizontal_row(rings):
     return max(extend([i]) for i in adjacent)
 
 
+def _spiro_components(mol, blocks, spiro):
+    """P-44.2.2.2.1.3 seniority keys and graphs of two spiro components."""
+    from .parent_selection import ring_seniority_key
+
+    if len(spiro) != 1 or len(blocks) != 2:
+        return None
+    rows = []
+    for edges in blocks:
+        atoms = frozenset(i for edge in edges for i in edge)
+        elements = Counter(mol.GetAtomWithIdx(i).GetAtomicNum() for i in atoms)
+        rows.append((ring_seniority_key(tuple(sorted(elements.items())), len(edges) - len(atoms) + 1),
+                     _skeleton(mol, atoms)[0]))
+    rows.sort()
+    return tuple(row[0] for row in rows), tuple(row[1] for row in rows)
+
+
+def _spiro_citation(parent_name):
+    """The two spiro locants as a two-component name cites them."""
+    from .parent_selection import locant_key
+
+    match = re.search(r"-(\d+[a-z]?),(\d+[a-z]?')-", parent_name)
+    return tuple(map(locant_key, match.groups())) if match else None
+
+
 def ring_type_evidence(mol, atoms, locants, parent_name, *, include_components=True):
     """Return (type, sequential detail facts, fixed-parent identity)."""
     atoms = frozenset(atoms)
@@ -222,10 +246,14 @@ def ring_type_evidence(mol, atoms, locants, parent_name, *, include_components=T
         saturated = monocyclic and all(mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() == 1
                                       for edges in blocks for a, b in edges)
         # For saturated monocyclic components the spiro locants complete the
-        # type-specific comparison. Other component seniorities remain unknown.
+        # type-specific comparison. One spiro atom between other components
+        # ranks those components, then its two locants in citation order.
+        components = () if saturated else _spiro_components(mol, blocks, spiro)
+        cited = () if saturated else _spiro_citation(parent_name)
         details = (-len(spiro), -int(saturated),
                    locant_set(locants[i] for i in spiro) if saturated else (),
-                   () if saturated else None)
+                   *(components or ((), ()) if saturated else components or (None, None)),
+                   cited)
         return RING_TYPE_ORDER["spiro"], details, identity
     ring_sets = list(map(set, rings))
     fused = len(rings) == rank and all(

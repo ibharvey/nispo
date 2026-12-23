@@ -369,6 +369,9 @@ def _component_fusion(mol, Chem, *, general, polyalene=False, retained_peri=Fals
         parent = (prefix[:-1] if prefix.endswith('a') else prefix) + 'alene'
         winners = ((parent, SimpleNamespace(parents=(0,), names=(parent,))),)
     elif general:
+        from .fused_system_parents import names_whole_system
+        if names_whole_system(core, faces):
+            return None  # P-25.1.2.4 and P-25.1.2.6: the ring-state renderer names the whole parent.
         from .general_fusion_components import candidate_networks
         winners = candidate_networks(core, faces, Chem, allow_peri_fused=True)
         if len(winners) != 1:
@@ -559,6 +562,15 @@ def _render_component_fusion(mol, Chem, core, ring, source_atoms, source_to_core
             # that evidence, so isotope and substituent annotations retain
             # their original ownership while selecting the same parent state.
             # Different parent assignments still require a Delta witness.
+            alternatives = []
+    if general and alternatives:
+        from .hydrogen_accommodation import conventional_pi_graph
+
+        if conventional_pi_graph(
+                tuple(atom.GetAtomicNum() for atom in core.GetAtoms()),
+                tuple((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()) for bond in core.GetBonds()),
+                tuple(atom.GetTotalNumHs() for atom in core.GetAtoms()),
+                tuple((bond.GetBondTypeAsDouble(), bond.GetIsAromatic()) for bond in core.GetBonds())):
             alternatives = []
     if general and alternatives:
         from .localized_bicyclic_states import requires_explicit_aza_five_five_bonds
