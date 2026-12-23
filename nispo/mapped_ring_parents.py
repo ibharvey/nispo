@@ -19,7 +19,7 @@ from .fast_ring_scope import (
 )
 from .parent_selection import graph_parent_facts, locant_key, locant_set, replace_parent_facts as replace
 from .ring_state_parent import (
-    _inventory, _reference_states, _render, _skeletons, _VALENCE, _RingNumberingFrontier,
+    _inventory, _render, mapped_references, _skeletons, _VALENCE, _RingNumberingFrontier,
     _skeleton_references, is_supported_hw_chalcogen_core,
 )
 
@@ -270,7 +270,7 @@ def assembly_unit_skeletons(mol, Chem, core):
             continue
         local = (row[0], tuple(inverse[i] for i in row[1]), *row[2:])
         names = set()
-        for reference in _reference_states(local[3], local[4]):
+        for reference in mapped_references(local):
             for rendered in _render(ctx, local, reference, inventory):
                 if (not rendered.principal_centers and not rendered.prefixes
                         and rendered.construction is not None
@@ -975,7 +975,7 @@ def heteropolycyclic_hydride(mol,Chem):
                     'component-fused-system','component-spiro','benzo-heterocycle'}):
                 continue  # Established P-23/P-24 writers own other methods.
             references=((None,) if skeleton[5] or len(skeleton)>8 else
-                        _reference_states(skeleton[3],skeleton[4]))
+                        mapped_references(skeleton))
             for reference in references:
                 candidates.extend(_render(ctx,skeleton,reference,inventory,scope=scope,
                                           numbering_frontier=numbering_frontier))

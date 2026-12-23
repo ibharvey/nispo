@@ -396,7 +396,7 @@ def skeletons(mol, Chem):
 
 
 def molecule_skeletons(mol, Chem):
-    """Rows in the source atom order when one fused system holds every ring."""
+    """Rows in the source atom order when one fused or spiro system holds every ring."""
     from .mapped_ring_parents import _core_graph, ring_systems
 
     rings = mol.GetRingInfo()
@@ -405,11 +405,12 @@ def molecule_skeletons(mol, Chem):
     systems = tuple(ring_systems(mol))
     if len(systems) != 1:
         return ()
+    from .spiro_component_hydrides import skeletons as spiro_skeletons
     if len(systems[0]) == mol.GetNumAtoms():
-        return skeletons(mol, Chem)
+        return skeletons(mol, Chem) or spiro_skeletons(mol, Chem)
     prepared = _core_graph(mol, Chem, systems[0])
     if prepared is None:
         return ()
     graph, original = prepared
     return tuple((row[0], tuple(original[i] for i in row[1]), *row[2:])
-                 for row in skeletons(graph, Chem))
+                 for row in skeletons(graph, Chem) or spiro_skeletons(graph, Chem))

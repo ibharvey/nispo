@@ -189,6 +189,12 @@ class _RingStatePlan:
         return _finish_ring_state(self, frontier)
 
 
+_LOCATED_BENZO_NAMES = {
+    'benzofuran': '1-benzofuran', 'isobenzofuran': '2-benzofuran',
+    'benzothiophene': '1-benzothiophene', 'benzimidazole': '1,3-benzimidazole',
+}
+
+
 @lru_cache(maxsize=1024)
 def _ring_numbering_terms(locs, edges, perimeter, fixed_key, indicated,
                           site_locs, states, absolute_edges, von_baeyer, accommodated):
@@ -702,10 +708,21 @@ def _catalogued_skeletons(ctx):
                     False, (), template['ring_state_method'])
 
 
+def mapped_references(skeleton):
+    """The mancude hydrogen states against which one skeleton row is read."""
+    from .spiro_component_hydrides import is_mancude_spiro, references
+
+    if is_mancude_spiro(skeleton):
+        return references(skeleton[0], tuple(skeleton[2]), tuple(skeleton[3]), tuple(skeleton[4]))
+    return _reference_states(skeleton[3], skeleton[4])
+
+
 def _skeleton_references(skeleton):
     if skeleton[5] or len(skeleton) > 8:
         return (None,)
     parent, _seq, locants, numbers, edges = skeleton[:5]
+    if len(skeleton) > 7 and skeleton[7] == 'component-spiro':
+        return mapped_references(skeleton)
     fixed_h = ()
     if parent == 'fluorene':
         fixed_h = (locants.index('9'),)
@@ -960,7 +977,7 @@ def _render_atom_sets(mol):
 
 @lru_cache(maxsize=512)
 def _ring_perimeter(edges, size, saturated, parent='', numbers=()):
-    if saturated:
+    if saturated or 'spiro[' in parent or 'spirobi[' in parent:
         return frozenset(range(size))
     peripheral = peripheral_ring_atoms(edges)
     if peripheral is not None:
@@ -1486,7 +1503,7 @@ def _render_once(ctx, skeleton, reference, inventory, *, principal=None, scope=N
                 'component-fused', 'component-fused-benzofuran-pyridine', 'component-fused-benzocarbazole',
                 'component-fused-three-face-azine', 'component-fused-general',
                 'component-fused-benzo-imidazothiazole', 'component-fused-peri-ketone',
-                'component-fused-system', 'benzo-heterocycle'}
+                'component-fused-system', 'benzo-heterocycle', 'component-spiro'}
                 or len(skeleton)>7 and skeleton[7] == 'retained-fused'
                 and (kind in {'acid', 'carboxylate'} and len(groups) == 1
                      and any(g.kind in _CARBONYLS and g.center in core for g in inventory.groups)
@@ -1679,8 +1696,7 @@ def _finish_ring_state(plan, numbering_frontier=None):
     hbase = ','.join(loc+'H' for loc in leading)+'-' if leading else ''
     # P-25.2.2.4: benzoheterocycle position locants are compulsory in
     # preferred names, including hydrogenated derivatives.
-    vocabulary = {'benzofuran': '1-benzofuran', 'isobenzofuran': '2-benzofuran',
-        'benzothiophene': '1-benzothiophene', 'benzimidazole': '1,3-benzimidazole'}.get(parent, parent)
+    vocabulary = _LOCATED_BENZO_NAMES.get(parent, parent)
     hydride = hbase+vocabulary
     locant_presentation = None
     if getattr(absolute, 'unsaturation', None) is not None:

@@ -389,7 +389,8 @@ def _ordinary_annular_cn_bond(mol, carbon, nitrogen, *, allow_polycycle=False):
     component = {frozenset(candidates[0])}
     core = set(candidates[0])
     pending = set(map(frozenset, rings)) - component
-    while attached := {ring for ring in pending if ring & core}:
+    # A ring joined through one spiro atom leaves this component's bonds alone.
+    while attached := {ring for ring in pending if len(ring & core) > 1}:
         for ring in attached:
             component.add(ring)
             core.update(ring)
