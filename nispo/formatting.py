@@ -923,6 +923,10 @@ def _is_composite_substituent_name(name: str) -> bool:
         return True
     if name.endswith("methylidene") and name != "methylidene":
         return True
+    if name.endswith("methyl") and name[:-6].endswith(
+            ("yl", "oxy", "ylidene", "imino", "amino", "diazo", "azido", "nitroso", "cyanato")):
+        # P-16.5.1.1: a methyl group carrying a prefix is a compound prefix.
+        return True
     # P-63.3.1: the complete additive peroxide/disulfide unit is enclosed as
     # one substituent, e.g. methylperoxy or methyldisulfanyl.
     if name.endswith("peroxy") and name not in {"peroxy", "hydroperoxy"}:

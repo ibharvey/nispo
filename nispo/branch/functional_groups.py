@@ -266,9 +266,20 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
             # enclosed before sulfinyl/sulfonyl.
             from ..prefix_presentation import enclose_complete_name_unit
             alk = enclose_complete_name_unit(alk)
+        if not double_o:
+            alk = _enclosed_ligand(alk)
         suffix = _sulfur_oxo_substituent_suffix(double_o)
         return _apply_sulfinyl_stereo(mol, idx, double_o, alk + suffix) if suffix else ""
     return ""
+
+
+def _enclosed_ligand(text: str) -> str:
+    """P-16.5.1.1: a compound ligand keeps its marks before sulfanyl and its analogues."""
+    from ..formatting import _prefix_needs_parentheses, enclose_name_unit
+
+    if _prefix_needs_parentheses(text) and not (text[0] in "([{" and text[-1] in ")]}"):
+        return enclose_name_unit(text)
+    return text
 
 
 def _hydrogen_rich_sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
@@ -816,6 +827,11 @@ def _phosphorus_thioyl_ligand_name(mol, ligand_idx: int, phosphorus_idx: int) ->
 
 
 def _group14_prefix(mol, idx: int, parent_idx: int) -> str:
+    from ..acyclic_parent_scope import hydride_chain_prefix
+
+    chain = hydride_chain_prefix(mol, idx, parent_idx, lambda i, host: branch_prefix(mol, i, host))
+    if chain:
+        return chain
     atom = mol.GetAtomWithIdx(idx)
     suffix = _GROUP14_SUBSTITUENT_SUFFIX.get(atom.GetSymbol())
     if not suffix or atom.GetFormalCharge() != 0:
@@ -1501,7 +1517,9 @@ def substituent_from_root(mol, root_idx: int, blocked_idx: int) -> str:
             best = name
             best_path = path
     if best:
-        best = _with_substituent_atom_stereo_prefix(mol, best_path, best)
+        from ..acyclic_parent_scope import numbered_substituent_path
+
+        best = _with_substituent_atom_stereo_prefix(mol, numbered_substituent_path(mol, best_path), best)
     cache[cache_key] = best
     return best
 
@@ -1545,7 +1563,11 @@ def _has_atom_stereo_prefix(name: str) -> bool:
 
 
 def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: int) -> str:
+    from ..acyclic_parent_scope import mononuclear_hydride_prefix, numbered_substituent_path
+
     path_set = set(path)
+    root = path[0]
+    path = numbered_substituent_path(mol, path)
     prefixes = []
     for pos, idx in enumerate(path, start=1):
         atom = mol.GetAtomWithIdx(idx)
@@ -1589,10 +1611,20 @@ def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: i
                 # P-29.4: the original two-carbon arm bears an organyloxy
                 # substituent; a single ether oxygen does not extend its chain.
                 return "2-" + enclose_complete_name_unit(oxy) + "ethyl"
-    parent = parent_chain_name(mol, path, as_substituent=True)
+    if len(path) == 1:
+        hydride = mononuclear_hydride_prefix(mol, root, blocked_idx)
+        if hydride:
+            return _format_prefixes(prefixes, omit_locants=True, separate_unlocanted=True) + hydride
+    if root != path[0]:
+        parent = parent_chain_name(mol, path, as_substituent=False)
+        if not parent:
+            return ""
+        parent = parent.removesuffix("e") + f"-{len(path)}-yl"
+    else:
+        parent = parent_chain_name(mol, path, as_substituent=True)
     if not parent:
         return ""
-    attachment_bond = mol.GetBondBetweenAtoms(path[0], blocked_idx)
+    attachment_bond = mol.GetBondBetweenAtoms(root, blocked_idx)
     if attachment_bond is None:
         return ""
     attachment_order = attachment_bond.GetBondTypeAsDouble()
@@ -1605,6 +1637,13 @@ def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: i
     elif attachment_order != 1.0:
         return ""
     repl = replacement_prefixes(mol, path)
+    if repl and parent == ROOTS[len(path)] + "yl":
+        # P-29.3.2.2: a heterochain keeps 'an' and the locant of its free valence.
+        parent = ROOTS[len(path)] + "an-1-yl"
+    if len(path) == 1 and not repl and parent.startswith("meth"):
+        # P-14.3.4.2: the one carbon of a methyl-type prefix has no locant.
+        return _format_prefixes(prefixes, omit_locants=True, separate_unlocanted=True,
+                                hierarchical_enclosures=True) + parent
     prefix_text = _format_prefixes(prefixes)
     if not repl and parent[0].isalpha() and any(
         name.endswith("ylidene") for _, name in prefixes
@@ -1652,6 +1691,13 @@ def rooted_paths(mol, root_idx: int, atoms: set[int]) -> list[tuple[int, ...]]:
     else:
         path_atoms = {idx for idx in atoms if not mol.GetAtomWithIdx(idx).IsInRing()}
         path_atoms.add(root_idx)
+    from ..acyclic_parent_scope import substituent_chain_paths
+
+    chains = substituent_chain_paths(mol, root_idx, atoms, frozenset(
+        i for i in path_atoms if can_be_in_parent_skeleton(mol, i)))
+    if chains is not None:
+        cache[cache_key] = tuple(chains)
+        return list(chains)
     leaves, blocked_ends = [], set()
     for idx in path_atoms - {root_idx}:
         neighbors = [n.GetIdx() for n in mol.GetAtomWithIdx(idx).GetNeighbors() if n.GetIdx() in path_atoms]

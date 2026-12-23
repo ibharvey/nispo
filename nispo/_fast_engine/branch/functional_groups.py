@@ -11,7 +11,7 @@ except Exception:  # pragma: no cover - benchmark environment provides RDKit.
 else:
     RDLogger.DisableLog("rdApp.*")
 
-from ..constants import HALO, MULT
+from ..constants import HALO, MULT, ROOTS
 from ..formatting import alkyl_to_alkoxy as _alkyl_to_alkoxy
 from ..formatting import format_prefixes as _format_prefixes
 from ..molecule_cache import mol_cache_dict
@@ -504,6 +504,11 @@ def _phosphorus_thioyl_ligand_name(mol, ligand_idx: int, phosphorus_idx: int) ->
 
 
 def _group14_prefix(mol, idx: int, parent_idx: int) -> str:
+    from ...acyclic_parent_scope import hydride_chain_prefix
+
+    chain = hydride_chain_prefix(mol, idx, parent_idx, lambda i, host: branch_prefix(mol, i, host))
+    if chain:
+        return chain
     atom = mol.GetAtomWithIdx(idx)
     suffix = _GROUP14_SUBSTITUENT_SUFFIX.get(atom.GetSymbol())
     if not suffix or atom.GetFormalCharge() != 0:
@@ -1178,7 +1183,9 @@ def substituent_from_root(mol, root_idx: int, blocked_idx: int) -> str:
             best = name
             best_path = path
     if best:
-        best = _with_substituent_stereo_prefix(mol, best_path, best)
+        from ...acyclic_parent_scope import numbered_substituent_path
+
+        best = _with_substituent_stereo_prefix(mol, numbered_substituent_path(mol, best_path), best)
     cache[cache_key] = best
     return best
 
@@ -1206,7 +1213,11 @@ def _with_substituent_stereo_prefix(mol, path: Sequence[int], name: str) -> str:
 
 
 def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: int) -> str:
+    from ...acyclic_parent_scope import mononuclear_hydride_prefix, numbered_substituent_path
+
     path_set = set(path)
+    root = path[0]
+    path = numbered_substituent_path(mol, path)
     prefixes = []
     for pos, idx in enumerate(path, start=1):
         atom = mol.GetAtomWithIdx(idx)
@@ -1224,15 +1235,27 @@ def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: i
             if not prefix:
                 return ""
             prefixes.append((str(pos), prefix))
-    parent = parent_chain_name(mol, path, as_substituent=True)
+    if len(path) == 1:
+        hydride = mononuclear_hydride_prefix(mol, root, blocked_idx)
+        if hydride:
+            from ...formatting import format_prefixes as format_unlocanted
+
+            return format_unlocanted(prefixes, omit_locants=True, separate_unlocanted=True) + hydride
+    if root != path[0]:
+        parent = parent_chain_name(mol, path, as_substituent=False)
+        if not parent:
+            return ""
+        parent = parent.removesuffix("e") + f"-{len(path)}-yl"
+    else:
+        parent = parent_chain_name(mol, path, as_substituent=True)
     if not parent:
         return ""
-    attachment = mol.GetBondBetweenAtoms(path[0], blocked_idx)
+    attachment = mol.GetBondBetweenAtoms(root, blocked_idx)
     order = attachment.GetBondType() if attachment is not None else None
     phosphoranylidene = False
     if order == Chem.BondType.DOUBLE:
-        root = mol.GetAtomWithIdx(path[0])
-        phosphoranylidene = root.GetAtomicNum() == 15 and root.GetTotalValence() == 5
+        root_atom = mol.GetAtomWithIdx(root)
+        phosphoranylidene = root_atom.GetAtomicNum() == 15 and root_atom.GetTotalValence() == 5
     if order in {Chem.BondType.DOUBLE, Chem.BondType.TRIPLE}:
         if not parent.endswith("yl"):
             return ""
@@ -1243,6 +1266,12 @@ def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: i
         repl = lambda_replacement_prefixes(mol, path)
     else:
         repl = replacement_prefixes(mol, path)
+    if repl and parent == ROOTS[len(path)] + "yl":
+        parent = ROOTS[len(path)] + "an-1-yl"
+    if len(path) == 1 and prefixes and not repl and parent.startswith("meth"):
+        from ...formatting import format_prefixes as format_unlocanted
+
+        return format_unlocanted(prefixes, omit_locants=True, separate_unlocanted=True) + parent
     prefix_text = _format_prefixes(prefixes)
     pieces = []
     if prefix_text:
@@ -1280,6 +1309,13 @@ def rooted_paths(mol, root_idx: int, atoms: set[int]) -> list[tuple[int, ...]]:
     else:
         path_atoms = {idx for idx in atoms if not mol.GetAtomWithIdx(idx).IsInRing()}
         path_atoms.add(root_idx)
+    from ...acyclic_parent_scope import substituent_chain_paths
+
+    chains = substituent_chain_paths(mol, root_idx, atoms, frozenset(
+        i for i in path_atoms if can_be_in_parent_skeleton(mol, i)))
+    if chains is not None:
+        cache[cache_key] = tuple(chains)
+        return list(chains)
     leaves, blocked_ends = [], set()
     for idx in path_atoms - {root_idx}:
         neighbors = [n.GetIdx() for n in mol.GetAtomWithIdx(idx).GetNeighbors() if n.GetIdx() in path_atoms]

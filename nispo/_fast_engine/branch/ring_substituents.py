@@ -994,7 +994,10 @@ def _ring_branch_atom_stereo_prefix(mol, root_idx: int, blocked_idx: int) -> str
             best_path = path
     if not best_path:
         return ""
-    locant_by_atom = {idx: loc for loc, idx in enumerate(best_path, start=1)}
+    from ...acyclic_parent_scope import numbered_substituent_path
+
+    locant_by_atom = {idx: loc for loc, idx in enumerate(
+        numbered_substituent_path(mol, best_path), start=1)}
     connector_offset = _ring_branch_stereo_locant_connector_offset(mol, root_idx, blocked_idx)
     pieces = []
     for atom_idx, descriptor in relevant:

@@ -188,6 +188,10 @@ def branch_prefix(
             if telemetry is not None:
                 telemetry.branch_prefix_produced["empty"] += 1
             return ""
+        prefix = _replacement_chain_prefix(mol, idx, parent_idx)
+        if prefix:
+            cache[key] = prefix
+            return prefix
         render_ctx = branch_render_context(mol, Chem)
         prefix = select_branch_prefix_text(
             render_ctx,
@@ -243,6 +247,25 @@ def branch_prefix(
         return prefix
     finally:
         in_progress.discard(key)
+
+
+def _replacement_chain_prefix(mol, idx: int, parent_idx: int) -> str:
+    """P-46.1.2/P-51.4.1: a chain of four or more heterounits is one 'a' prefix."""
+    from .acyclic_parent_scope import may_hold_replacement_chain
+
+    root = mol.GetAtomWithIdx(idx)
+    if (root.GetAtomicNum() != 6 or root.IsInRing() or not may_hold_replacement_chain(mol)
+            or any(b.GetBondTypeAsDouble() != 1 and b.GetOtherAtom(root).GetAtomicNum() != 6
+                   for b in root.GetBonds())):
+        return ""
+    atoms = collect_subtree(mol, idx, parent_idx)
+    if any(mol.GetAtomWithIdx(i).GetIsotope() for i in atoms):
+        return ""
+    paths = rooted_paths(mol, idx, atoms)
+    if not paths or len(paths[0]) < 5 or all(
+            mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in paths[0]):
+        return ""
+    return substituent_from_root(mol, idx, parent_idx)
 
 
 def _legacy_branch_prefix_global_cache_get(cache_key: tuple):

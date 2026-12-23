@@ -147,7 +147,40 @@ def name_acyclic_record(mol, allow_ring_atoms: bool = True) -> AcyclicNameRecord
     if not paths:
         return AcyclicNameRecord("")
 
-    return _best_acyclic_record_from_paths(mol, paths)
+    return (_substitutive_parent_record(mol, paths, allow_ring_atoms)
+            or _best_acyclic_record_from_paths(mol, paths))
+
+
+def _substitutive_parent_record(mol, paths, allow_ring_atoms):
+    """Choose the parent class before chain length (P-44.1.2, P-51.4.1).
+
+    A path that crosses fewer than four heterounits is not a skeletal
+    replacement parent, however long it is.
+    """
+    from ..acyclic_parent_scope import (
+        is_heteroatom_path, ranked_parent_names, render_hydride, substitutive_parent_paths,
+    )
+
+    allowed = [a.GetIdx() for a in mol.GetAtoms()
+               if (allow_ring_atoms or not a.IsInRing())
+               and can_be_in_parent_skeleton(mol, a.GetIdx())]
+    if all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in allowed):
+        return None
+    groups = substitutive_parent_paths(
+        mol, allowed, paths, [i for i in allowed if is_carbonyl_carbon(mol, i)])
+
+    def prefixes_for(path):
+        return _path_substituent_prefixes(mol, path, skip_plain_hydrogen=True)
+
+    def name_for(path, prefixes):
+        if is_heteroatom_path(mol, path):
+            return render_hydride(mol, path, prefixes)
+        return _name_from_parent_path(mol, path, as_substituent=False)
+
+    for tier in ranked_parent_names(mol, groups, prefixes_for, name_for):
+        path, name = tier[0]
+        return AcyclicNameRecord(name, _rendered_path_stereo_locants(mol, path))
+    return None
 
 
 def _name_terminal_linear_hydrocarbon_charge(mol) -> str:
