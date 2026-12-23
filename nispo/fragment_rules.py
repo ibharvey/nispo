@@ -274,6 +274,9 @@ def single_atom_cation_name(mol, Chem) -> str | None:
     if atom.GetFormalCharge() <= 0:
         return None
     symbol = atom.GetSymbol()
+    if symbol == "H" and atom.GetFormalCharge() == 1 and atom.GetIsotope():
+        # P-81.3: the cations of the three hydrogen nuclides have own names.
+        return {1: "proton", 2: "deuteron", 3: "triton"}.get(atom.GetIsotope())
     common = COMMON_SINGLE_ATOM_CATIONS.get((symbol, atom.GetFormalCharge(), atom.GetTotalNumHs()))
     if common:
         return common
@@ -1838,6 +1841,8 @@ def _selenocysteamine_name(mol, Chem) -> str:
 def _hydride_anion_name(atom) -> str:
     if atom.GetSymbol() != "H" or atom.GetFormalCharge() >= 0:
         return ""
+    if atom.GetIsotope() == 1:
+        return "protide"
     if atom.GetIsotope() == 2:
         return "deuteride"
     if atom.GetIsotope() == 3:

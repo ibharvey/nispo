@@ -27,6 +27,7 @@ from .stereochemistry import (
 _NAMING = ContextVar("nispo_configuration_naming", default=False)
 
 _RELATIVE = re.compile(r"\((cis|trans)\)-")
+_BRACKETED_HALOGEN = re.compile(r"\[(\d+(?:F|Cl|Br|I))\](?=fluoro|chloro|bromo|iodo)")
 _CYCLE = re.compile(r"(?<!bi)(?<!tri)(?<!spiro)cyclo(" + "|".join(
     sorted((root for size, root in ROOTS.items() if size >= 3), key=len, reverse=True))
     + r")(?=an|yl)")
@@ -163,8 +164,28 @@ def _preferred_unit(mol, Chem, name, match, units):
 
 def preferred_configuration_presentation(mol, Chem, name):
     """Write the preferred descriptors of a finished full-mode name."""
+    name = _nuclide_descriptors(mol, name)
     name = _relative_to_labels(mol, Chem, name)
     return _omit_sole_centre_locants(name) if ")-" in name else name
+
+
+def _nuclide_descriptors(mol, name):
+    """P-82.2.1: parentheses for a nuclide, and no count of one where the
+    cited position has a single hydrogen.
+
+    Square brackets denote an isotopically labelled compound (P-83), which a
+    molecular graph never expresses.
+    """
+    if "[" in name:
+        name = _BRACKETED_HALOGEN.sub(r"(\1)", name)
+    for mass in ("2", "3"):
+        if f"{mass}H1" not in name:
+            continue
+        hosts = [n for a in mol.GetAtoms() if a.GetAtomicNum() == 1 and a.GetIsotope() == int(mass)
+                 for n in a.GetNeighbors()]
+        if hosts and all(n.GetTotalNumHs(includeNeighbors=True) == 1 for n in hosts):
+            name = re.sub(rf"([(,][^(),]*-{mass}H)1(?=[,)])", r"\1", name)
+    return name
 
 
 def _relative_to_labels(mol, Chem, name):

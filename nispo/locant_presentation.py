@@ -720,11 +720,21 @@ def _configured_substitution_presentation(mol, Chem, bindings, subs):
     compare positions of the parent are accepted. The rules that compare
     branches could mistake two branches that differ in configuration.
     """
-    if not any(int(atom.GetChiralTag()) for atom in iter_atoms(mol)) and not any(
-            int(bond.GetStereo()) for bond in iter_bonds(mol)):
+    # A one-carbon parent has one position for every prefix and nuclide.
+    one_carbon = (sum(mol.GetAtomWithIdx(idx).GetAtomicNum() == 6 for idx, _ in bindings) == 1
+                  and all(mol.GetAtomWithIdx(sub.host).GetAtomicNum() == 6 for sub in subs))
+    labelled = one_carbon and any(n.GetIsotope() for idx, _ in bindings
+                                  for n in mol.GetAtomWithIdx(idx).GetNeighbors()
+                                  if n.GetAtomicNum() == 1)
+    if (not labelled and not any(int(atom.GetChiralTag()) for atom in iter_atoms(mol))
+            and not any(int(bond.GetStereo()) for bond in iter_bonds(mol))):
         return None
     flat = Chem.Mol(mol)
     Chem.RemoveStereochemistry(flat)
+    if labelled:
+        for atom in flat.GetAtoms():
+            if atom.GetAtomicNum() == 1:
+                atom.SetIsotope(0)
     presentation = substitution_locant_presentation(flat, Chem, bindings, subs)
     if presentation is None or presentation.rule in {"P-14.3.4.4", "P-14.3.4.5"}:
         return None

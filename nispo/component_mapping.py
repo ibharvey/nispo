@@ -329,6 +329,35 @@ def _complete_hydrogen_isotope_scope(mol, component, locants, entries, mass,
     return bool(actual) and actual == expected
 
 
+def _is_sole_hydrogen(mol, atom_id):
+    """P-82.2.1: a cited site with one hydrogen needs no count of one."""
+    if atom_id is None:
+        return False
+    neighbors = mol.GetAtomWithIdx(atom_id).GetNeighbors()
+    return (len(neighbors) == 1
+            and neighbors[0].GetTotalNumHs(includeNeighbors=True) == 1)
+
+
+def _sole_carbon_hydrogens(mol, Chem, component, entries):
+    """P-82.6.1.1: the hydrogens of an unlocanted one-carbon alcohol or thiol.
+
+    ``methanol`` is written without locants, and a nuclide on its oxygen or
+    sulfur is cited before the suffix, so a nuclide before the name can only
+    replace a hydrogen of the carbon atom.
+    """
+    if re.fullmatch(r"methan(?:e|\([^()]*\))?(?:ol|thiol)", component.parent) is None:
+        return False
+    carbons = {i for i in component.atoms if mol.GetAtomWithIdx(i).GetAtomicNum() == 6}
+    if len(carbons) != 1:
+        return False
+    if component.prefixes:
+        from .locant_presentation import component_prefix_locant_presentation
+        if component_prefix_locant_presentation(mol, Chem, component) is None:
+            return False
+    return all(atom_id is not None and {n.GetIdx() for n in mol.GetAtomWithIdx(atom_id).GetNeighbors()}
+               == carbons for atom_id, _locant, _omit in entries)
+
+
 def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_atoms=None,
                                     sole_hydrogen_atoms=()):
     """Build descriptor text and original-atom facts in one typed pass.
@@ -415,6 +444,8 @@ def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_a
                 # one position is the only one left with hydrogen; a
                 # mononuclear parent needs none.
                 locator = ""
+            if _sole_carbon_hydrogens(mol, Chem, component, entries):
+                locator = ""
             if not component.prefixes and _complete_hydrogen_isotope_scope(
                     mol, component, locants, entries, mass, skeletal_atoms):
                 # P-82.6.2 retains the locants when other groups occupy sites
@@ -423,7 +454,8 @@ def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_a
                 locator = ""
         count = len(positions) > 1 or symbol == "H"
         if (symbol == "H" and len(positions) == 1
-                and ((symbol, mass) in omit_single_count or entries[0][0] in sole_hydrogen_atoms)):
+                and ((symbol, mass) in omit_single_count or entries[0][0] in sole_hydrogen_atoms
+                     or locator and _is_sole_hydrogen(mol, entries[0][0]))):
             count = False
         if labelling:
             # Source P-83.1/.2 counts/locants describe a substance, rather

@@ -155,10 +155,9 @@ def preserves_isotope_information(mol, name):
     # isotope descriptor, e.g. (N^(1)-2H1). Flatten only that numeric notation
     # for this presence check; the emitted name and atom bindings stay intact.
     normalized = re.sub(r"\^\((\d+'*(?:\^\d+)?)\)", r"^\1", normalized)
-    aliases = {1: 'proti', 2: 'deuter', 3: 'triti'}
+    aliases = {1: ('proti', 'proton'), 2: ('deuter',), 3: ('triti', 'triton')}
     for mass in hydrogen_masses:
-        alias = aliases.get(mass)
-        if alias and alias in normalized.lower():
+        if any(alias in normalized.lower() for alias in aliases.get(mass, ())):
             continue
         # NISPO nuclide descriptors are enclosed and can include locants or
         # other nuclides. Do not mistake a bare 2H/3H parent locant for a label.
