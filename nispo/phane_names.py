@@ -11,14 +11,15 @@ A bounded producer for whole molecules whose preferred parent is a phane:
 Amplificants are taken from a small table of parent hydrides whose numbering
 is fixed by a template. Atoms outside the phane skeleton become substituent
 prefixes named by the mapped branch writers. Anything outside this scope
-(principal characteristic groups, charges, stereo, hydro prefixes, bicyclic
-or spiro skeletons, unlisted amplificants) returns ``None`` so that the other
-routes keep their behaviour.
+(other principal characteristic groups, charges, stereo, bicyclic or spiro
+skeletons, unlisted amplificants) returns ``None`` so that the other routes
+keep their behaviour. Cyclophanes may also have multiple bonds between chain
+nodes (P-31.1.6) and partly hydrogenated mancude amplificants (P-31.2.3.3.4).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import product
 import re
@@ -70,6 +71,7 @@ class _Unit:
     mancude: bool
     seniority: tuple
     numberings: tuple  # tuple of dict-like tuples ((atom, locant), ...)
+    hydro: frozenset = frozenset()
 
 
 def _locant_key(text):
@@ -88,8 +90,53 @@ def _seniority(elements, ring_count, mancude):
     return ring_seniority_key(tuple(sorted(elements.items())), ring_count) + (0 if mancude else 1,)
 
 
-def _match_unit(mol, Chem, atoms):
+@lru_cache(maxsize=None)
+def _hydro_templates(Chem):
+    """Mancude templates matched by elements and connections alone.
+
+    Benzene is absent: a partly hydrogenated benzene ring is a cycloalkene.
+    """
+    rows = []
     for name, prefix, query, locants, mancude in _template_mols(Chem):
+        if not mancude or name == "benzene":
+            continue
+        loose = Chem.RWMol(query)
+        for atom in query.GetAtoms():
+            loose.ReplaceAtom(atom.GetIdx(), Chem.AtomFromSmarts(f"[#{atom.GetAtomicNum()}]"))
+        for bond in query.GetBonds():
+            loose.ReplaceBond(bond.GetIdx(), Chem.BondFromSmarts("~"))
+        rows.append((name, prefix, loose.GetMol(), locants, mancude))
+    return tuple(rows)
+
+
+def _hydro_positions(mol, atoms):
+    """Atoms of a partly hydrogenated ring system outside its double bonds."""
+    paired = set()
+    for bond in iter_bonds(mol):
+        ends = {bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()}
+        if not ends & atoms or bond.GetBondTypeAsDouble() == 1:
+            continue
+        if not ends <= atoms or bond.GetBondTypeAsDouble() > 2:
+            return None
+        paired |= ends
+    hydro = frozenset(i for i in atoms - paired
+                      if mol.GetAtomWithIdx(i).GetAtomicNum() in {6, 7})
+    return hydro if hydro and paired and len(hydro) % 2 == 0 else None
+
+
+def _match_unit(mol, Chem, atoms):
+    unit = _match_templates(mol, atoms, _template_mols(Chem))
+    if unit is None:
+        hydro = _hydro_positions(mol, atoms)
+        if hydro:
+            unit = _match_templates(mol, atoms, _hydro_templates(Chem))
+            if unit is not None:
+                unit = replace(unit, hydro=hydro)
+    return unit
+
+
+def _match_templates(mol, atoms, templates):
+    for name, prefix, query, locants, mancude in templates:
         if query.GetNumAtoms() != len(atoms):
             continue
         seen = set()
@@ -384,7 +431,37 @@ def _render_parent(graph, order, cyclic, numbering):
     term = _numerical_term(len(order))
     if term is None:
         return None
-    return "".join(h + "-" for h in hetero) + "-".join(chunks) + ("cyclo" if cyclic else "") + term + "phane"
+    hydro = sorted((_composite(pos, numbering, atom, graph) for node in order
+                    if graph.nodes[node][0] == "unit"
+                    for atom in graph.units[graph.nodes[node][1]].hydro))
+    lead = ""
+    if hydro:
+        mult = _SIMPLE_MULT.get(len(hydro))
+        if mult is None:
+            return None
+        lead = ",".join(shown for _, shown in hydro) + "-" + mult + "hydro-"
+    ending = ""
+    for syllable, locs in zip(("en", "yn"), _multiple_bonds(graph, order, cyclic)):
+        if not locs:
+            continue
+        mult = "" if len(locs) == 1 else _SIMPLE_MULT.get(len(locs))
+        if mult is None:
+            return None
+        ending += ("a" if mult else "") + "-" + ",".join(map(str, locs)) + "-" + mult + syllable
+    return (lead + "".join(h + "-" for h in hetero) + "-".join(chunks)
+            + ("cyclo" if cyclic else "") + term + "phan" + ending + "e")
+
+
+def _multiple_bonds(graph, order, cyclic):
+    """Lower locants of double and of triple bonds between chain nodes."""
+    rows = {2: [], 3: []}
+    for i in range(len(order) if cyclic else len(order) - 1):
+        after = (i + 1) % len(order)
+        kind = graph.adj[order[i]][order[after]][2].GetBondTypeAsDouble()
+        if kind in rows:
+            # The ring-closing bond never qualifies: node 1 is an amplificant.
+            rows[kind].append(min(i, after) + 1)
+    return tuple(rows[2]), tuple(rows[3])
 
 
 def _neighbor_positions(order, cyclic, index):
@@ -454,11 +531,17 @@ def _candidate(graph, order, cyclic, choice, branches, Chem, suffix=None):
         prefix_locs.append((key, shown, text))
     suffix_locs = sorted(_composite(pos, local, host, graph) for host in (suffix or {}).values())
     suffix_key = (tuple(sorted(k[0] for k, _ in suffix_locs)), tuple(k for k, _ in suffix_locs))
+    # P-31.1.4.2.4: hydro prefixes and endings together, then double bonds.
+    doubles, triples = _multiple_bonds(graph, order, cyclic)
+    hydro = [_composite(pos, local, atom, graph)[0] for node in unit_nodes
+             for atom in graph.units[graph.nodes[node][1]].hydro]
+    unsaturation = (tuple(sorted(hydro + [(loc, (0, "")) for loc in doubles + triples])),
+                    tuple(sorted(hydro)), doubles)
     primaries = tuple(sorted(k[0] for k, _, _ in prefix_locs))
     complete = tuple(sorted(k for k, _, _ in prefix_locs))
     citation = tuple(k for _, k in sorted((prefix_alphabetization_key(text), k)
                                          for k, _, text in prefix_locs))
-    key = (attach_key, directed_key, hetero_all, hetero_each, suffix_key, primaries, complete, citation)
+    key = (attach_key, directed_key, hetero_all, hetero_each, suffix_key, unsaturation, primaries, complete, citation)
     parent = _render_parent(graph, order, cyclic, local)
     if parent is None:
         return None
@@ -729,7 +812,7 @@ def Chem_single(bond):
     return type(bond.GetBondType()).SINGLE
 
 
-def _skeleton_bonds_single(graph, order, cyclic):
+def _skeleton_bonds_single(graph, order, cyclic, chain_multiple=False):
     n = len(order)
     pairs = [(order[i], order[i + 1]) for i in range(n - 1)]
     if cyclic:
@@ -738,7 +821,10 @@ def _skeleton_bonds_single(graph, order, cyclic):
         if b not in graph.adj[a]:
             return False
         bond = graph.adj[a][b][2]
-        if bond.GetBondType() != Chem_single(bond) or bond.GetIsAromatic():
+        if bond.GetIsAromatic():
+            return False
+        chain = graph.nodes[a][0] == graph.nodes[b][0] == "atom"
+        if bond.GetBondType() != Chem_single(bond) and not (chain_multiple and chain):
             return False
     return True
 
@@ -753,7 +839,7 @@ def _cycle_gate(graph, cycle, Chem, ignore=()):
         return False
     if any(not _skeleton_node_ok(graph, n, Chem) for n in cycle):
         return False
-    if not _skeleton_bonds_single(graph, cycle, True):
+    if not _skeleton_bonds_single(graph, cycle, True, chain_multiple=True):
         return False
     if any(not _unit_ok_on_skeleton(graph, n, cycle, True, True) for n in unit_nodes):
         return False
@@ -772,7 +858,8 @@ def _linear_gate(graph, path, Chem):
         return False
     if not _skeleton_bonds_single(graph, path, False):
         return False
-    if any(not _unit_ok_on_skeleton(graph, n, path, False, False) for n in unit_nodes):
+    if any(graph.units[graph.nodes[n][1]].hydro
+           or not _unit_ok_on_skeleton(graph, n, path, False, False) for n in unit_nodes):
         return False
     return _substituent_rings_ok(graph, path)
 
@@ -893,6 +980,8 @@ def _two_cyclophanes(graph, Chem):
     if not all(_cycle_gate(graph, c, Chem, ignore=set(other))
                for c, other in ((cycles[0], cycles[1]), (cycles[1], cycles[0]))):
         return None
+    if any(any(_multiple_bonds(graph, c, True)) for c in cycles) or any(u.hydro for u in graph.units):
+        return None  # Unsaturation as a tie-break between two phanes is not decided here.
     rows = []
     for k in (0, 1):
         parent, sub = cycles[k], cycles[1 - k]
