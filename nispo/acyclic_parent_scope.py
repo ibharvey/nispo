@@ -223,23 +223,6 @@ def _ring_bond(mol, first, second):
     return mol.GetBondBetweenAtoms(first.GetIdx(), second.GetIdx()).IsInRing()
 
 
-def _deferred_unsaturated_chain(mol):
-    """Unbranched unsaturated chains with exactly three separate heterounits.
-
-    This is a deliberate exception, not a reading of P-51.4.1, which asks for
-    four heterounits whether or not the chain is saturated. These chains keep
-    the 'a' name they had before until that expectation is settled; remove
-    this function to apply the general rule to them.
-    """
-    if mol.GetRingInfo().NumRings() or any(a.GetDegree() > 2 for a in mol.GetAtoms()):
-        return False
-    hetero = [a for a in mol.GetAtoms() if a.GetAtomicNum() != 6]
-    return (len(hetero) == 3
-            and all(a.GetAtomicNum() in _CHALCOGENS and a.GetDegree() == 2 for a in hetero)
-            and all(n.GetAtomicNum() == 6 for a in hetero for n in a.GetNeighbors())
-            and any(b.GetBondTypeAsDouble() > 1 for b in mol.GetBonds()))
-
-
 def substitutive_parent_paths(mol, allowed, replacement_paths, excluded_ends=(), suffixes=True):
     """Parent paths for a neutral molecule in decreasing seniority of class.
 
@@ -255,8 +238,6 @@ def substitutive_parent_paths(mol, allowed, replacement_paths, excluded_ends=(),
         return []
     if any(a.GetAtomicNum() in _HYDRIDE_ORDER and int(a.GetChiralTag()) for a in mol.GetAtoms()):
         return []  # a stereogenic P or Si centre keeps the writer that can cite it
-    if _deferred_unsaturated_chain(mol):
-        return []
     groups = []
     if len(allowed) > REPLACEMENT_THRESHOLD:
         counted = [(heterounit_count(mol, path), path) for path in replacement_paths]
