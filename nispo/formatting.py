@@ -171,6 +171,9 @@ def alkyl_to_alkoxy(name: str) -> str:
     for suffix, oxy_suffix in (("methyl", "methoxy"), ("ethyl", "ethoxy")):
         if name.endswith(suffix) and _safe_substituted_alkoxy_stem(name[: -len(suffix)]):
             return name[: -len(suffix)] + oxy_suffix
+    if re.search(r"(?:[a-z)\]}](?<!phenyl)(?<!bi)(?<!di)(?<!ter)(?<!quater))phenyl$", name):
+        # P-63.2.2.2: phenoxy is retained with full substitution.
+        return name[:-2] + "oxy"
     return f"({name})oxy"
 
 

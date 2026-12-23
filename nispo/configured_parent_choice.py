@@ -34,6 +34,13 @@ def _multiplied(match):
     return f"{first},{second}-bis{match[2]}"
 
 
+def _citation_key(name):
+    """Z before E and R before S in the order of citation (P-45.6)."""
+    ranks = {"Z": 0, "E": 1, "R": 0, "r": 1, "S": 2, "s": 3}
+    return tuple(ranks.get(label, 4) for group in _DESCRIPTORS.findall(name)
+                 for label in re.findall(r"[RSrsEZΞ]", group)), name
+
+
 def _numbering_key(mol, mapping):
     """P-14.4(j): low locants for all centres, then Z, R and r low."""
     from .parent_annotations import stereo_numbering
@@ -72,7 +79,7 @@ def preferred_configured(mol, rows, name, mapping):
     numbered = {}
     for row in tied:
         locants = dict(mapping(row))
-        key = (_numbering_key(mol, locants), name(row))
+        key = (_numbering_key(mol, locants), _citation_key(name(row)))
         atoms = frozenset(locants)
         if atoms not in numbered or key < numbered[atoms][0]:
             numbered[atoms] = (key, row, locants)

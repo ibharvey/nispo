@@ -9,7 +9,7 @@ from itertools import product
 import re
 
 from .bluebook_azoxy_methods import _decision, _plain
-from .component_mapping import mapped_branch
+from .component_mapping import _general_branch_stereo_is_cited, mapped_branch
 from .constants import MULT, ROOTS
 from .formatting import enclose_name_unit, format_prefixes, prefix_alphabetization_key
 
@@ -886,8 +886,12 @@ def _nitro_query(Chem):
 
 def substituted_diaryloxy_multiplication(mol, Chem):
     """Identically substituted benzene/pyridine units linked through oxygen."""
-    if not _plain(mol, Chem, charged=True) or any(a.GetAtomicNum() not in {6, 7, 8, 9, 17, 35, 53}
-                                                  for a in mol.GetAtoms()):
+    constitution = Chem.Mol(mol)
+    if not mol.GetStereoGroups():
+        # The mapped branch writer cites configurations inside a substituent.
+        Chem.RemoveStereochemistry(constitution)
+    if not _plain(constitution, Chem, charged=True) or any(
+            a.GetAtomicNum() not in {6, 7, 8, 9, 17, 35, 53} for a in mol.GetAtoms()):
         return None
     # Nitro is the only charge-separated substituent admitted (P-61.5.1).
     nitro_atoms = {i for match in mol.GetSubstructMatches(_nitro_query(Chem)) for i in match}
@@ -931,7 +935,8 @@ def substituted_diaryloxy_multiplication(mol, Chem):
                 elif neighbor.GetAtomicNum() == 6:
                     text, atoms = mapped_branch(mol, Chem, ni, idx)
                     if (not text or any(mol.GetAtomWithIdx(a).GetAtomicNum() not in {6, 9, 17, 35, 53}
-                                        or mol.GetAtomWithIdx(a).IsInRing() for a in atoms)):
+                                        or mol.GetAtomWithIdx(a).IsInRing() for a in atoms)
+                            or not _general_branch_stereo_is_cited(mol, Chem, atoms, text)):
                         return None
                 else:
                     return None

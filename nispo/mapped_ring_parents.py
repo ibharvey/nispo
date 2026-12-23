@@ -1000,4 +1000,9 @@ def heteropolycyclic_hydride(mol,Chem):
         parents.append(finalists[0])
     from .parent_selection import parent_frontier
     selected=parent_frontier(parents,lambda r:parent_facts(mol,r,()))
+    if len(selected)>1:
+        # P-45.6: rings whose names differ only in configuration.
+        from .configured_parent_choice import preferred_configured,without_configuration
+        if len({without_configuration(r.name) for r in selected})==1 and len({r.name for r in selected})>1:
+            return preferred_configured(mol,selected,lambda r:r.name,lambda r:r.atom_locants)
     return selected[0] if len(selected)==1 else None
