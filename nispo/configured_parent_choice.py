@@ -41,7 +41,19 @@ def _citation_key(name):
                  for label in re.findall(r"[RSrsEZΞ]", group)), name
 
 
-def _numbering_key(mol, mapping):
+def configuration_twin_key(name):
+    """The name with its R/S labels masked, and the rank of the labels."""
+    group = _DESCRIPTORS.match(name)
+    if group is None:
+        return None
+    labels = re.findall(r"[RSrs](?=[,)])", group[0])
+    if not labels:
+        return None
+    masked = re.sub(r"[RSrs](?=[,)])", "*", group[0]) + name[group.end():]
+    return masked, tuple("RrSs".index(label) for label in labels)
+
+
+def numbering_key(mol, mapping):
     """P-14.4(j): low locants for all centres, then Z, R and r low."""
     from .parent_annotations import stereo_numbering
 
@@ -79,7 +91,7 @@ def preferred_configured(mol, rows, name, mapping):
     numbered = {}
     for row in tied:
         locants = dict(mapping(row))
-        key = (_numbering_key(mol, locants), _citation_key(name(row)))
+        key = (numbering_key(mol, locants), _citation_key(name(row)))
         atoms = frozenset(locants)
         if atoms not in numbered or key < numbered[atoms][0]:
             numbered[atoms] = (key, row, locants)

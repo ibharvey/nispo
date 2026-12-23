@@ -2496,6 +2496,26 @@ def _principal_citation_candidates_bound(mol, prepared):
     return [item for count, item in by_count if count == maximum] if maximum else prepared
 
 
+def _preferred_configured_twin(prepared, selected):
+    """P-31.1.4.3.4: the same name and parent, numbered to give R the low locant."""
+    from .configured_parent_choice import configuration_twin_key
+    from .output_typography import inside_naming
+
+    if ")-" not in selected.name or not inside_naming():
+        return selected
+    best, best_key = selected, configuration_twin_key(selected.name)
+    if best_key is None:
+        return selected
+    for item in prepared:
+        if (item is selected or item.candidate.parent_atoms != selected.candidate.parent_atoms
+                or candidate_safety_reasons(item.candidate)):
+            continue
+        key = configuration_twin_key(item.name)
+        if key is not None and key[0] == best_key[0] and key[1] < best_key[1]:
+            best, best_key = item, key
+    return best
+
+
 def _select_best_prepared_candidate_item(prepared: list[_PreparedCandidate]) -> _PreparedCandidate | None:
     if not prepared:
         return None
@@ -2537,6 +2557,7 @@ def _select_best_prepared_candidate_item(prepared: list[_PreparedCandidate]) -> 
     selected = _senior_fused_lactam_candidate(prepared, selected)
     if selected is None:
         return None
+    selected = _preferred_configured_twin(prepared, selected)
     # Heuristic ranking chooses an available GENERAL rendering only. It
     # cannot settle an unknown source comparison, even on the same parent.
     return replace(selected, parent_comparison=comparison,

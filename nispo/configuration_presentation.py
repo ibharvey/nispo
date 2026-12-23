@@ -163,6 +163,22 @@ def _carbocycle_units(mol, Chem):
     return units
 
 
+def _cites(name, start, locant, text):
+    """Whether the component from ``start`` has the prefix ``text`` at ``locant``."""
+    prefix = re.compile(rf"(?<![\d,']){locant}-[(\[{{]?{re.escape(text)}")
+    depth = 0
+    for index in range(start, len(name)):
+        if not depth and prefix.match(name, index):
+            return True
+        if name[index] in "([{":
+            depth += 1
+        elif name[index] in ")]}":
+            depth -= 1
+            if depth < 0:
+                break
+    return False
+
+
 def _first_locant_atom(mol, Chem, name, match, labels, second):
     """The atom numbered 1 in a ring whose two labels differ.
 
@@ -183,8 +199,7 @@ def _first_locant_atom(mol, Chem, name, match, labels, second):
                 attached.add(root)
             text, _atoms = mapped_branch(mol, Chem, outside, root)
             for locant, atoms in cited.items():
-                if text and re.compile(r"(?:[^(\[{]*-)?" + str(locant) + r"-[(\[{]?"
-                                       + re.escape(text)).match(name, match.end()):
+                if text and _cites(name, match.end(), locant, text):
                     atoms.add(root)
     if len(attached) == 1:
         return attached.pop()
@@ -212,13 +227,13 @@ def _preferred_unit(mol, Chem, name, match, units):
         return None
     if values[0] == values[1]:
         return f"(1{values[0]},{second}{values[1]})-"
-    if len(owners) != 1:
-        return None
-    first = _first_locant_atom(mol, Chem, name, match, owners[0], second)
-    if first is None:
-        return None
-    other = next(i for i in owners[0] if i != first)
-    return f"(1{owners[0][first]},{second}{owners[0][other]})-"
+    texts = set()
+    for labels in owners:
+        first = _first_locant_atom(mol, Chem, name, match, labels, second)
+        if first is not None:
+            other = next(i for i in labels if i != first)
+            texts.add(f"(1{labels[first]},{second}{labels[other]})-")
+    return texts.pop() if len(texts) == 1 else None
 
 
 _BOND_LABEL = re.compile(r"(?<=[(,])(\d*[a-z]?'*)([EZ])(?=[,)])")

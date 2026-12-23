@@ -3335,7 +3335,10 @@ def _polycyclic_stereo_prefix(mol, seq: Sequence[int], Chem, name: str = "") -> 
         return ""
     if _has_assigned_bond_stereo(mol, Chem):
         return ""
-    centers = assigned_atom_stereochemistry(mol, Chem, atom_order="idx")
+    from ..output_typography import inside_naming
+
+    centers = assigned_atom_stereochemistry(mol, Chem, atom_order="idx",
+                                            include_pseudo=inside_naming())
     if not centers:
         return _relative_bicyclic_stereo_prefix(mol, seq, Chem, name)
     locants = {idx: loc for loc, idx in enumerate(seq, start=1)}
