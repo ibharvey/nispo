@@ -52,27 +52,28 @@ cases. Each measured change adds a point to the chart.
 These are Blue Book preferred-name forms that OPSIN 2.9.0 cannot turn back into the right
 structure, even from the suite's own preferred name. This fork writes them anyway, so a correct
 name here lowers the round-trip count and lands in the chart's shaded band. They are problems
-for OPSIN, not for the names. Counts are suite cases on 2026-12-14; "named" is how many this
+for OPSIN, not for the names. Counts are suite cases on 2026-12-24; "named" is how many this
 fork already names exactly.
 
 | Name form | Blue Book sections | Cases | Named |
 |---|---|---|---|
-| Radicals and bare substituent groups (methyl, acyl, aminyl, oxyl, ylidene) | P-70, P-71 | 105 | 80 |
-| Ions and zwitterions: -iumyl, -ylium, -idyl, -uidyl, iminiumyl, nitrilium prefixes | P-72 to P-75, P-77 | 52 | 26 |
-| Phane names (benzenacyclophanes and heterophanes) | P-26, P-31, P-44.2, P-51, P-52, P-62.2, P-63.2 | 33 | 24 |
-| Stereodescriptors r/s, seqCis/seqTrans, Ξ | P-46, P-91, P-92 | 22 | 10 |
+| Radicals and bare substituent groups (methyl, acyl, aminyl, amidyl, oxyl, ylidene, ylo- prefixes) | P-33, P-70, P-71 | 112 | 109 |
+| Ions and zwitterions: -iumyl, -ylium, -idyl, -uidyl, iminiumyl, nitrilium prefixes | P-72 to P-75, P-77 | 45 | 39 |
+| Phane names (benzenacyclophanes and heterophanes) | P-26, P-31, P-44.2, P-51, P-52, P-62.2, P-63.2 | 33 | 29 |
+| Stereodescriptors r/s, seqCis/seqTrans, Ξ | P-46, P-91, P-92 | 22 | 21 |
 | Chalcogen peroxols (OS-thioperoxol and similar) and their anions | P-33, P-56, P-63, P-72 | 18 | 15 |
-| Isotope descriptors on suffixes and nuclide names | P-81, P-82, P-84 | 14 | 11 |
+| Isotope descriptors on suffixes and nuclide names | P-81, P-82, P-84 | 14 | 14 |
 | Ring assemblies and spiro names with superscript locants or bracketed components | P-16.2, P-31.1, P-51, P-52 | 10 | 1 |
 | Bridged fused names with composite bridges | P-44.2 | 2 | 0 |
 | phenazarsinine, phenazaphosphinine (2013 forms) | P-25.2.2 | 2 | 2 |
 | hydroxyphosphonoyl prefix | P-42 | 1 | 1 |
 | Single cases (dithioic acid parentheses, carboperoxothioic OO-acid, silane and phosphorus ring stems, λ2 amines) | P-13, P-43, P-52, P-61 | 6 | 1 |
-| **Total** | | **265** | **171** |
+| **Total** | | **265** | **232** |
 
 Also written although no suite case uses them yet: ring names with aluma and indiga (P-22.2;
-OPSIN reads these terms only in Hantzsch-Widman names). The chart's band counts only the
-cases whose name from this fork also fails the round trip, so it is smaller than this total.
+OPSIN reads these terms only in Hantzsch-Widman names), and fused names with an azano bridge
+(P-25.4). The chart's band counts only the cases whose name from this fork also fails the round
+trip, so it is smaller than this total.
 
 All credit for NISPO itself goes to its authors at oxpig. The original BSD 3-Clause license
 and notices are kept unchanged in [`LICENSE`](LICENSE) and
