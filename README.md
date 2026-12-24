@@ -27,10 +27,14 @@ cases. Each measured change adds a point to the chart.
   structure back from the suite's own preferred IUPAC name, so no correctly named case there can
   complete the round trip with this OPSIN (examples: phane names, P-26; radicals such as
   aminylidene and acyl radicals, P-71; 2013 forms such as phenazarsinine; full list below). Names that OPSIN reads
-  but turns into another structure are counted separately as true breaks: 41 in oxpig's code,
-  0 now. Every run in the history was renamed at its own commit to fill in these counts.
+  but turns into another structure are counted separately as true breaks: 41 in oxpig's code
+  on the first suite; 14 before and 2 after the latest change on the enlarged suite. Every run in the history was renamed at its own commit to fill in these counts.
 - The round-trip dip at the `phane-fix` run (2,327 to 2,308) is not a structure break: the band
   grows from 156 to 178 cases at that run, because OPSIN cannot read phane names at all.
+- The suite grew from 2,636 to 6,387 cases before the last two runs. The drop at
+  `suite-6387-before` is the same code scored on the larger suite (5,176 exact, 81.0%), not a
+  regression; `functional-heteroatom-rings` is the next change (6,023 exact, 94.3%). Compare
+  runs only within the same suite.
 - Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
   code unchanged; later files are this fork's changes, each with its change from the run before).
 - History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv).
@@ -52,8 +56,8 @@ cases. Each measured change adds a point to the chart.
 These are Blue Book preferred-name forms that OPSIN 2.9.0 cannot turn back into the right
 structure, even from the suite's own preferred name. This fork writes them anyway, so a correct
 name here lowers the round-trip count and lands in the chart's shaded band. They are problems
-for OPSIN, not for the names. Counts are suite cases on 2026-12-24; "named" is how many this
-fork already names exactly.
+for OPSIN, not for the names. Counts are from the earlier 2,636-case suite; "named" is how many
+of those this fork named exactly. On the 6,387-case suite 529 names fall in this group.
 
 | Name form | Blue Book sections | Cases | Named |
 |---|---|---|---|
@@ -72,7 +76,8 @@ fork already names exactly.
 
 Also written although no suite case uses them yet: ring names with aluma and indiga (P-22.2;
 OPSIN reads these terms only in Hantzsch-Widman names), and fused names with an azano bridge
-(P-25.4). The chart's band counts only the cases whose name from this fork also fails the round
+(P-25.4). Also written since: site letters in thioic and peroxoic acids (O,O-acid, SO-thioperoxolate,
+bis(thioic S-acid)), P-65, P-67 and P-72. The chart's band counts only the cases whose name from this fork also fails the round
 trip, so it is smaller than this total.
 
 All credit for NISPO itself goes to its authors at oxpig. The original BSD 3-Clause license
