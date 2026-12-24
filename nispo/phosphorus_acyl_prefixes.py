@@ -7,6 +7,7 @@ P-C/P-H and non-single attachment operations retain their distinct acid parents.
 from dataclasses import dataclass
 
 from .component_mapping import mapped_branch
+from .formatting import enclose_name_unit
 from .prefix_sequences import PrefixUnit, mononuclear_prefix_sequence
 
 
@@ -65,6 +66,18 @@ def phosphorus_acyl_prefix(mol, Chem, idx, blocked):
         else:
             if len(distal) != 1 or ligand.GetTotalNumHs(includeNeighbors=True):
                 return None
+            if number == 8 and mol.GetAtomWithIdx(distal[0]).GetAtomicNum() == 15:
+                # P-67.2.2: a condensed acid is cited as a phosphoryl ligand.
+                inner = phosphorus_acyl_prefix(mol, Chem, distal[0], root)
+                if inner is None or inner.atoms & owned:
+                    return None
+                text = (inner.name if inner.name == 'phosphono'
+                        else enclose_name_unit(inner.name)) + 'oxy'
+                atoms = inner.atoms | {root}
+                units.append(PrefixUnit(text, 'compound'))
+                roles.append(frozenset(atoms))
+                owned.update(atoms)
+                continue
             from .group14_mononuclear_methods import _carbon_organyl
             carbon_atoms = _carbon_organyl(mol,distal[0],root)
             if carbon_atoms is None or any(mol.GetAtomWithIdx(i).GetIsotope()

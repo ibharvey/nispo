@@ -131,6 +131,9 @@ def _oxygen_prefix(mol, idx: int, parent_idx: int) -> str:
             from .functional_groups import _is_terminal_halogen_ligand
             if _is_terminal_halogen_ligand(mol, heavy[0], idx):
                 return HALO[mol.GetAtomWithIdx(heavy[0]).GetSymbol()] + "oxy"
+        halogen_acyl = _halogen_oxo_acyl(mol, heavy[0], idx)
+        if halogen_acyl:
+            return halogen_acyl + "oxy"
         carbonyl = _carbonyl_substituent_prefix(mol, heavy[0], idx)
         if carbonyl:
             from ..carboxamide_prefixes import mapped_carbamoyl_linker
@@ -168,6 +171,9 @@ def _oxygen_prefix(mol, idx: int, parent_idx: int) -> str:
             phosphorus = _phosphorus_prefix(mol, heavy[0], idx)
             if phosphorus:
                 return phosphorus + "oxy"
+        chalcogen_acid = _chalcogen_acid_prefix(mol, heavy[0], idx)
+        if chalcogen_acid:
+            return chalcogen_acid + "oxy"
         if mol.GetAtomWithIdx(heavy[0]).GetAtomicNum() in (5, 33, 51):
             acid = _branch_rules().branch_prefix(mol, heavy[0], idx)
             if acid in ("borono", "arsono", "stibono"):
@@ -672,6 +678,38 @@ def _single_heavy_neighbor(mol, atom_idx: int, blocked_idx: int, symbol: str) ->
     return neighbor_idx
 
 
+_HALOGEN_ACYL = {17: "chlor", 35: "brom", 53: "iod"}
+
+
+def _chalcogen_acid_prefix(mol, centre_idx: int, oxygen_idx: int) -> str:
+    """selenono, selenino, tellurono and tellurino on an ester oxygen."""
+    centre = mol.GetAtomWithIdx(centre_idx)
+    stem = {34: "selen", 52: "tellur"}.get(centre.GetAtomicNum())
+    if stem is None or centre.GetFormalCharge() or centre.GetIsotope():
+        return ""
+    others = [n for n in centre.GetNeighbors() if n.GetIdx() != oxygen_idx]
+    oxo = [n for n in others if n.GetAtomicNum() == 8 and n.GetDegree() == 1
+           and mol.GetBondBetweenAtoms(centre_idx, n.GetIdx()).GetBondTypeAsDouble() == 2]
+    hydroxy = [n for n in others if n.GetAtomicNum() == 8 and n.GetDegree() == 1
+               and n.GetTotalNumHs() == 1]
+    if len(hydroxy) != 1 or len(oxo) + 1 != len(others) or len(oxo) not in {1, 2}:
+        return ""
+    return stem + ("ono" if len(oxo) == 2 else "ino")
+
+
+def _halogen_oxo_acyl(mol, halogen_idx: int, oxygen_idx: int) -> str:
+    """P-67.1.4.5: chlorosyl, chloryl, perchloryl and their Br and I analogues."""
+    halogen = mol.GetAtomWithIdx(halogen_idx)
+    stem = _HALOGEN_ACYL.get(halogen.GetAtomicNum())
+    oxygens = [n for n in halogen.GetNeighbors() if n.GetIdx() != oxygen_idx]
+    if (stem is None or not 1 <= len(oxygens) <= 3 or halogen.GetIsotope()
+            or any(o.GetAtomicNum() != 8 or o.GetDegree() != 1 or o.GetTotalNumHs()
+                   or o.GetIsotope() for o in oxygens)
+            or halogen.GetFormalCharge() + sum(o.GetFormalCharge() for o in oxygens)):
+        return ""
+    return (stem + "osyl", stem + "yl", "per" + stem + "yl")[len(oxygens) - 1]
+
+
 def _sulfur_oxy_alias(mol, sulfur_idx: int, oxygen_idx: int) -> str:
     sulfur = mol.GetAtomWithIdx(sulfur_idx)
     if sulfur.GetSymbol() != "S" or sulfur.GetFormalCharge() != 0:
@@ -689,6 +727,10 @@ def _sulfur_oxy_alias(mol, sulfur_idx: int, oxygen_idx: int) -> str:
             single_ligands.append(nidx)
         elif nbr.GetAtomicNum() > 1:
             return ""
+    if (double_oxygen_count == 1 and len(single_ligands) == 1
+            and _is_terminal_hydroxy_oxygen(mol, single_ligands[0], sulfur_idx)
+            and mol.GetAtomWithIdx(single_ligands[0]).GetTotalNumHs() == 1):
+        return "sulfinooxy"  # P-67.1.4.4: the ester prefix of sulfurous acid
     if double_oxygen_count != 2 or len(single_ligands) != 1:
         return ""
     ligand_idx = single_ligands[0]

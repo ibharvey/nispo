@@ -127,6 +127,12 @@ def derivative_decision(mol, Chem):
     if not sites:
         return None, False
     elements = {mol.GetAtomWithIdx(y).GetAtomicNum() for _, y in sites}
+    if 8 in elements:
+        # P-42.5: another acid beside a halogen oxoacid ester may be senior.
+        from .acid_class_seniority import acid_class_decision
+        ranked = acid_class_decision(mol, Chem)
+        if ranked is not None:
+            return ranked, True
     if elements <= {15, 33, 51}:
         from .bluebook_hydride_assembly_methods import phosphorus_halide_decision
         return phosphorus_halide_decision(mol, Chem), False

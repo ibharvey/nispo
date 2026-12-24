@@ -887,6 +887,14 @@ _CHALCOGENOACYL_ENDINGS = tuple(
     for head, tail in (('carbamo', 'yl'), ('carbo', 'yl'), ('di', 'carboxy')))
 
 
+OXO_COMPOUND_PREFIXES = frozenset({
+    'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy', 'phosphonooxy',
+    'sulfooxy', 'sulfinooxy', 'selenonooxy', 'seleninooxy', 'telluronooxy', 'tellurinooxy', 'arsonooxy', 'stibonooxy', 'boronooxy',
+    *(acyl + 'oxy' for halogen in ('chlor', 'brom', 'iod')
+      for acyl in (halogen + 'osyl', halogen + 'yl', 'per' + halogen + 'yl')),
+})
+
+
 @lru_cache(maxsize=32768)
 def _is_composite_substituent_name(name: str) -> bool:
     # These unmodified retained acyl prefixes are simple units. Substituted
@@ -902,8 +910,7 @@ def _is_composite_substituent_name(name: str) -> bool:
     if name.endswith(_CHALCOGENOACYL_ENDINGS) and name not in _SIMPLE_CHALCOGENOACYL:
         # P-16.5.1.1: carbothioyl, (organyl)carbamothioyl, dithiocarboxy units.
         return True
-    if name in {'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy',
-                'phosphonooxy', 'sulfooxy', 'sulfinooxy', 'arsonooxy', 'stibonooxy', 'boronooxy'}:
+    if name in OXO_COMPOUND_PREFIXES:
         # P-16.5.1.1: a prefix built on oxy is a compound prefix.
         return True
     if name == 'hydroxyphosphonoyl':

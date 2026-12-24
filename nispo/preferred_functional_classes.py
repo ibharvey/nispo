@@ -12,6 +12,8 @@ from .constants import MULT, ROOTS
 from .formatting import format_prefixes, enclose_name_unit
 
 _HALIDES = {9: 'fluoride', 17: 'chloride', 35: 'bromide', 53: 'iodide'}
+# Oxoacid centres other than carbon that P-42 ranks.
+_ACID_CENTRES = (5, 7, 14, 15, 16, 17, 33, 34, 35, 51, 52, 53)
 _SIMPLE_ACYLOXY = {'(' + acyl + ')oxy': acyl + 'oxy'
                    for acyl in {'formyl', 'acetyl', 'benzoyl'} |
                    {root + 'anoyl' for root in ROOTS.values()}}
@@ -481,6 +483,11 @@ def nonstandard_chalcogen_hydride(mol, Chem):
 
 def select(mol, Chem):
     numbers = Counter(a.GetAtomicNum() for a in iter_atoms(mol))
+    if numbers[6] and numbers[8] and any(numbers[x] for x in _ACID_CENTRES) or numbers[8] >= 3:
+        from .acid_class_seniority import acid_class_decision
+        decision = acid_class_decision(mol, Chem)
+        if decision is not None:
+            return decision
     from .rules45_97_methods import select as select_new_rules
     decision = select_new_rules(mol,Chem,numbers)
     if decision is not None:

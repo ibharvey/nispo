@@ -14,7 +14,7 @@ else:
 from ..molecule_iteration import iter_atoms, iter_bonds
 from ..branch import BranchRuleSet, BranchRuleSpec
 from ..constants import HALO, MULT, ROOTS
-from ..formatting import format_prefixes as _format_prefixes
+from ..formatting import OXO_COMPOUND_PREFIXES, format_prefixes as _format_prefixes
 from ..molecule_cache import mol_cache_dict
 from ..stereochemistry import assigned_atom_stereochemistry
 from ..substituent_resource_rules import resource_substituent_prefix as _resource_substituent_prefix
@@ -1370,7 +1370,8 @@ def _functionalized_alkyl_name(root: str, group_terms: Sequence[tuple[int, str]]
         locant, term = group_terms[0]
         from ..component_vocabulary import preferred_component
         term = preferred_component(term)
-        if "-" in term or "(" in term or ")" in term:
+        # P-16.5.1.1: phosphonooxy and its analogues are compound prefixes.
+        if term in OXO_COMPOUND_PREFIXES or term == "acetyloxy" or "-" in term or "(" in term or ")" in term:
             term = f"({term})"
         return f"{locant}-{term}{root}yl"
     terms = {term for _, term in group_terms}
