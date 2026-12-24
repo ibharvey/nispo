@@ -67,6 +67,49 @@ from rdkit import Chem
 def canonical(mol):
     return Chem.MolToSmiles(Chem.RemoveHs(mol), canonical=True, isomericSmiles=True)
 
+def delocalized(mol):
+    """Canonical text in which a fully conjugated ring system has no fixed double bonds.
+
+    A mancude name such as pentalene covers every Kekule form,
+    but RDKit equates the forms only for rings it calls aromatic. Only the bonds of a
+    ring system in which every atom has exactly one double bond, inside that system,
+    are released; atoms, hydrogens, charges and all other bonds must still agree.
+    Returns None when the molecule has no such system.
+    """
+    copy = Chem.RWMol(mol)
+    systems = []
+    for ring in map(set, copy.GetRingInfo().AtomRings()):
+        joined = [s for s in systems if s & ring]
+        systems = [s for s in systems if not s & ring] + [ring.union(*joined)]
+    released = []
+    for system in systems:
+        bonds = [b for b in copy.GetBonds() if b.IsInRing()
+                 and b.GetBeginAtomIdx() in system and b.GetEndAtomIdx() in system]
+        doubles = [i for b in bonds if b.GetBondType() == Chem.BondType.DOUBLE
+                   for i in (b.GetBeginAtomIdx(), b.GetEndAtomIdx())]
+        if any(b.GetIsAromatic() for b in bonds) or sorted(doubles) != sorted(system):
+            continue
+        released += bonds
+    if not released:
+        return None
+    for atom in copy.GetAtoms():
+        atom.SetNumExplicitHs(atom.GetTotalNumHs())
+        atom.SetNoImplicit(True)
+    for bond in released:
+        bond.SetStereo(Chem.BondStereo.STEREONONE)
+        bond.SetBondType(Chem.BondType.AROMATIC)
+        bond.SetIsAromatic(True)
+        bond.GetBeginAtom().SetIsAromatic(True)
+        bond.GetEndAtom().SetIsAromatic(True)
+    return Chem.MolToSmiles(copy)
+
+def same_graph(mol, parsed):
+    """Equal graphs, up to the Kekule form of a fully conjugated ring system."""
+    if canonical(mol) == canonical(parsed):
+        return True
+    text = delocalized(mol)
+    return text is not None and text == delocalized(parsed)
+
 def opsin(names):
     with tempfile.TemporaryDirectory(prefix='nispo-public422-') as directory:
         source = Path(directory) / 'names.txt'
@@ -151,7 +194,8 @@ def run(root, output, diagnose=False):
         mols.append(mol)
         names.append(result.name)
     for row, mol, parsed in zip(rows, mols, opsin(names), strict=True):
-        row['raw_OPSIN_graph'] = parsed is not None and canonical(mol) == canonical(parsed)
+        row['raw_OPSIN_graph'] = parsed is not None and same_graph(mol, parsed)
+        row['other_kekule_form'] = row['raw_OPSIN_graph'] and canonical(mol) != canonical(parsed)
         row['formula'] = parsed is not None and rdMolDescriptors.CalcMolFormula(mol, separateIsotopes=True) == rdMolDescriptors.CalcMolFormula(parsed, separateIsotopes=True)
     inputs = [case['smiles'] for case in cases]
     batched = nispo.smiles_to_iupac_batch(inputs, timeout_seconds=None)
@@ -177,7 +221,7 @@ def run(root, output, diagnose=False):
     failures.extend((difference['id'] or 'batch-output-count' for difference in differences))
     if len(default) != len(cases):
         failures.append('default-batch-output-count')
-    report = dict(source_root=str(root.resolve()), total=len(rows), counts={k: sum((r[k] for r in rows)) for k in flags}, source_total=sum((r['source_name'] is not None for r in rows)), source_matches=sum((r['source_name'] is True for r in rows)), class_total=sum((r['source_class'] is not None for r in rows)), class_matches=sum((r['source_class'] is True for r in rows)), parent_total=sum((r['source_parent'] is not None for r in rows)), parent_matches=sum((r['source_parent'] is True for r in rows)), prefix_total=sum((r['source_prefix'] is not None for r in rows)), prefix_matches=sum((r['source_prefix'] is True for r in rows)), preferred_status_counts=dict(Counter((r['preferred_status'] for r in rows))), batch_parity=not differences, batch_parity_scope='completed full naming; timeout_seconds=None', batch_differences=differences, default_batch_contract=default_contract, default_batch_result_count=len(default), default_batch_extra_results=[_default_result(result, '') for result in default[len(cases):]], default_batch_runtime_limited=sum((row['default_result']['runtime_limited'] for row in rows)), default_runtime_events=runtime_events, failures=list(dict.fromkeys(failures)), rows=rows)
+    report = dict(source_root=str(root.resolve()), total=len(rows), counts={k: sum((r[k] for r in rows)) for k in flags}, other_kekule_forms=sum((r['other_kekule_form'] for r in rows)), source_total=sum((r['source_name'] is not None for r in rows)), source_matches=sum((r['source_name'] is True for r in rows)), class_total=sum((r['source_class'] is not None for r in rows)), class_matches=sum((r['source_class'] is True for r in rows)), parent_total=sum((r['source_parent'] is not None for r in rows)), parent_matches=sum((r['source_parent'] is True for r in rows)), prefix_total=sum((r['source_prefix'] is not None for r in rows)), prefix_matches=sum((r['source_prefix'] is True for r in rows)), preferred_status_counts=dict(Counter((r['preferred_status'] for r in rows))), batch_parity=not differences, batch_parity_scope='completed full naming; timeout_seconds=None', batch_differences=differences, default_batch_contract=default_contract, default_batch_result_count=len(default), default_batch_extra_results=[_default_result(result, '') for result in default[len(cases):]], default_batch_runtime_limited=sum((row['default_result']['runtime_limited'] for row in rows)), default_runtime_events=runtime_events, failures=list(dict.fromkeys(failures)), rows=rows)
     check_nispo_scope(root)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + '\n')
