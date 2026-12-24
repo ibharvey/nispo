@@ -910,6 +910,7 @@ _LIGATED_HETERO_UNIT = re.compile(
     r"(?!(?:di|tri|tetra)?(?:silyl|germyl|stannyl|plumbyl|boranyl|phosphanyl|arsanyl|stibanyl)$)"
     r".+(?:silyl|germyl|stannyl|plumbyl|boranyl|phosphanyl|arsanyl|stibanyl|iodanyl|phosphoryl|phosphorothioyl"
     r"|(?:sulf|selen)(?:inyl|onyl|inothioyl|onothioyl|onodithioyl)|thiosulfo|oxyamino|ylideneamino)$")
+_POLYCHALCOGEN = re.compile(r'yl(?:tri|tetra|penta|hexa|hepta)(?:sulf|sel|tell)anyl$')
 
 
 @lru_cache(maxsize=32768)
@@ -920,6 +921,8 @@ def _is_composite_substituent_name(name: str) -> bool:
     # derivatives still take the compound-prefix enclosure path below.
     if name in {"acetyl", "benzoyl", "formyl"}:
         return False
+    if _POLYCHALCOGEN.search(name):
+        return True
     if name.endswith("hydrazinylidene") and name != "hydrazinylidene":
         # A prefix on hydrazinylidene is part of one compound substituent,
         # even when its complete spelling contains no internal locant.
@@ -995,9 +998,18 @@ def _is_composite_substituent_name(name: str) -> bool:
         return True
     if name.endswith(("acetyl", "benzoyl", "formyl")):
         return True
-    if _substituted_heteroatom_prefix(name):
+    if _substituted_heteroatom_prefix(name) or _SUBSTITUTED_HYDRIDE_PREFIX.fullmatch(name):
         return True
     return name.endswith("amino") and _has_leading_multiplier(name)
+
+
+# P-16.5.1.1: silyl, phosphanyl, sulfonyl, phosphorothioyl and the like are
+# compound prefixes once they carry a substituent or an a parent hydride.
+_SUBSTITUTED_HYDRIDE_PREFIX = re.compile(
+    r"[a-z]*(?:yl|oxy|amino|ylidene|imino|hydroxy|oxo|fluoro|chloro|bromo|iodo|cyano|cyanato|azido|ane)"
+    r"(?:silyl|germyl|stannyl|plumbyl|phosphanyl|arsanyl|stibanyl|bismuthanyl|boranyl|hydrazinyl|"
+    r"sulfamoyl|sulf(?:on|in)(?:yl|othioyl|oselenoyl|imidoyl)|phosph(?:or|on|in)(?:yl|oyl|othioyl|oselenoyl)|"
+    r"arsoryl|arsinoyl|stiboryl|(?<=ane)(?:selen|tellur|thi)oyl|(?<=ylidene)amino)")
 
 
 _HETEROATOM_PREFIX_ENDINGS = ('sulfanyl', 'selanyl', 'tellanyl', 'sulfinyl', 'sulfonyl',
@@ -1015,7 +1027,8 @@ def _substituted_heteroatom_prefix(name: str) -> bool:
     for ending in _HETEROATOM_PREFIX_ENDINGS:
         if name.endswith(ending) and len(name) > len(ending):
             head = name[:-len(ending)]
-            return head.endswith(('yl', 'oxy', 'amino', 'oxalo')) and head not in {'carbonyl', 'sulfonyl', 'sulfinyl'}
+            return (head.endswith(('yl', 'oxy', 'amino', 'oxalo', 'phosphono', 'arsono', 'stibono', 'borono', 'sulfo'))
+                    and head not in {'carbonyl', 'sulfonyl', 'sulfinyl'})
     return False
 
 

@@ -7748,6 +7748,8 @@ def _hydrazone_ylidene_name(mol, carbon_idx: int, nitrogen_idx: int) -> str:
         name = _simple_or_branch_prefix(mol, substituents[0], carbon_idx)
         if name == "1-oxo-2-oxaethyl":
             return "carboxymethylidene"
+        if name and name.isalpha() and name.endswith(("yldiazenyl", "ylhydrazinyl")):
+            name = f"({name})"
         return name + "methylidene" if name and not name.endswith("ylidene") else name
     if len(substituents) == 2:
         names = [_simple_or_branch_prefix(mol, idx, carbon_idx) for idx in substituents]

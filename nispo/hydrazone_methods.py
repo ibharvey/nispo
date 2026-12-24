@@ -480,7 +480,7 @@ def _hydrazine_end(mol, Chem, site, parent):
         root = atom.GetIdx()
         if root in mapping:
             continue
-        if atom.GetAtomicNum() != 6 or _order(mol, root, second) != 1:
+        if atom.GetAtomicNum() != 6 or _order(mol, root, second) != 1 and parent != 'hydrazinylidene':
             return None
         word, atoms = mapped_general_branch(mol, Chem, root, second)
         if not word or atoms & occupied or site.carbon in atoms:

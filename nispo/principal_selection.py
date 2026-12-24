@@ -39,6 +39,7 @@ from .naming_result import SelectionLimitation
 # P-51 search. A decline leaves multiplication/replacement eligibility intact.
 PRINCIPAL_SELECTION_STAGES = (
     ("phane-parent-method", "_phane_parent_method"),
+    ("heteroatom-class-method", "_heteroatom_class_method"),
     ("centre-operation-method", "_centre_operation_method"),
     ("native-ocene-parent-method", "_native_ocene_parent_method"),
     ("preferred-functional-class-method", "_preferred_functional_class_method"),
@@ -118,6 +119,7 @@ PRINCIPAL_SELECTION_STAGES = (
 )
 
 _ION_COMPONENT_STAGES = frozenset({
+    'heteroatom-class-method',
     'centre-operation-method',
     'preferred-functional-class-method',
     'full-bluebook-frontier',
@@ -2072,6 +2074,22 @@ class PrincipalSelectionPipeline:
             stage, PrincipalRequirement('centre-operation'),
             output_name=decision.name,
             direct_route='centre_operation:' + decision.rule)
+
+    def _heteroatom_class_method(self, b, stage):
+        """P-67 and P-68: acids and hydrides whose parent is not carbon."""
+        from .heteroatom_classes import select
+
+        decision = select(b.mol, b.Chem)
+        if decision is None:
+            return None
+        if b.ctx.telemetry is not None:
+            b.ctx.telemetry.naming_method_selected_rule[decision.rule] += 1
+        return PrincipalDecision(
+            stage, PrincipalRequirement('heteroatom-class',
+                tuple(sorted(decision.principal_centers)), decision.method),
+            output_name=decision.name,
+            direct_route='heteroatom_class:' + decision.rule,
+            atom_locants=decision.atom_locants, comparison=decision)
 
     def _linear_phane_parent_method(self, b, stage):
         from .linear_phane_methods import linear_phane_frontier

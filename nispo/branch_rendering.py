@@ -1181,7 +1181,7 @@ def _dihaloboryl_prefix(mol, idx: int, parent_idx: int) -> PrefixCandidate | Non
     symbols = [mol.GetAtomWithIdx(nidx).GetSymbol() for nidx in halogens]
     if len(set(symbols)) != 1:
         return None
-    text = MULT[2] + HALO[symbols[0]] + "boryl"
+    text = MULT[2] + HALO[symbols[0]] + "boranyl"
     return _prefix_candidate(text, {idx, *halogens}, idx, parent_idx, "dihaloboryl")
 
 

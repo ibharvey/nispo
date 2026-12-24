@@ -293,6 +293,12 @@ def nitrogen_chain_prefix(mol, root, blocked):
             or any(a.GetFormalCharge() or a.GetIsotope() for a in mol.GetAtoms())
             or any(int(mol.GetBondBetweenAtoms(a, b).GetStereo()) for a, b in zip(unit, unit[1:]))):
         return ""
+    if mol.GetAtomWithIdx(root).GetAtomicNum() == 6 and not mol.GetAtomWithIdx(blocked).IsInRing():
+        return ""                   # this carbon atom belongs to a longer chain
+    # A triazene is numbered from its free valence (P-31.1.4.2.4).
+    reverse = len(unit) == 3 and unit.index(root) == 2
+    if reverse:
+        unit = unit[::-1]
     prefixes = []
     for position, host in enumerate(unit, 1):
         for neighbor in mol.GetAtomWithIdx(host).GetNeighbors():
@@ -303,5 +309,5 @@ def nitrogen_chain_prefix(mol, root, blocked):
             if not text:
                 return ""
             prefixes.append((str(position), text))
-    stem = "formazan" if len(unit) == 5 else "triaz-1-en"
+    stem = "formazan" if len(unit) == 5 else "triaz-2-en" if reverse else "triaz-1-en"
     return _format(prefixes) + f"{stem}-{unit.index(root) + 1}-yl"

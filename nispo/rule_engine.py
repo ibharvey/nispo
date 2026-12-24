@@ -553,8 +553,28 @@ class NamingEngine:
     @placement_proof_scope()
     def _name_or_general(self, mol, *, telemetry=None, result_state=None):
         """Keep preferred selection and general-name availability separate."""
+        if mol.GetNumAtoms() == 1 and not _GENERAL_DELIVERY_DEPTH.get():
+            from .centre_parents import mononuclear_onium
+            onium = mononuclear_onium(mol)
+            if onium:
+                _record_direct_route(telemetry, 'mononuclear-onium')
+                return onium
+        if mol.GetNumAtoms() == 2 or len(self._Chem.GetMolFrags(mol)) > 1:
+            from .adduct_names import adduct_name, is_carbon_monoxide
+            if is_carbon_monoxide(mol):
+                return 'carbon monoxide'
+            if not mol.NeedsUpdatePropertyCache():
+                adduct = adduct_name(mol, self._Chem, self.name)
+                if adduct:
+                    _record_general_construction(
+                        result_state, 'general:component-citation', 'general-construction', 'P-14.8',
+                        'Each component of the adduct is named separately.')
+                    return adduct
         if not mol.NeedsUpdatePropertyCache() and mol.HasSubstructMatch(derivative_query(self._Chem)):
             method, protected = derivative_decision(mol, self._Chem)
+            if method is None and protected:
+                from .heteroatom_classes import select as heteroatom_class
+                method = heteroatom_class(mol, self._Chem)
             if method:
                 return _commit_functional_method(mol, method, 'halogen-acid-derivative',
                                                  telemetry=telemetry, result_state=result_state)

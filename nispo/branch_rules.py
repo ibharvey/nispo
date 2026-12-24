@@ -188,6 +188,10 @@ def _branch_prefix_text(
 
     in_progress.add(key)
     try:
+        prefix = _hydride_chain_prefix(mol, idx, parent_idx)
+        if prefix:
+            cache[key] = prefix
+            return prefix
         simple_external_prefix_missed = assume_simple_external_prefix_miss
         if not assume_simple_external_prefix_miss:
             prefix = simple_external_prefix(mol, idx, parent_idx)
@@ -270,6 +274,32 @@ def _branch_prefix_text(
         return prefix
     finally:
         in_progress.discard(key)
+
+
+def _has_rare_ring_element(mol) -> bool:
+    cache = mol_cache_dict(mol, "rare_ring_elements")
+    if "any" not in cache:
+        cache["any"] = any(a.IsInRing() and a.GetAtomicNum() not in (6, 7, 8, 16)
+                           for a in mol.GetAtoms())
+    return cache["any"]
+
+
+def _hydride_chain_prefix(mol, idx: int, parent_idx: int) -> str:
+    """P-68.2, P-68.3: lambda hydride, phosphinothioyl and hydrazinyl prefixes."""
+    root = mol.GetAtomWithIdx(idx)
+    number = root.GetAtomicNum()
+    if root.IsInRing():
+        if not _has_rare_ring_element(mol):
+            return ""
+        from .heteroelement_rings import ring_prefix
+
+        return ring_prefix(mol, Chem, idx, parent_idx)
+    if number not in (7, 15, 33, 51, 83) or number == 7 and not any(
+            n.GetAtomicNum() == 7 and n.GetIdx() != parent_idx for n in root.GetNeighbors()):
+        return ""
+    from .heteroatom_prefixes import preferred_hydride_prefix
+
+    return preferred_hydride_prefix(mol, Chem, idx, parent_idx)
 
 
 def _nitrogen_chain_prefix(mol, idx: int, parent_idx: int) -> str:

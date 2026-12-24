@@ -57,7 +57,8 @@ _PREFIX = {
 _NUMERAL = {
     2: "di", 3: "tri", 4: "tetra", 5: "penta", 6: "hexa", 7: "hepta", 8: "octa", 9: "nona",
     10: "deca", 11: "undeca", 12: "dodeca", 13: "trideca", 14: "tetradeca", 15: "pentadeca",
-    16: "hexadeca", 17: "heptadeca", 18: "octadeca", 19: "nonadeca", 20: "icosa",
+    16: "hexadeca", 17: "heptadeca", 18: "octadeca", 19: "nonadeca", 20: "icosa", 21: "henicosa", 22: "docosa", 23: "tricosa", 24: "tetracosa", 25: "pentacosa",
+    26: "hexacosa", 27: "heptacosa", 28: "octacosa", 29: "nonacosa", 30: "triaconta",
 }
 _SUBVALENT = {"B": 1, "Al": 1, "Ga": 1, "In": 1, "Tl": 1, "Si": 2, "Ge": 2, "Sn": 2, "Pb": 2}
 
@@ -162,6 +163,8 @@ def heterane_parent_hydride_name(mol):
         if n not in _NUMERAL:
             return None
         name = _NUMERAL[n] + _HYDRIDE[symbol][0]
+        if symbol == "B":
+            return f"{name}({n + 2})" if not lam else None     # P-68.1.1.2
         return f"{lam}-{name}" if lam else name
 
     if len(elements) == 2:
@@ -179,6 +182,8 @@ def heterane_parent_hydride_name(mol):
             ending = _A_TERM[y][:-1] + "ane"
             name = _NUMERAL[count] + _elide(_A_TERM[x], ending) + ending
             return f"{lam}-{name}" if lam else name
+        if n == 2 and "N" in elements and "B" in elements and not lam:
+            return "boranamine"             # P-62.2.1.1.2
         return _terminal_substituent_name(symbols, bondings)
     return None
 

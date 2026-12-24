@@ -517,3 +517,22 @@ def test_aminylidene_loses_both_hydrogens_of_the_named_amine(name, graph, assert
     '4-aminocyclohexan-1-aminylidene', 'N-methylcyclopentanaminylidene', 'cyclopentanaminyliden'])
 def test_ambiguous_or_impossible_aminylidene_is_declined(name, assert_graphs):
     assert assert_graphs.parse_names([name]) == ['']
+
+
+@pytest.mark.parametrize('name, parts, expected', [
+    ('exampleic O,O-acid', {'exampleic acid': 'CCP(=O)(O)S'}, 'CCP(O)(O)=S'),
+    ('exampleic O,S-acid', {'exampleic acid': 'CCP(=S)(O)O'}, 'CCP(=O)(O)S'),
+    ('exampleic S,S-acid', {'exampleic acid': 'CCP(=S)(O)O'}, None),
+    ('exampleic O,O-acid', {'exampleic acid': 'CCC(=O)O'}, None),
+    ('example-2-(SO-thioperoxolate)', {'example-2-thiol': 'CC(S)C'}, 'CC(C)S[O-]'),
+    ('example(SO-thioperoxolate)', {'examplethiol': 'SCCS'}, None),
+    ('OO-ethyl phosphonoperoxoate', {'ethyl phosphonate': 'CCO[PH](=O)[O-]'}, 'CCOO[PH](=O)[O-]'),
+    ('ethyl phosphonoperoxoate', {}, None),
+])
+def test_chalcogen_site_letters_fix_one_graph_or_decline(name, parts, expected):
+    from _name_oracles.chalcogen_sites import recover_chalcogen_sites
+    graph = recover_chalcogen_sites(name, parts.get)
+    if expected is None:
+        assert graph is None
+    else:
+        assert Chem.CanonSmiles(graph) == Chem.CanonSmiles(expected)

@@ -1470,7 +1470,10 @@ def _imino_prefix(mol, idx: int, parent_idx: int) -> str:
                     return unit + 'hydrazinylidene'
             ligand = branch_prefix(mol, ligands[0], attached)
             if ligand:
-                return format_prefixes([("2", ligand)]) + "hydrazin-1-ylidene"
+                # One nitrogen atom only can carry the substituent.
+                from ..formatting import enclose_name_unit
+                unit = ligand if ligand.isalpha() and 'carbam' not in ligand else enclose_name_unit(ligand)
+                return unit + "hydrazinylidene"
     if _nitro_branch_predicate(mol, attached, idx):
         return "nitroimino" if _nitroimino_parent_site_supported(mol, parent_idx) else ""
     if mol.GetAtomWithIdx(attached).IsInRing():
@@ -1639,6 +1642,9 @@ def _diazenyl_prefix(mol, idx: int, parent_idx: int) -> str:
         else:
             name = substituent_from_root(mol, didx, nidx)
         if name:
+            from ..formatting import _prefix_needs_parentheses, enclose_name_unit
+            if not name.isalpha() or _prefix_needs_parentheses(name):
+                name = enclose_name_unit(name)
             return name + "diazenyl"
     return ""
 

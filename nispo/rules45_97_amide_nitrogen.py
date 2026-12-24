@@ -343,7 +343,7 @@ def _rebase_component(mol,Chem,record,back,marked,prefixes,*,probe=None,boundari
             principal_kind=old.principal_kind,parent_atoms=frozenset(back[i] for i in old.parent_atoms),
             atom_locants=mapping,prefixes=prefixes)
         if proof is None:return None
-        prefix=enclose_name_unit(text) if text in compound else text
+        prefix=enclose_name_unit(text) if text in compound or '-' in text and text[0] not in '([{' else text
         name=prefix+component.parent
     else:
         name=decorate_component(probe if boundaries else mol,Chem,component)

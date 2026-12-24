@@ -130,6 +130,9 @@ def thiohydroxylamine_decision(mol, Chem):
     if len(ns) != 1 or len(ss) != 1 or any(a.GetAtomicNum() not in {6, 7, 16} for a in mol.GetAtoms()):
         return None
     n, s = ns[0], ss[0]
+    if mol.GetNumHeavyAtoms() == 2 and n.GetTotalNumHs() == 2 and s.GetTotalNumHs() == 1:
+        return _decision(mol, 'thiohydroxylamine', (n.GetIdx(), s.GetIdx()), 'P-68.3.1.1.1.6',
+                         (("thiohydroxylamine", frozenset({n.GetIdx(), s.GetIdx()}), ()),))
     if (n.GetDegree() != 1 or n.GetTotalNumHs(includeNeighbors=True) != 2 or s.GetDegree() != 2
             or mol.GetBondBetweenAtoms(n.GetIdx(), s.GetIdx()) is None
             or mol.GetBondBetweenAtoms(n.GetIdx(), s.GetIdx()).GetBondTypeAsDouble() != 1):

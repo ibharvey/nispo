@@ -202,7 +202,7 @@ _ACID_TO_ACYL = (
     ('carbothioic O-acid', 'carbothioyl'), ('carboselenoic O-acid', 'carboselenoyl'),
     ('carboximidic acid', 'carboximidoyl'), ('carboxylic acid', 'carbonyl'),
     ('thioic O-acid', 'thioyl'), ('selenoic O-acid', 'selenoyl'),
-    ('imidic acid', 'imidoyl'), ('oic acid', 'oyl'),
+    ('imidic acid', 'imidoyl'), ('oic acid', 'oyl'), ('acetic acid', 'acetyl'),
     ('phosphinic acid', 'phosphinoyl'), ('phosphonic acid', 'phosphonoyl'),
     ('sulfonic acid', 'sulfonyl'), ('sulfinic acid', 'sulfinyl'),
 )

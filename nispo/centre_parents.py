@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .formatting import prefix_alphabetization_key
+from .formatting import _simple_locant_yl_prefix, prefix_alphabetization_key
 
 RULE = 'P-70.3/P-71.5/P-72.6/P-73.6'
 MAX_ATOMS = 60
@@ -38,9 +38,10 @@ _ATOM_RANK = {z: i for i, z in enumerate(
     (7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81, 8, 16, 34, 52,
      9, 17, 35, 53, 6))}
 # Hantzsch-Widman and replacement term order (P-22.2.2, P-15.4.1.2).
-_A_TERMS = {8: 'oxa', 16: 'thia', 34: 'selena', 52: 'tellura', 7: 'aza',
+_A_TERMS = {53: 'ioda', 8: 'oxa', 16: 'thia', 34: 'selena', 52: 'tellura', 7: 'aza',
             15: 'phospha', 33: 'arsa', 51: 'stiba', 83: 'bisma', 14: 'sila',
-            32: 'germa', 50: 'stanna', 82: 'plumba', 5: 'bora'}
+            32: 'germa', 50: 'stanna', 82: 'plumba', 5: 'bora', 13: 'aluma', 31: 'galla', 49: 'inda',
+            81: 'thalla'}
 _COUNT = {2: 'di', 3: 'tri', 4: 'tetra', 5: 'penta', 6: 'hexa', 7: 'hepta',
           8: 'octa', 9: 'nona', 10: 'deca'}
 _BIS = {2: 'bis', 3: 'tris', 4: 'tetrakis'}
@@ -48,10 +49,18 @@ _YL = {1: 'yl', 2: 'ylidene', 3: 'ylidyne'}
 _CONTRACTING = {6, 14, 32, 50, 82}
 
 
+# P-72.2.2.2.2: anions of peroxols, by the bound and the terminal chalcogen.
+_PEROXOLATES = {
+    (8, 8): 'peroxolate', (16, 16): 'dithioperoxolate', (34, 34): 'diselenoperoxolate',
+    (52, 52): 'ditelluroperoxolate', (8, 16): 'OS-thioperoxolate', (16, 8): 'SO-thioperoxolate',
+    (8, 34): 'OSe-selenoperoxolate', (34, 8): 'SeO-selenoperoxolate',
+    (8, 52): 'OTe-telluroperoxolate', (52, 8): 'TeO-telluroperoxolate',
+    (16, 34): 'SSe-selenothioperoxolate', (34, 16): 'SeS-selenothioperoxolate'}
 # P-72.7(e): order of the anionic suffixes, that of the acids and hydroxy
 # compounds they come from (P-41).
 _ATE = {'oate': 0, 'carboxylate': 0, 'sulfonate': 1, 'phosphonate': 2,
-        'olate': 3, 'thiolate': 4}
+        'olate': 3, 'thiolate': 4, 'carboximidate': 0, 'imidate': 0,
+        **{word: 3 for word in _PEROXOLATES.values()}}
 
 
 class Declined(Exception):
@@ -324,14 +333,23 @@ class Namer:
         return False
 
     def _ring_lambda_cations(self):
-        """P-73.4: a spiro phosphorus, arsenic or antimony cation has four ring
-        bonds, so the parent needs the lambda-5 state and loses a hydride."""
+        """P-73.3, P-73.4: a ring heteroatom holding more ring bonds than its
+        standard bonding number has no hydrogen to add to. The parent takes
+        the lambda state two units higher and loses a hydride ion."""
         for i, centre in list(self.centres.items()):
-            if (centre.ium and not centre.yl and not centre.lam and self.z(i) in (15, 33, 51)
-                    and i in self.ring_atoms
-                    and sum(self.order(i, n) for n in self.neighbours[i]
-                            if n in self.ring_atoms) == 4):
-                self.centres[i] = Centre(i, ylium=1, lam=5)
+            number = self.z(i)
+            standard = _VALENCE.get(number, 0)
+            if (not centre.ium or centre.yl or centre.lam or i not in self.ring_atoms
+                    or number not in (7, 8, 15, 16, 17, 33, 34, 35, 51, 52, 53, 83)):
+                continue
+            around = [n for n in self.neighbours[i] if n in self.ring_atoms
+                      and self.kek.GetBondBetweenAtoms(i, n).IsInRing()]
+            bonds = sum(self.order(i, n) for n in around)
+            if bonds != standard + 1 or standard == 3 and len(around) < 3:
+                continue
+            if standard == 2 and len(around) != 2:
+                continue        # a bridgehead sulfur takes the ium suffix
+            self.centres[i] = Centre(i, ylium=1, lam=standard + 2)
 
     def _check_groups(self):
         """Leave centres that belong to acid, amide, imine and amidine names
@@ -405,7 +423,7 @@ class Namer:
                 c.ium and self.z(c.idx) == 7 and any(
                     self.z(n) == 7 and any(self._acyl_carbon(m) for m in self.neighbours[n])
                     for n in self.neighbours[c.idx]) for c in self.centres.values()):
-            raise Declined      # hydrazidium names (P-73.1.2.1)
+            return self._hydrazidium()
         if len(self.centres) == 1:
             i, centre = next(iter(self.centres.items()))
             if centre.ium and centre.yl and self.z(i) == 7 and any(
@@ -433,6 +451,37 @@ class Namer:
             if ring <= group[0].atoms:
                 rows += other._rows(scope, None, frozenset(group[0].atoms), len(group[0].suffixes))
         return min(rows)[1]
+
+    def _hydrazidium(self):
+        """P-73.1.2.1: a cation centred on the terminal nitrogen atom of an
+        unsubstituted hydrazide, with every other substituent on it."""
+        from .centre_operations import _engine_name
+        if len(self.centres) != 1:
+            raise Declined
+        (i, centre), = self.centres.items()
+        near = [n for n in self.neighbours[i] if self.z(n) == 7]
+        if centre.ium != 1 or centre.yl or centre.lam or i in self.ring_atoms or len(near) != 1:
+            raise Declined
+        if any(self.order(i, n) != 1 for n in self.neighbours[i]) or near[0] in self.ring_atoms:
+            raise Declined
+        keep = self.side(near[0], i)
+        if self.hydrogens(near[0]) != 1 or any(self.z(k) not in (6, 7, 8) for k in keep):
+            raise Declined
+        fragment, index = self._fragment(keep, near[0], None)
+        graph = self.Chem.RWMol(fragment)
+        host = graph.GetAtomWithIdx(index[near[0]])
+        host.SetNumRadicalElectrons(0)
+        amine = self.Chem.Atom(7)
+        amine.SetNumExplicitHs(2)
+        amine.SetNoImplicit(True)
+        graph.AddBond(index[near[0]], graph.AddAtom(amine), self.Chem.BondType.SINGLE)
+        parent = graph.GetMol()
+        self.Chem.SanitizeMol(parent)
+        text = _engine_name(parent)
+        if not re.fullmatch('[a-z]+hydrazide', text) or re.search(r'yl|oxy|amino|oxo', text):
+            raise Declined
+        prefixes = [("N'", self.prefix(n, i)) for n in self.neighbours[i] if n != near[0]]
+        return cite(prefixes, True) + text[:-1] + "-N'-ium"
 
     def _rows(self, scope, root, atoms, suffixes):
         """Renderings of the same parent for another drawing of its charge."""
@@ -685,6 +734,9 @@ class Namer:
             return None
         if centre is not None or n in self.ring_atoms:
             return None
+        peroxolate = self._peroxolate(site, n)
+        if peroxolate is not None:
+            return peroxolate
         amide = self._carboxamide(site, n)
         if amide is not None:
             return amide
@@ -693,6 +745,18 @@ class Namer:
             return None
         word, group, oxygen = acid
         return Suffix(word, group, site, oxygen)
+
+    def _peroxolate(self, site, n):
+        others = [m for m in self.neighbours[n] if m != site]
+        if self.z(site) != 6 or len(others) != 1 or self._acyl_carbon(site):
+            return None
+        end = others[0]
+        word = _PEROXOLATES.get((self.z(n), self.z(end)))
+        centre = self.centres.get(end)
+        if word is None or centre is None or centre.ide != 1 or centre.yl or centre.lam \
+                or len(self.neighbours[end]) != 1:
+            return None
+        return Suffix(word, frozenset({n, end}), site, end, True)
 
     def _chain_acid(self, idx):
         """A carboxylate carbon that can end a carbon chain."""
@@ -728,15 +792,22 @@ class Namer:
         """A carboxylate or sulfonate group at ``idx``: (suffix, atoms, O)."""
         number = self.z(idx)
         others = [m for m in self.neighbours[idx] if m != parent]
-        if number not in (6, 16) or any(self.z(m) != 8 or len(self.neighbours[m]) != 1 for m in others):
+        if number not in (6, 16) or any(
+                self.z(m) not in (7, 8) or len(self.neighbours[m]) != 1 for m in others):
             return None
         oxo = [m for m in others if self.order(idx, m) == 2 and m not in self.centres]
+        if [self.z(m) for m in oxo] == [7] and number == 6 and self.hydrogens(oxo[0]) == 1:
+            word = 'carboximidate'
+        elif any(self.z(m) != 8 for m in others):
+            return None
+        else:
+            word = 'carboxylate'
         anionic = [m for m in others if m in self.centres and self.centres[m].ide == 1
                    and not self.centres[m].yl]
         if len(anionic) != 1 or len(oxo) + 1 != len(others):
             return None
         if number == 6 and len(oxo) == 1:
-            return 'carboxylate', frozenset({idx, *others}), anionic[0]
+            return word, frozenset({idx, *others}), anionic[0]
         if number == 16 and len(oxo) == 2:
             return 'sulfonate', frozenset({idx, *others}), anionic[0]
         return None
@@ -756,7 +827,11 @@ class Namer:
             ends = [i for i in path if acids[i]]
             if len(path) < 2 or not ends or any(i not in (path[0], path[-1]) for i in ends):
                 continue
-            suffixes = tuple(Suffix('oate', acids[i][1] - {i}, i, acids[i][2]) for i in ends)
+            words = {acids[i][0] for i in ends}
+            if len(words) != 1:
+                continue
+            word = 'imidate' if words == {'carboximidate'} else 'oate'
+            suffixes = tuple(Suffix(word, acids[i][1] - {i}, i, acids[i][2]) for i in ends)
             for row in self._chain_skeletons(path, 6, None):
                 yield Candidate(row, frozenset(path), suffixes)
 
@@ -941,7 +1016,7 @@ class Namer:
         for name, locants, mancude, enes, lam_ok in rows:
             lam = {i: self.centres[i].lam for i in core if i in self.centres and self.centres[i].lam}
             lam.update((i, bonds) for i, bonds in self.raised.items() if i in core)
-            if any(i not in self.centres for i in core
+            if any(i not in self.centres and i not in self.raised for i in core
                    if self._ring_valence(i, core) > _VALENCE.get(self.z(i), 0)):
                 continue
             numbers = [self.z(i) for i in core]
@@ -962,9 +1037,19 @@ class Namer:
                                             and name.startswith('cyclo')) else ''
                 yield Skeleton(**base, unsaturated=tuple(map(str, enes)), contraction=contraction)
                 continue
-            if lam:
+            if any(c not in self.raised and not self._raised_cation(c) for c in lam):
                 continue
-            yield from self._hydrogen_states(base, core, locants, root)
+            retained = self._retained_ylium(name, core)
+            for state in self._hydrogen_states(base, core, locants, root):
+                if retained and not (state.indicated or state.added or state.hydro):
+                    state.contraction = retained
+                yield state
+
+    def _retained_ylium(self, name, core):
+        """P-73.3.2: pyrylium, xanthylium and their chalcogen analogues."""
+        match = re.fullmatch(r'(?:\d+λ4-)?((?:thio|seleno|telluro)?(?:pyr(?=an)|xanth(?=ene)))(?:an|ene)', name)
+        return match.group(1) if match and any(
+            i in self.centres and self.centres[i].lam == 4 for i in core) else ''
 
     def ring_count(self, core):
         return sum(1 for r in self.mol.GetRingInfo().AtomRings() if set(r) <= core)
@@ -977,6 +1062,10 @@ class Namer:
         eligible = {i for i in core if self.z(i) in (6, 7, 14, 15, 33, 5, 32, 50, 51, 82, 83)
                     and not (self.z(i) in (7, 15, 33, 51, 83) and self._ring_valence(i, core) == 3
                              and sum(n in core for n in self.neighbours[i]) == 3)}
+        eligible |= {i for i in core if i in self.raised and self.z(i) in (16, 34, 52, 17, 35, 53)
+                     and self.raised[i] - sum(n in core for n in self.neighbours[i]) in (1, 2)}
+        eligible |= {i for i in core if self._raised_cation(i) and self.z(i) not in (17, 35, 53)
+                     and sum(n in core for n in self.neighbours[i]) < 4}
         adjacent = {i: [n for n in self.neighbours[i] if n in eligible] for i in eligible}
         paired = {i for i in eligible for n in adjacent[i] if self.order(i, n) == 2}
         free = eligible - paired
@@ -1022,8 +1111,15 @@ class Namer:
         if not sites or extra == 2 and len(sites) == 2:
             yield Skeleton(**base, hydro=_loc_list(map(loc, free)))
 
+    def _raised_cation(self, idx):
+        """A lambda heteroatom whose extra hydrogen is the one removed."""
+        centre = self.centres.get(idx)
+        return centre is not None and bool(centre.ylium and centre.lam)
+
     def _loses_hydrogen(self, idx, root):
         centre = self.centres.get(idx)
+        if self._raised_cation(idx):
+            return False
         return (root is not None and root[0] == idx
                 or centre is not None and bool(centre.ylium or centre.ide or centre.yl))
 
@@ -1052,6 +1148,9 @@ class Namer:
         saturated = all(self.order(a, b) == 1 for a in order for b in self.neighbours[a] if b in core)
         overloaded = [a for a in order if valences[a] > _VALENCE.get(self.z(a), 0)]
         found = False
+        if overloaded and not saturated:
+            yield from self._lambda_ring_numberings(core, order, index)
+            return
         if not overloaded:
             from .mapped_ring_parents import skeletons
             try:
@@ -1085,9 +1184,63 @@ class Namer:
             for name, locants in self._monocycle_numberings(core, saturated):
                 yield name, locants, None if saturated else True, (), True
             return
+        if self.ring_count(core) == 2 and not overloaded:
+            rows = tuple(self._benzo_numberings(core))
+            yield from rows
+            if rows:
+                return
+        if not overloaded:
+            rows = self._fused_numberings(core)
+            for name, locants in rows:
+                yield name, locants, True, (), True
+            if rows:
+                return
         if not saturated:
             return
         yield from self._replacement_numberings(core, order, model, overloaded)
+
+    def _lambda_ring_numberings(self, core, order, index):
+        """Numberings of the mancude ring drawn with standard bonding numbers;
+        the lambda atoms are marked on the resulting name."""
+        from .mapped_ring_parents import skeletons
+        Chem = self.Chem
+        for a in order:
+            if self._ring_valence(a, core) > _VALENCE.get(self.z(a), 0) \
+                    and not self._raised_cation(a) and a not in self.raised:
+                return
+        degree = {a: sum(n in core for n in self.neighbours[a]) for a in order}
+        if max(degree.values()) > 3 or any(self.z(a) in (9, 17, 35, 53) for a in order):
+            return
+        spare = {a for a in order if _VALENCE.get(self.z(a), 0) > degree[a]}
+        adjacent = {a: [n for n in self.neighbours[a] if n in spare] for a in spare}
+        pairs = _maximum_pairs(adjacent)
+        graph = Chem.RWMol()
+        for a in order:
+            atom = Chem.Atom(self.z(a))
+            atom.SetNumExplicitHs(_VALENCE[self.z(a)] - degree[a]
+                                  - sum(a in pair for pair in pairs))
+            atom.SetNoImplicit(True)
+            graph.AddAtom(atom)
+        for bond in self.kek.GetBonds():
+            a, b = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+            if a in index and b in index:
+                graph.AddBond(index[a], index[b], Chem.BondType.DOUBLE
+                              if frozenset((a, b)) in pairs else Chem.BondType.SINGLE)
+        try:
+            mol = graph.GetMol()
+            Chem.SanitizeMol(mol)
+            rows = tuple(skeletons(mol, Chem, frozenset(range(len(order)))))
+        except (ValueError, RuntimeError, KeyError):
+            rows = ()
+        found = False
+        for row in rows:
+            if row[5] or len(row) > 8:
+                continue
+            found = True
+            yield row[0], {order[i]: str(l) for i, l in zip(row[1], row[2])}, True, (), True
+        if not found and self.ring_count(core) == 1 and len(order) <= 10:
+            for name, locants in self._monocycle_numberings(core, False):
+                yield name, locants, True, (), True
 
     def _ring_enes(self, locants):
         """Double bond locants of a monocycle, its closing bond as 1(n)."""
@@ -1129,6 +1282,61 @@ class Namer:
             if name:
                 yield name, {a: str(i + 1) for i, a in enumerate(sequence)}
 
+    def _fused_numberings(self, core):
+        from .rare_ring_fusion import fused_numberings
+        if all(self.z(i) in (6, 7, 8, 16) for i in core) or any(
+                self.z(i) not in (6, *_A_TERMS) for i in core):
+            return ()
+        rings = [r for r in self.mol.GetRingInfo().AtomRings() if set(r) <= core]
+
+        def ring_name(numbers):
+            from .ring_state_parent import _hw_name
+            return _hw_name(tuple(numbers), False) if set(numbers) <= {6, 7, 8, 16, 34, 52} \
+                else _hantzsch_widman(numbers, False)
+        return fused_numberings({i: self.z(i) for i in core}, self.neighbours, rings, ring_name)
+
+    def _benzo_numberings(self, core):
+        """P-25.2.2.4: a benzene ring fused to one heteromonocycle."""
+        rings = [set(r) for r in self.mol.GetRingInfo().AtomRings() if set(r) <= core]
+        shared = rings[0] & rings[1]
+        if len(shared) != 2 or any(self.z(i) != 6 for i in shared):
+            return
+        best, out = None, []
+        ranks = list(_A_TERMS)
+        for benzo, hetero in (rings, rings[::-1]):
+            if len(benzo) != 6 or any(self.z(i) != 6 for i in benzo) or not 5 <= len(hetero) <= 10:
+                continue
+            for first in shared:
+                other = next(iter(shared - {first}))
+                path = [next(n for n in self.neighbours[first] if n in hetero - shared)]
+                while len(path) < len(hetero) - 2:
+                    path.append(next(n for n in self.neighbours[path[-1]]
+                                     if n in hetero - shared and n not in path))
+                far = [next(n for n in self.neighbours[other] if n in benzo - shared)]
+                while len(far) < 4:
+                    far.append(next(n for n in self.neighbours[far[-1]]
+                                    if n in benzo - shared and n not in far))
+                size = len(path)
+                locants = {a: str(i + 1) for i, a in enumerate(path + far)}
+                locants[other], locants[first] = f'{size}a', f'{size + 4}a'
+                placed = [(ranks.index(self.z(a)), i + 1) for i, a in enumerate(path) if self.z(a) != 6]
+                key = (tuple(i for _, i in placed), tuple(sorted(placed)))
+                if not placed:
+                    continue
+                if best is None or key < best:
+                    best, out = key, []
+                if key == best:
+                    # The ring name follows the element order, not its own locants.
+                    numbers = [self.z(a) for a in path] + [6, 6]
+                    ring = _hantzsch_widman(numbers, False)
+                    stem = re.sub(r'^[\d,]+-', '', ring)
+                    where = ','.join(str(i) for _, i in sorted(placed))
+                    joint = 'benz' if stem[0] in 'aeiou' else 'benzo'
+                    name = _RETAINED_BENZO.get((where, stem)) or f'{where}-{joint}{stem}'
+                    out.append((name, locants))
+        for name, locants in out:
+            yield name, locants, True, (), True
+
     def _replacement_numberings(self, core, order, model, overloaded):
         """Saturated bicyclic and spiro hydrocarbons with 'a' prefixes."""
         from .mapped_ring_parents import skeletons
@@ -1140,7 +1348,7 @@ class Namer:
             if centre is None or self._ring_valence(a, core) != 4:
                 return
             if not (centre.uide and self.z(a) == 5 or centre.ium and self.z(a) == 7
-                    or centre.ylium and centre.lam == 5):
+                    or centre.lam == 5 and (centre.ylium or centre.uide)):
                 return
         try:
             rows = tuple(skeletons(model(lambda a: 6), self.Chem, frozenset(range(len(order)))))
@@ -1266,6 +1474,15 @@ class Namer:
                    and skeleton.kind == 'chain' and len(skeleton.locants) == 2
                    and (total == 1 or sum(1 for v in ops.values() if v) == 1
                         and len(set(sum(ops.values(), []))) == 2))
+        # P-31.1.4.3.4: both atoms of the chain carry the only operation.
+        both = (not prefixes and free == 0 and not suffixes
+                              and skeleton.kind == 'chain' and len(skeleton.locants) == 2
+                              and [len(set(v)) for v in ops.values() if v] == [2]
+                              and total == 2 and skeleton.unsaturated == ('1',))
+        # A single centre inside a completely substituted chain.
+        full = (total == 1 and not ops['ium'] and free == 0 and skeleton.kind == 'chain' and not suffixes
+                and not skeleton.unsaturated and root is None
+                and len({name for _, name in prefixes}) == 1 and len(prefixes) > 2)
         single = total == 1 and not suffixes
         numbered = skeleton.numbered
         # -- the operations
@@ -1289,7 +1506,7 @@ class Namer:
                 # P-71.2.1.2: retained hydroxyl and hydroperoxyl.
                 text = 'hydr' + text if text == 'oxyl' else 'hydro' + text
         else:
-            text = self._operations(skeleton, name, stem, ops, yl_groups, single, uniform, prefixes)
+            text = self._operations(skeleton, name, stem, ops, yl_groups, single, uniform, prefixes, both)
         # -- characteristic-group suffixes
         if suffixes:
             text = self._suffix_text(skeleton, text, suffixes, suffix_locants, total, prefixes,
@@ -1301,7 +1518,7 @@ class Namer:
         elif any(s.nitrogen for s in suffixes):
             numbered = True         # the locants N need a companion C-1
         # -- prefixes
-        cited = cite(prefixes, numbered and not uniform)
+        cited = cite(prefixes, numbered and not uniform and not full)
         indicated = ''
         if skeleton.indicated and skeleton.kind == 'ring':
             indicated = 'H,'.join(skeleton.indicated) + 'H-'
@@ -1317,10 +1534,10 @@ class Namer:
                         or cited[-1].isdigit()) else ''
         return _RETAINED.get(cited + joint + body, cited + joint + body)
 
-    def _operations(self, skeleton, name, stem, ops, yl_groups, single, uniform, prefixes):
+    def _operations(self, skeleton, name, stem, ops, yl_groups, single, uniform, prefixes, both):
         numbered = skeleton.numbered
         size = len(skeleton.locants)
-        omit = not numbered or (single and size == 2 and (not prefixes or uniform)
+        omit = not numbered or both or (single and size == 2 and (not prefixes or uniform)
                                 and skeleton.kind == 'chain') \
             or (single and not prefixes and skeleton.kind == 'ring' and skeleton.contraction)
         parts = []
@@ -1367,16 +1584,17 @@ class Namer:
         if count > 1:
             unit = f'{_BIS[count]}({kind})' if suffixes[0].bis else _COUNT[count] + kind
         else:
-            unit = kind
-        if text == 'benzene' and count == 1 and kind.startswith('amin'):
+            unit = kind if kind not in _PEROXOLATES.values() or kind == 'peroxolate' else f'({kind})'
+        if (text == 'benzene' and count == 1 and kind.startswith('amin')
+                and kind not in ('aminide', 'aminediide')):
             return 'anilin' + kind[4:]
         if text == 'benzene' and count == 1 and kind in ('carboxylate', 'olate'):
             return {'carboxylate': 'benzoate', 'olate': 'phenoxide'}[kind]
         # A lone suffix keeps no locant when nothing else on a parent of one
         # or two atoms, or on a homogeneous ring, needs one (P-14.3.4).
         plain = not linked and not total and count == 1 and not any(where[:1] != 'N' for where, _ in prefixes)
-        if kind == 'oate' and not total:
-            if text == 'ethane' and count == 1:
+        if kind in ('oate', 'imidate') and not total:
+            if text == 'ethane' and count == 1 and kind == 'oate':
                 return 'acetate'
             return (text if count > 1 else text.removesuffix('e')) + unit
         if (kind == 'olate' and not total and count == 1 and skeleton.kind == 'chain'
@@ -1417,7 +1635,9 @@ class Namer:
         from .component_mapping import mapped_branch
         from .centre_operations import _engine_name
         order = self.order(start, parent)
-        acyl = self._acyl_carbon(start)
+        acyl = self._acyl_carbon(start) and any(
+            m != parent and self.order(start, m) > 1 and self.z(m) != 6
+            for m in self.neighbours[start])
         if self.z(start) == 6 and start not in self.ring_atoms and not acyl:
             root = (start, order, parent)
             rows = [self.render(c, root) for c in self.chain_candidates(scope, root)]
@@ -1492,6 +1712,8 @@ class Namer:
             if centre.yl == 1 and not centre.ide and not centre.ium and number != 52:
                 return 'ylo' + _HYDRIDE[number][:-1] + 'yl'
         acid = self.anionic_acid(start, parent) if start not in self.ring_atoms else None
+        if acid is not None and acid[0] == 'carboximidate':
+            raise Declined
         if acid is not None:
             return {'carboxylate': 'carboxylato', 'sulfonate': 'sulfonato'}[acid[0]]
         if centre is None and start not in self.ring_atoms:
@@ -1614,6 +1836,15 @@ def _unsaturated(root, enes, ynes, implicit):
     return out + ''.join(p for p, _ in parts) + 'e'
 
 
+# P-25.2.1, Table 2.8: retained names of the phosphorus and arsenic bicycles.
+_RETAINED_BENZO = {
+    ('1', 'phosphole'): 'phosphindole', ('2', 'phosphole'): 'isophosphindole',
+    ('1', 'arsole'): 'arsindole', ('2', 'arsole'): 'isoarsindole',
+    ('1', 'phosphinine'): 'phosphinoline', ('2', 'phosphinine'): 'isophosphinoline',
+    ('1', 'arsinine'): 'arsinoline', ('2', 'arsinine'): 'isoarsinoline',
+}
+
+
 def _hantzsch_widman(numbers, saturated):
     """P-22.2.2 names for rings with elements beyond O, S, Se, Te, N."""
     hetero = [n for n in numbers if n != 6]
@@ -1638,7 +1869,8 @@ def _hantzsch_widman(numbers, saturated):
     for word, following in zip(words, words[1:] + [stem[int(saturated)]]):
         text += word[:-1] if following[0] in 'aeiou' else word
     text += stem[int(saturated)]
-    return (','.join(map(str, where)) + '-' if len(where) > 1 else '') + text
+    # A ring of one element alone needs no locants (hexasilinane).
+    return (','.join(map(str, where)) + '-' if 1 < len(where) < size or len(words) > 1 else '') + text
 
 
 def _matching(adjacent):
@@ -1666,6 +1898,23 @@ def _matching(adjacent):
         cache[remaining] = value
         return value
     return best(frozenset(nodes))
+
+
+def _maximum_pairs(adjacent):
+    """The bonds of one maximum matching, as frozensets."""
+    rest = {i: list(near) for i, near in adjacent.items()}
+    size, pairs = _matching(rest), set()
+    while size:
+        for a, b in ((a, b) for a in sorted(rest) for b in rest[a]):
+            smaller = {i: [n for n in near if n not in (a, b)]
+                       for i, near in rest.items() if i not in (a, b)}
+            if _matching(smaller) == size - 1:
+                pairs.add(frozenset((a, b)))
+                rest, size = smaller, size - 1
+                break
+        else:
+            raise Declined
+    return pairs
 
 
 # Skeletal replacement inside a short acyclic branch is not a preferred prefix.
@@ -1723,10 +1972,12 @@ _SIMPLE = re.compile(
     + _STEMS + r'(?:yl|ylidene|ylidyne|enyl|ynyl|anoyl)|cyclo' + _STEMS + r'(?:yl|ylidene)|'
     r'(?:az|phosph|ars|stib|sil|bor|sulf|sel|germ|methan)an(?:id|uid|ium)yl|methanidyl|'
     r'oxidaniumyl|(?:phosph|sil|bor|sulf|sel|tell)anyl|(?:sil|germ|stann)yl(?:idene)?|'
-    r'(?:sulf|sel|sil)anylidene|hydrazinyl')
+    r'(?:sulf|sel|sil)anylidene|hydrazinyl|'
+    r'(?:phosph|ars|stib)oro(?:di)?(?:fluor|chlor|brom|iod|cyan|azid|amid)[a-z]*oyl')
 
 
-_RETAINED = {'phenylmethyl': 'benzyl', 'phenylmethylium': 'benzylium'}
+_RETAINED = {'phenylmethyl': 'benzyl', 'phenylmethylium': 'benzylium',
+             'phenylmethylidene': 'benzylidene'}
 _HYDRIDE_PREFIX = re.compile(r'(?:az|phosph|ars|stib|sulf|sel|tell|oxid|bor)an')
 
 
@@ -1758,7 +2009,7 @@ def cite(prefixes, numbered):
         if count > 1:
             if simple and _HYDRIDE_PREFIX.match(name):
                 simple = False      # disulfanyl and diazanyl are other groups
-            multiplier = _COUNT.get(count) if simple else _BIS.get(count)
+            multiplier = (_COUNT if simple or _simple_locant_yl_prefix(name) else _BIS).get(count)
             if multiplier is None:
                 raise Declined
         else:
@@ -1773,6 +2024,33 @@ def cite(prefixes, numbered):
 
 
 # ---------------------------------------------------------------- entry
+
+
+def neutral_carbon_prefix(mol, Chem, root, host):
+    """Prefix of a neutral branch rooted at an acyclic carbon atom, or ''."""
+    from .molecule_cache import mol_cache_dict
+    cache = mol_cache_dict(mol, 'centre_parents_namer')
+    try:
+        if 'namer' not in cache:
+            cache['namer'] = None
+            namer = Namer(mol, Chem)
+            cache['namer'] = None if namer.centres else namer
+        namer = cache['namer']
+        return namer.prefix(root, host) if namer is not None else ''
+    except (Declined, KeyError, IndexError):
+        return ''
+
+
+def mononuclear_onium(mol):
+    """P-73.1.1.1: azanium, phosphanium, chloranium and the like, or ''."""
+    if mol.GetNumAtoms() != 1:
+        return ''
+    atom = mol.GetAtomWithIdx(0)
+    number = atom.GetAtomicNum()
+    if (number == 6 or number not in _HYDRIDE or atom.GetFormalCharge() != 1 or atom.GetIsotope()
+            or atom.GetNumRadicalElectrons() or atom.GetTotalNumHs() != _VALENCE[number] + 1):
+        return ''
+    return _HYDRIDE[number][:-1] + 'ium'
 
 
 def centre_parent_name(mol, Chem):
