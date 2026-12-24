@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from .amine_oxide_names import _run
+from .amine_oxide_names import _nested, _run, marker_left
 from .formatting import format_prefixes
 from .modified_acid_names import arm_text, order, split_prefixes
 from .naming_methods import MethodDecision
@@ -250,11 +250,9 @@ def _marked_name(mol, Chem, found, acids):
                                                              else f'({back[word]})'))
     rows = []
     for locant, text in split[0]:
-        if text in back:
-            text = back[text]
-        else:
-            for word, new in back.items():
-                text = re.sub(rf'{word}(?=[a-z])', new if new.isalpha() else f'({new})', text)
+        text = back.get(text) or _nested(text, back)
+        if marker_left(text, back):
+            return ''
         rows.append((locant, text))
     parent = split[1]
     return normalize_enclosing_marks(lead + format_prefixes(rows, hierarchical_enclosures=True)

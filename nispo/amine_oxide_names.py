@@ -126,16 +126,28 @@ def _name(mol, Chem, center, oxides, amines):
         return ''
     rows = [(loc, words.get(text, _nested(text, words))) for loc, text in split[0]]
     parent = split[1]
-    if any(word in parent for word in words):
+    if any(word in parent for word in words) or any(marker_left(text, words) for _loc, text in rows):
         return ''
     text = format_prefixes(rows, hierarchical_enclosures=True)
     return normalize_enclosing_marks(text + ('-' if parent[:1].isdigit() else '') + parent)
 
 
 def _nested(text, words):
+    """``text`` with each marker inside it exchanged for its prefix."""
+    if not any(word in text for word in words):
+        return text
+    split = split_prefixes(text)
+    if split is not None and split[0] and not any(word in split[1] for word in words):
+        rows = [(loc, words.get(unit) or _nested(unit, words)) for loc, unit in split[0]]
+        return format_prefixes(rows, hierarchical_enclosures=True) + ('-' if split[1][:1].isdigit() else '') + split[1]
     for word, prefix in words.items():
-        text = re.sub(rf'{word}(?=[a-z])', f'({prefix})', text)
+        text = re.sub(rf'{word}(?=[a-z])', lambda _m, new=prefix: new if new.isalpha() else f'({new})', text)
     return text
+
+
+def marker_left(name, words):
+    """A marker is an element the molecule lacks, so its word may never be returned."""
+    return any(word in name for word in words)
 
 
 def nitrile_oxide_prefix_decision(mol, Chem):

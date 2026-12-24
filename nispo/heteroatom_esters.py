@@ -112,6 +112,8 @@ def _acid_name(mol, Chem, atoms, chalcogens):
     match = re.fullmatch(r'(.*)ic (?:([A-Z][a-z]?)-)?acid', name)
     if not match or ' ' in match.group(1):
         raise Declined
+    if len(chalcogens) > 1 and re.search(r'carboxy(?!l)', match.group(1)):
+        raise Declined              # an acid group outside the suffix keeps its own ester
     return match.group(1) + 'ate', match.group(2)
 
 

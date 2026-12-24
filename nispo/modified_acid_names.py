@@ -250,6 +250,9 @@ def replace_ending(name, count, chain, ring):
         if name.endswith('e' + ending):
             if chain.startswith('('):
                 return name[:-len(ending)] + 'bis' + chain if count == 2 else ''
+            if re.fullmatch(r'(?:thio|seleno|telluro)ic', chain):
+                # 'dithioic' is one group with two sulfur atoms, not two groups.
+                return f'{name[:-len(ending)]}bis({chain})' if count == 2 else ''
             return name[:-len(ending)] + multiplier + chain
     return ''
 
@@ -615,7 +618,7 @@ def modified_acid_decision(mol, Chem):
         else:
             name += (' ' + tag + '-acid') if tag else ' acid'
             # P-65.1.5.3: the multiplied unit is the complete suffix.
-            name = re.sub(r'bis\((di\w+ic)\) acid$', r'bis(\1 acid)', name)
+            name = re.sub(r'bis\((\w+ic)\) ((?:[A-Z][a-z]?-)?acid)$', r'bis(\1 \2)', name)
     heavy = frozenset(a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1)
     return MethodDecision(name, 'functional-class' if first.ester else 'substitutive',
                           frozenset(s.center for s in senior), heavy, RULE,

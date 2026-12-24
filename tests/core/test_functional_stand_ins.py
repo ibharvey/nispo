@@ -78,3 +78,31 @@ def test_polyanhydrides_do_not_depend_on_atom_order(naming):
     )))
     assert all(name.endswith(("dianhydride", "bis(thioanhydride)")) for name in names)
     assert names[::2] == names[1::2]
+
+
+@pytest.mark.current_only
+@pytest.mark.parametrize("structures", [
+    pytest.param((
+        "OC(=O)CC(CCCC)C(CCF)[SiH3]", "OC(=O)CC(CCCC)C(CCCl)[PH4]", "OC(=O)CC(CCC)C(COC)P(C)C",
+        "OC(=O)CC(CCCC)C(CC[SiH3])[SiH3]", "COC(=O)c1ccc(CC(B(C)C)CBr)cc1",
+    ), id="hydride-prefix-in-a-substituted-branch"),
+    pytest.param((
+        "CN(C)CC(C(CCF)N(C)C)CC[N+](C)(C)[O-]", "CN(C)CCC(CCl)C[N+](C)(C)[O-]",
+    ), id="amine-in-a-substituted-branch"),
+    pytest.param((
+        "COC(=O)Nc1ccccc1C(C(=O)OC)c1ccc([Si](C)(C)C)cc1", "C[Si](C)(C)OC(=O)CC(C(=O)OC)CC(=O)OC",
+    ), id="esters-of-separate-acids"),
+])
+def test_exchanged_groups_inside_branches_survive_naming(naming, assert_graphs, structures):
+    inputs = _with_reordering(structures)
+    names = naming.names(inputs)
+    assert names[::2] == names[1::2]
+    assert_graphs(inputs, names)
+
+
+@pytest.mark.full_only
+def test_two_thioic_groups_differ_from_one_dithioic_group(naming):
+    pairs = (("SC(=O)CCCC(=O)S", "CCCCC(=S)S"), ("OC(=S)CCCC(O)=S", "SC(=S)CCCC(=S)S"))
+    for thioic, dithioic in pairs:
+        first, second = naming.names((thioic, dithioic))
+        assert "dithioic" not in first and "dithioic" in second
