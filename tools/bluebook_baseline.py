@@ -245,7 +245,12 @@ def main(argv=None) -> int:
         fail(f"imported nispo from {nispo.__file__}, not from {fork}")
     import rdkit
 
-    cases = spec.all_cases()
+    # Chapter P-10's semisystematic names (D-glucose) are not preferred IUPAC names, so
+    # they say nothing about how well nispo gives those.
+    every = spec.all_cases()
+    cases = [c for c in every if getattr(c, "nomenclature", "preferred") == "preferred"]
+    if len(cases) < len(every):
+        print(f"leaving out {len(every) - len(cases)} cases with semisystematic names", file=sys.stderr)
     print(f"suite {suite_commit[:7]}: {len(cases)} cases; naming with {args.jobs} job(s)...",
           file=sys.stderr)
     t0 = time.time()
