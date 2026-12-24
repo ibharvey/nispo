@@ -503,3 +503,17 @@ def test_unread_centres_are_unique_and_conserve_constitution(names, assert_graph
 ])
 def test_impossible_or_partial_labels_of_unread_centres_are_declined(name, assert_graphs):
     assert assert_graphs.parse_names([name]) == ['']
+
+
+# Reading of the aminylidene suffix. Hand-written names.
+@pytest.mark.parametrize('name,graph', [
+    ('cyclopentanaminylidene', '[N]C1CCCC1'), ('quinolin-3-aminylidene', '[N]c1cnc2ccccc2c1')])
+def test_aminylidene_loses_both_hydrogens_of_the_named_amine(name, graph, assert_graphs):
+    assert assert_graphs.parse_names([name]) == [Chem.CanonSmiles(graph)]
+    assert assert_graphs.parse_names([name], raw_only=True) == ['']
+
+
+@pytest.mark.parametrize('name', [
+    '4-aminocyclohexan-1-aminylidene', 'N-methylcyclopentanaminylidene', 'cyclopentanaminyliden'])
+def test_ambiguous_or_impossible_aminylidene_is_declined(name, assert_graphs):
+    assert assert_graphs.parse_names([name]) == ['']

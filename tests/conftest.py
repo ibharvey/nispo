@@ -211,6 +211,7 @@ def assert_graphs(request):
                 recover_amine_dianion, recover_symmetric_dianhydride)
             from _name_oracles.phospho_hydrogen import recover_neutral_diphosphooxy
             from _name_oracles.unread_centres import recover_unread_centres
+            from _name_oracles.aminylidene import recover_aminylidene
             for name, proof in verify_names(missing, include_uppercase=True).items():
                 if proof.get('unique'):
                     parsed[name] = canonical(proof['graph'])
@@ -253,6 +254,7 @@ def assert_graphs(request):
                         supplements[name] = 'unique-mixed-diyl-ester'
                 for decoder, label in (
                         (recover_amine_dianion, 'unique-primary-amine-dianion'),
+                        (recover_aminylidene, 'unique-primary-amine-aminylidene'),
                         (recover_symmetric_dianhydride, 'unique-symmetric-dianhydride')):
                     if parsed[name] is None:
                         graph = decoder(name, lambda part: parse_names([part], raw_only=True)[0])
