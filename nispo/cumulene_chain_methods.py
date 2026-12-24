@@ -13,6 +13,7 @@ from .molecule_iteration import iter_atoms, iter_bonds
 from .constants import MULT, ROOTS
 from .formatting import (attach_suffix, format_prefixes, join_prefix_parent,
                          prefix_alphabetization_key)
+from .shape_stereochemistry import has_shape
 from .naming_methods import MethodDecision
 
 
@@ -181,7 +182,7 @@ def cumulene_chain_decision(mol, Chem):
 
 
 def _prove_graph(mol, Chem):
-    if mol.GetNumHeavyAtoms() > 32 or mol.GetStereoGroups():
+    if mol.GetNumHeavyAtoms() > 32 or mol.GetStereoGroups() or has_shape(mol):
         return None
     if any(atom.GetFormalCharge() or atom.GetNumRadicalElectrons() or atom.GetIsotope()
            or int(atom.GetChiralTag()) for atom in iter_atoms(mol)):

@@ -147,6 +147,8 @@ def stereo_seniority(mol, mapping):
     potential = stereo._potential_stereochemistry(mol, Chem)
     assigned = dict(stereo.assigned_atom_stereochemistry(mol, Chem, atom_order='idx', include_pseudo=True))
     bonds = stereo._indexed_bond_stereochemistry(mol, Chem)
+    if not assigned and not bonds:
+        return ()  # No candidate name cites a descriptor.
     atoms = []
     for feature in potential:
         if feature.type == Chem.StereoType.Atom_Tetrahedral:
@@ -232,8 +234,9 @@ def stereo_numbering(mol, mapping):
             units.append((min((mapping[a], mapping[b]), key=locant_key), descriptor))
     if not units:
         return ()
-    if any(locant_key(loc) is None or d not in {'R', 'S', 'r', 's', 'Z', 'E'} for loc, d in units):
+    order = {'Z': 0, 'seqCis': 0, 'E': 1, 'seqTrans': 1, 'R': 0, 'M': 0, 'r': 1, 'm': 1, 'S': 2, 'P': 2, 's': 3, 'p': 3}
+    if any(locant_key(loc) is None or d not in order for loc, d in units):
         return None
     ordered = sorted(units, key=lambda row: locant_key(row[0]))
     return (locant_set(loc for loc, _ in ordered),
-            tuple({'Z':0,'E':1,'R':0,'r':1,'S':2,'s':3}[d] for _, d in ordered))
+            tuple(order[d] for _, d in ordered))

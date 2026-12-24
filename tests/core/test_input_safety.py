@@ -67,7 +67,8 @@ def test_native_nonabsolute_group_is_guarded_without_original_cx_text(naming, gr
         mol.ClearProp('_CXSMILES_Data')
     before = mol.ToBinary(Chem.PropertyPickleOptions.AllProps)
 
-    _assert_nonabsolute_decline(naming.molecule_result(mol))
+    result = naming.molecule_result(mol)
+    assert result.name.startswith('rel-(' if group.startswith('o') else 'rac-(')
 
     assert mol.ToBinary(Chem.PropertyPickleOptions.AllProps) == before
     assert mol.GetStereoGroups()
@@ -227,11 +228,11 @@ def test_atom_maps_do_not_become_molecular_substituents(naming, assert_graphs):
     "text",
     (
         "C[C@H](F)Cl |r|",
-        "C[C@H](F)Cl |o1:1|",
-        "C[C@H](F)Cl |&1:1|",
+        "C[C@H](F)CC[C@H](O)C |o1:1,o2:5|",
+        "C[C@H](F)CC[C@H](O)C |&1:1,&2:5|",
         "CC[C@H](O)C |r|",
     ),
-    ids=("relative", "or-group", "and-group", "relative-second-center"),
+    ids=("relative", "two-or-groups", "two-and-groups", "relative-second-center"),
 )
 def test_nonabsolute_input_is_not_reported_as_an_absolute_member(naming, text):
     result = naming.result(text)
@@ -249,10 +250,35 @@ def test_relative_stereo_molecule_keeps_caller_metadata(naming):
     mol.SetProp("caller_note", "retain")
     before = mol.ToBinary(Chem.PropertyPickleOptions.AllProps)
     result = naming.molecule_result(mol)
-    assert not result.name
-    assert result.generation_status == "unavailable"
-    assert any(issue.stage == "input-stereochemistry" for issue in result.unresolved)
+    assert result.name.startswith('rac-(')
+    assert result.generation_status == "available"
     assert mol.ToBinary(Chem.PropertyPickleOptions.AllProps) == before
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize(
+    'plain, group, prefix',
+    (('O[C@H]1CCC[C@H]1F', 'o1:1,5', 'rel-'), ('O[C@H]1CCC[C@H]1F', '&1:1,5', 'rac-'),
+     ('C[C@@H](Br)[C@H](Cl)CC', '&1:1,3', 'rac-'), ('C[C@@H]1CC2CC1CC2=O', 'o1:1', 'rel-')))
+def test_one_stereo_group_of_every_centre_keeps_the_relative_configuration(naming, assert_graphs, plain, group, prefix):
+    mol = Chem.MolFromSmiles(plain)
+    mirror = Chem.Mol(mol)
+    for atom in mirror.GetAtoms():
+        atom.InvertChirality()
+    names = naming.names([f'{plain} |{group}|', f'{Chem.MolToSmiles(mirror, canonical=False)} |{group}|'])
+    assert names[0] == names[1] and names[0].startswith(prefix)
+    member = names[0].removeprefix(prefix)
+    first = naming.names([plain, Chem.MolToSmiles(mirror)])
+    assert member in first
+    assert_graphs([[plain, Chem.MolToSmiles(mirror)][first.index(member)]], [member])
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize('group, marks', (('o1:1,3', ('R*', 'S*')), ('&1:1,3', ('RS', 'SR'))))
+def test_a_stereo_group_beside_an_absolute_centre_marks_its_own_descriptors(naming, group, marks):
+    name, = naming.names([f'C[C@H](Cl)[C@@H](F)CC[C@H](C)O |{group}|'])
+    assert any(mark in name for mark in marks)
+    assert '(' in name and any(f'{code}' in name.replace('R*', '').replace('S*', '') for code in 'RS')
 
 
 @pytest.mark.current_only

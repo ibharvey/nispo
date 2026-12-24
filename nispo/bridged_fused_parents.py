@@ -11,6 +11,7 @@ P-25.4.3.4.2 selects the split: most rings, then most atoms, before bridging.
 from collections import Counter, defaultdict
 from functools import lru_cache
 from itertools import combinations, product
+import re
 
 METHOD = 'component-bridged-fused'
 _ELEMENTS = frozenset({6, 7, 8, 16})
@@ -28,35 +29,29 @@ def _fused_core(smiles):
     ``None`` means it is no fused system; an empty tuple, one without a name here.
     """
     from rdkit import Chem
-    from .fused_system_parents import _mancude
-    from .mapped_ring_parents import _local_skeletons
-    from .ring_state_parent import _LOCATED_BENZO_NAMES
+    from .fusion_names import fused_parent
 
     query = Chem.MolFromSmiles(smiles, sanitize=False)
     Chem.FastFindRings(query)
     numbers = tuple(atom.GetAtomicNum() for atom in query.GetAtoms())
     edges = tuple((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()) for bond in query.GetBonds())
-    mol = _mancude(numbers, edges, Chem)
-    if mol is None:
-        return None
-    faces = tuple(map(frozenset, mol.GetRingInfo().AtomRings()))
+    faces = tuple(map(frozenset, Chem.GetSymmSSSR(query)))
     if (len(faces) != len(edges) - len(numbers) + 1
             or sum(len(face) >= 5 for face in faces) < 2
-            or not all(bond.IsInRing() for bond in mol.GetBonds())
+            or not all(bond.IsInRing() for bond in query.GetBonds())
             or any(len(one & two) not in {0, 2} for one, two in combinations(faces, 2))):
         return None  # P-52.2.4.1: at least two fused rings of five or more atoms.
-    rows = tuple(row for row in _local_skeletons(
-        mol, Chem, any(atom.GetIsAromatic() for atom in mol.GetAtoms()), False)
-        if not row[5] and len(row) == 8
-        and (row[7] in {'retained-fused', 'benzo-heterocycle'} or row[7].startswith('component-fused')))
-    if not rows or len({row[0] for row in rows}) != 1:
+    named = fused_parent(numbers, edges, faces)
+    if named is None:
         return ()
     symmetry = query.GetSubstructMatches(query, uniquify=False, maxMatches=_MAX_ROWS)
     numberings = set()
-    for row, match in product(rows, symmetry):
-        locants = dict(zip(row[1], row[2], strict=True))
+    for row, match in product(named[1], symmetry):
+        locants = dict(row)
         numberings.add(tuple(locants[match[i]] for i in range(len(match))))
-    return _LOCATED_BENZO_NAMES.get(rows[0][0], rows[0][0]), query, tuple(sorted(numberings)), faces
+    # Bridge locants in front leave the locants of the fused name in brackets.
+    name = re.sub(r'^([\d,]+)-', r'[\1]', named[0])
+    return name, query, tuple(sorted(numberings)), faces
 
 
 def _paths(mol):

@@ -793,12 +793,14 @@ def _is_trifluoromethyl(mol, carbon_idx: int, sulfur_idx: int) -> bool:
 
 
 def _retained_oxygen_resource_prefix(mol, oxygen_idx: int, parent_idx: int) -> str:
+    from ..component_vocabulary import preferred_component
+
     template = _resource_substituent_match(mol, oxygen_idx, parent_idx, Chem)
     if not template:
         return ""
     name = template_record_name(template)
     if "siloxy" in name or "silanoxy" in name:
-        return name
+        return preferred_component(name)
     return ""
 
 

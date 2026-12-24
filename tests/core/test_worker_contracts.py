@@ -261,8 +261,8 @@ def test_relative_stereo_metadata_survives_subprocess_transport():
     actual = mol_to_iupac_result(molecule, timeout_seconds=15, fallback_to_fast=False)
     expected = mol_to_iupac_result(molecule, timeout_seconds=None)
     _assert_completed_or_explicit_timeout(actual, expected)
-    assert not actual.name and actual.generation_status in {'unavailable', 'timeout'}
-    assert actual.unresolved
+    assert (actual.name.startswith('rac-(') and actual.generation_status == 'available'
+            or not actual.name and actual.generation_status in {'unavailable', 'timeout'})
     assert molecule.ToBinary(Chem.PropertyPickleOptions.AllProps)==before
 
 

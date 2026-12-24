@@ -13,7 +13,7 @@ else:
 
 from ..molecule_iteration import iter_atoms, iter_bonds
 from ..constants import HALO, MULT, ROOT_LENGTHS, ROOTS
-from ..formatting import alkyl_to_alkoxy as _alkyl_to_alkoxy
+from ..formatting import COMPLEX_MULT, alkyl_to_alkoxy as _alkyl_to_alkoxy
 from ..formatting import format_prefixes as _format_prefixes
 from ..molecule_cache import mol_cache_dict
 from ..stereochemistry import assigned_atom_stereochemistry
@@ -607,6 +607,9 @@ def _phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
     if any(mol.GetAtomWithIdx(nidx).GetSymbol() == "N" for nidx in other_heavy):
         return ""
     if double_oxygen_count == 0 and hydroxy_count == 0 and oxido_count == 0:
+        if atom.GetTotalValence() == 5:
+            # P-14.1: the nonstandard bonding number belongs to the hydride.
+            return _heavy_pnictogen_prefix(mol, idx, parent_idx)
         return _substituted_hydride_prefix(mol, other_heavy, idx, "phosphanyl")
     if (
         double_oxygen_count == 2
@@ -852,7 +855,7 @@ def _group14_prefix(mol, idx: int, parent_idx: int) -> str:
     return _substituted_hydride_prefix(mol, heavy, idx, suffix)
 
 
-_HEAVY_PNICTOGEN = {33: ("arsanyl", "arsono"), 51: ("stibanyl", "stibono"), 83: ("bismuthanyl", "")}
+_HEAVY_PNICTOGEN = {15: ("phosphanyl", ""), 33: ("arsanyl", "arsono"), 51: ("stibanyl", "stibono"), 83: ("bismuthanyl", "")}
 
 
 def _heavy_pnictogen_prefix(mol, idx: int, parent_idx: int) -> str:
@@ -1017,10 +1020,13 @@ def _ligand_text(ligands: Sequence[str]) -> str:
     for ligand in sorted(counts, key=_phosphoryl_ligand_sort_key):
         count = counts[ligand]
         unit = _phosphoryl_ligand_unit(ligand)
-        if count == 1:
+        if parts and unit == ligand:
+            # P-16.5.1.3: a simple prefix after another one is enclosed.
+            parts.append(f"{MULT.get(count, '') if count > 1 else ''}({ligand})")
+        elif count == 1:
             parts.append(unit)
         elif _needs_complex_phosphoryl_ligand(ligand):
-            parts.append(f"{MULT.get(count, '')}({unit})")
+            parts.append(COMPLEX_MULT.get(count, '') + unit)
         else:
             parts.append(MULT.get(count, "") + ligand)
     return "".join(parts)
@@ -1065,27 +1071,13 @@ def _needs_complex_phosphoryl_ligand(ligand: str) -> bool:
         return True
     from ..formatting import _prefix_needs_parentheses, _substituted_heteroatom_prefix
     return (_substituted_heteroatom_prefix(ligand) or ligand == 'benzyloxy'
-            or ligand.endswith('methoxy') and _prefix_needs_parentheses(ligand))
+            or ligand.endswith(('methoxy', 'methyl', 'ethyl')) and _prefix_needs_parentheses(ligand))
 
 
-def _phosphoryl_ligand_sort_key(ligand: str) -> tuple[int, str]:
-    simple_alkyl = {
-        "methyl",
-        "ethyl",
-        "propyl",
-        "butyl",
-        "pentyl",
-        "hexyl",
-        "heptyl",
-        "octyl",
-        "nonyl",
-        "decyl",
-    }
-    if ligand in simple_alkyl:
-        return (0, ligand)
-    if _needs_complex_phosphoryl_ligand(ligand):
-        return (2, ligand)
-    return (1, ligand)
+def _phosphoryl_ligand_sort_key(ligand: str):
+    from ..formatting import prefix_alphabetization_key
+
+    return prefix_alphabetization_key(ligand)
 
 
 def _is_simple_phosphoryl_alkyl_or_alkoxy(ligand: str) -> bool:
@@ -1548,7 +1540,7 @@ def substituent_from_root(mol, root_idx: int, blocked_idx: int) -> str:
     for path in paths:
         name = _name_subtree_path(mol, path, atoms, blocked_idx)
         if name:
-            rows.append(((-len(path), substituent_locants(mol, path, atoms, blocked_idx)), name, path))
+            rows.append((_substituent_chain_key(mol, path, atoms, blocked_idx), name, path))
     if rows:
         from ..acyclic_parent_scope import numbered_substituent_path
         from ..configured_parent_choice import preferred_configured
@@ -1562,6 +1554,15 @@ def substituent_from_root(mol, root_idx: int, blocked_idx: int) -> str:
         best = _with_substituent_atom_stereo_prefix(mol, best_path, best)
     cache[cache_key] = best
     return best
+
+
+def _substituent_chain_key(mol, path, atoms, blocked_idx):
+    """P-46.1: length, multiple bonds and their locants, then the prefixes."""
+    orders = [mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() for a, b in zip(path, path[1:])]
+    multiple = [i for i, order in enumerate(orders, 1) if order in (2, 3)]
+    double = [i for i, order in enumerate(orders, 1) if order == 2]
+    locants = substituent_locants(mol, path, atoms, blocked_idx)
+    return -len(path), -len(multiple), -len(double), multiple, double, -len(locants), locants
 
 
 def _with_substituent_atom_stereo_prefix(mol, path: Sequence[int], name: str) -> str:
@@ -1697,7 +1698,8 @@ def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: i
         # Locants already placed inside that root keep their own hyphens.
         return prefix_text + parent
     if (prefix_text and not repl and parent[0].isalpha() and not prefix_text[-1].isdigit()
-            and (parent.endswith(("ylidene", "ylidyne")) or prefix_text[-1] in ")]}")):
+            and (parent.endswith(("ylidene", "ylidyne")) or prefix_text[-1] in ")]}"
+                 or parent[-3:] == "-yl" and prefixes[0][1].isalpha())):
         # P-16.2.4: a prefix joins a letter-led root directly.
         return prefix_text + parent
     pieces = []
@@ -1736,6 +1738,10 @@ def rooted_paths(mol, root_idx: int, atoms: set[int]) -> list[tuple[int, ...]]:
     else:
         path_atoms = {idx for idx in atoms if not mol.GetAtomWithIdx(idx).IsInRing()}
         path_atoms.add(root_idx)
+        from .carbon import _is_carboxy_carbon
+
+        path_atoms -= {idx for idx in path_atoms if idx != root_idx
+                       and mol.GetAtomWithIdx(idx).GetAtomicNum() == 6 and _is_carboxy_carbon(mol, idx)}
     from ..acyclic_parent_scope import substituent_chain_paths
 
     chains = substituent_chain_paths(mol, root_idx, atoms, frozenset(
@@ -1752,6 +1758,10 @@ def rooted_paths(mol, root_idx: int, atoms: set[int]) -> list[tuple[int, ...]]:
             leaves.append(idx)
         else:
             blocked_ends.update(neighbors)
+    # The same holds for a detachable group of several atoms, such as nitro.
+    blocked_ends.update(
+        n.GetIdx() for idx in path_atoms - {root_idx} if not can_be_in_parent_skeleton(mol, idx)
+        for n in mol.GetAtomWithIdx(idx).GetNeighbors() if n.GetIdx() in path_atoms)
     # A halogen or terminal oxo group belongs to the endpoint as a
     # detachable prefix. It does not extend the skeletal path.
     for idx in blocked_ends - {root_idx}:

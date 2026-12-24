@@ -14,6 +14,7 @@ from .constants import ROOTS
 from .graph_model import graph_view
 from .formatting import complete_parent_name, format_prefixes, join_prefix_parent, enclose_name_unit, prefix_alphabetization_key
 from .molecule_cache import mol_cache_dict, mol_cache_get, mol_cache_set, naming_cache_state
+from .shape_stereochemistry import cumulene_path
 from .stereochemistry import (
     assigned_atom_stereochemistry,
     _indexed_bond_stereochemistry,
@@ -73,6 +74,9 @@ class MappedComponent:
     # This is additive evidence for consumers that must join graph roles to
     # the real writer; it is not reconstructed from the finished name.
     prefix_branch_ownership: tuple = ()
+    # The parent is numbered by a ring frame that cites its own ylidene bonds
+    # and compound bond locants.
+    ring_frame: bool = False
     # Typed ordinary amide isotope units retain a separate insertion boundary.
     amide_isotope_evidence: object | None = None
     # Source-validated complete stereo feature census for a bounded mapped
@@ -494,6 +498,27 @@ def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_a
     return tuple(rendered), tuple(primary_claims)
 
 
+def _compound_bond_locant(mol, Chem, a, b, locants):
+    """P-31.1.4.1: 1(43) for a double bond or axis whose lower atom is not followed by its next atom."""
+    from .ring_frames import bond_locant, _sequence
+
+    low, high = sorted((a, b), key=lambda i: _locant_key(locants[i]))
+    if mol.GetBondBetweenAtoms(a, b) is None:
+        path = next((path for bond in mol.GetAtomWithIdx(low).GetBonds()
+                     if bond.GetBondType() == Chem.BondType.DOUBLE
+                     for path in (cumulene_path(mol, Chem, bond),) if {path[0], path[-1]} == {a, b}), (low, high))
+        after = _sequence(locants.items())
+        run = [locants.get(i) for i in (path if path[0] == low else path[::-1])]
+        if None in run or all(after.get(x) == y for x, y in zip(run, run[1:])):
+            return locants[low]
+        return f'{locants[low]}({locants[high]})'
+    elif mol.GetBondBetweenAtoms(a, b).GetBondType() != Chem.BondType.DOUBLE:
+        return locants[low]
+    after = _sequence(locants.items())
+    first, second = bond_locant(locants[low], locants[high], lambda x, y: after.get(x) == y)
+    return f'{first}({second})' if second else first
+
+
 def _mapped_stereochemistry_plan(mol, Chem, component, locants,
                                   parent_annotation_proof=None):
     """Return the exact stereo affixes and their original mapped units."""
@@ -556,6 +581,16 @@ def _mapped_stereochemistry_plan(mol, Chem, component, locants,
         if not {a, b} <= component.atoms:
             branch = next((row for row in component.prefix_branch_ownership
                            if {row[0], row[1]} == {a, b} and row[1] in component.atoms), None)
+            if branch is None and (component.ring_frame or descriptor in {'M', 'P', 'm', 'p'}):
+                # P-93.5.1.4: the parent cites the configuration of its ylidene bond.
+                host = next(iter({a, b} & component.atoms))
+                if not {a, b} <= component.atoms | component.embedded_atoms:
+                    if mol.GetBondBetweenAtoms(a, b) is not None:
+                        continue  # The parent of this substituent cites the shared bond.
+                    return None
+                stereo_text.append((_locant_key(locants[host]), f"{locants[host]}{descriptor}"))
+                bond_facts.append((a, b, locants[host], descriptor))
+                continue
             if branch is None:
                 return None
             root, host, owned, text = branch
@@ -574,6 +609,8 @@ def _mapped_stereochemistry_plan(mol, Chem, component, locants,
             return None
         printed = (presentation.stereo_bond_locant(a, b, locant)
                    if presentation is not None else locant)
+        if component.ring_frame:
+            printed = _compound_bond_locant(mol, Chem, a, b, locants)
         for center, nitrogen, written in component.suffix_stereo_locants:
             if {a, b} == {center, nitrogen}:
                 printed = written
@@ -1121,7 +1158,11 @@ def mapped_branch(mol, Chem, root, blocked):
            frozenset(mol_cache_get(mol, "branch_prefix_in_progress", ())))
     cache = mol_cache_dict(mol, "mapped_branch")
     if key not in cache:
-        text, atoms = _mapped_branch(mol, Chem, root, blocked)
+        from .ring_parents import linear_phane_prefix
+
+        text, atoms = linear_phane_prefix(mol, Chem, root, blocked)
+        if not text:
+            text, atoms = _mapped_branch(mol, Chem, root, blocked)
         if text in {'carbamyl', 'methylcarbamyl', 'dimethylcarbamyl'}:
             from .carboxamide_prefixes import preferred_carbamoyl_prefix
             preferred = preferred_carbamoyl_prefix(mol, root, blocked, text, atoms)
@@ -2081,7 +2122,7 @@ def _mapped_branch_recursive(mol, Chem, root, blocked, atoms, *, general_branche
     # the internally rooted writer treat a triple-bonded N as an amino arm.
     from .extended_inventory import selection_inventory
     cyano_centers = {group.center for group in selection_inventory(mol).groups
-                     if group.kind == 'nitrile'}
+                     if group.kind == 'nitrile' or group.kind == 'acid' and group.center != root}
     carbon,stack=set(),[root]
     while stack:
         i=stack.pop()

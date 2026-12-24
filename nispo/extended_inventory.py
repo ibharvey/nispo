@@ -15,11 +15,16 @@ def selection_inventory(mol):
     cached = mol_cache_get(mol, "selection_inventory")
     if cached is None:
         ordinary = functional_inventory(mol)
-        cached = mol_cache_set(
-            mol,
-            "selection_inventory",
-            ordinary if ordinary.supported else _inventory(mol, extended=True),
-        )
+        if not ordinary.supported:
+            ordinary = _inventory(mol, extended=True)
+            if not ordinary.supported:
+                from .ring_parents import without_ring_hydride_atoms
+
+                plain = without_ring_hydride_atoms(mol)
+                if plain is not None:
+                    ordinary = functional_inventory(plain)
+                    ordinary = ordinary if ordinary.supported else _inventory(plain, extended=True)
+        cached = mol_cache_set(mol, "selection_inventory", ordinary)
     return cached
 
 

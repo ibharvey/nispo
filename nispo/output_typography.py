@@ -27,6 +27,8 @@ import re
 import sys
 from dataclasses import replace
 
+from .unique_locants import omit_unique_locants
+
 _LAMBDA = re.compile(r"lambda(?=\d)")
 _CARET_ENCLOSED = re.compile(r"\^[({]([0-9a-z′,]+)[)}]")
 
@@ -41,7 +43,7 @@ _SIMPLE = frozenset(
      "formyl", "acetyl", "benzoyl", "carbamoyl", "methylidene", "hydroperoxy", "imino",
      "nitrilo", "oxy", "silyl", "germyl", "stannyl", "boranyl", "phosphanyl", "arsanyl",
      "stibanyl", "methanediyl", "methanetriyl", "methylene", "methylidyne", "vinyl",
-     "allyl", "tert-butyl", "sec-butyl", "benzylidene"}
+     "allyl", "ethenyl", "ethynyl", "tert-butyl", "sec-butyl", "benzylidene"}
     | {root + "yl" for root in _ALKYL_ROOTS}
     | {root + "oxy" for root in _ALKYL_ROOTS}
     | {"cyclo" + root + "yl" for root in _ALKYL_ROOTS[2:]}
@@ -254,7 +256,7 @@ def present_name(name):
         return name
     if "phenylmethylidene" in name:  # P-29.6.2.1
         name = re.sub(r"(?<=[(\[{])phenylmethylidene(?=[)\]}])", "benzylidene", name)
-    name = _tidy(_unwrap_first_simple_prefixes(name))
+    name = _tidy(_unwrap_first_simple_prefixes(omit_unique_locants(name)))
     if "lambda" in name:
         name = _LAMBDA.sub("λ", name)
     if "'" in name:

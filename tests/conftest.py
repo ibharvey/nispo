@@ -211,6 +211,7 @@ def assert_graphs(request):
                 recover_amine_dianion, recover_symmetric_dianhydride)
             from _name_oracles.phospho_hydrogen import recover_neutral_diphosphooxy
             from _name_oracles.unread_centres import recover_unread_centres
+            from _name_oracles.composite_locants import recover_composite_locants
             from _name_oracles.aminylidene import recover_aminylidene
             from _name_oracles.chalcogen_sites import recover_chalcogen_sites
             for name, proof in verify_names(missing, include_uppercase=True).items():
@@ -219,7 +220,18 @@ def assert_graphs(request):
                     supplements[name] = proof['mode']
             for name in missing:
                 if raw[name] is None:
-                    graph = recover_unread_centres(name, parse_located)
+                    if '\u2014' in name and (graph := parse_names([name.replace('\u2014', ' ')], raw_only=True)[0]):
+                        parsed[name] = graph
+                        supplements[name] = 'adduct-components-and-ratio'
+                        continue
+                    graph = recover_composite_locants(name, parse_located)
+                    if graph:
+                        parsed[name] = canonical(graph)
+                        supplements[name] = 'composite-locants-read-by-component'
+                        continue
+                    # Either prime may be the one its descriptor pattern reads.
+                    graph = (recover_unread_centres(name, parse_located)
+                             or '′' in name and recover_unread_centres(name.replace('′', "'"), parse_located))
                     if graph:
                         unread_centres[name] = parsed[name] = canonical(graph)
                         supplements[name] = 'unique-CIP-labels-of-unread-centres'

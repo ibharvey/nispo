@@ -5456,6 +5456,7 @@ class _OpsinClient:
     """Keep the CLI warm; each pytest worker owns its own process."""
 
     def __init__(self, java: str, jar: Path):
+        self.java, self.jar = java, jar
         self.process = subprocess.Popen(
             [java, "-jar", str(jar), "-o", "smi", "-n"],
             stdin=subprocess.PIPE,
@@ -5544,6 +5545,20 @@ def _close_opsin_at_session_end():
         _OPSIN_CLIENT = None
 
 
+def _unread_name(name, client):
+    """Name-only recovery of composite locants and r/s labels OPSIN 2.9 rejects."""
+    from _name_oracles.composite_locants import recover_composite_locants
+    from _name_oracles.unread_centres import recover_unread_centres
+
+    def located(text):
+        return subprocess.run([client.java, '-jar', str(client.jar), '-r', '-o', 'extendedsmi'],
+                              input=text + '\n', capture_output=True, text=True, check=True,
+                              timeout=120).stdout.strip()
+
+    name = name.replace('′′′', "'''").replace('′′', "''").replace('′', "'")
+    return recover_composite_locants(name, located) or recover_unread_centres(name, located)
+
+
 def _opsin_parse_name(name: str) -> str:
     # Supplement raw OPSIN only for names whose numbered constitution and
     # modern CIP constraints have one unique name-only reconstruction.
@@ -5565,7 +5580,10 @@ def _opsin_parse_name(name: str) -> str:
             pytest.skip("Java runtime is not available")
         _OPSIN_CLIENT = _OpsinClient(java_executable, opsin_jar)
     try:
-        return _OPSIN_CLIENT.parse(name)
+        parsed = _OPSIN_CLIENT.parse(name)
+        if parsed:
+            return parsed
+        return _unread_name(name, _OPSIN_CLIENT) or parsed
     except BaseException:
         _OPSIN_CLIENT.close()
         _OPSIN_CLIENT = None

@@ -75,6 +75,28 @@ def _seniority_key(mol, mapping):
     return (-bonds.count("Z"), unlike, -centres.count("R"), -centres.count("r"))
 
 
+def by_prefixes(rows, facts):
+    """Rows tied except for unlike sets of stereodescriptors: apply P-45.2.
+
+    The number and the locants of the prefixes decide before configurations of
+    different kinds, which have no common order, come into question.
+    """
+    from .parent_selection import compare_parents
+
+    values = [facts(row) for row in rows]
+    if len(rows) < 2 or any(value is None or value.prefix_count is None for value in values):
+        return rows
+    first = values[0]
+    for value in values[1:]:
+        comparison = compare_parents(first, value)
+        if comparison.preference != 0 and (comparison.preference or comparison.rule != 'P-44.4.1.12'):
+            return rows
+    keys = [(-value.prefix_count, value.prefix_locants, value.prefix_citation_locants) for value in values]
+    if any(None in key for key in keys):
+        return rows
+    return [row for row, key in zip(rows, keys) if key == min(keys)]
+
+
 def preferred_configured(mol, rows, name, mapping):
     """The preferred row among chemically tied parent candidates.
 

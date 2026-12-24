@@ -1889,6 +1889,9 @@ def silyl_nitrogen_ring(mol, Chem):
         enclosed_marker = '(' + marker_name + ')'
         name = (base.replace(enclosed_marker, prefix, 1) if enclosed_marker in base
                 else base.replace(marker_name, prefix, 1))
+        from .ring_parents import ring_parent_name
+
+        name = ring_parent_name(mol, Chem, None) or name
         return _decision(mol, name, (), 'P-44.1.2.1/P-58.2.1')
     return None
 

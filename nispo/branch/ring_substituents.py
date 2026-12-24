@@ -149,6 +149,12 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
         # amino/acyl writers may call this ring writer directly.
         from ..branch_rules import _localize_attachment_stereo
         prefix = _localize_attachment_stereo(mol, attachment_idx, parent_idx, prefix)
+    from ..ring_parents import linear_phane_prefix, replaced_small_ring, ring_branch_prefix, unmarked_bonding_number
+
+    if replaced_small_ring(prefix) or 'lambda' not in prefix and unmarked_bonding_number(mol, attachment_idx):
+        prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
+    else:
+        prefix = linear_phane_prefix(mol, Chem, attachment_idx, parent_idx)[0] or prefix
     cache[cache_key] = prefix
     return prefix
 

@@ -25,7 +25,8 @@ pytestmark = pytest.mark.current_only
                   'N[S@@](=O)C[C@H](F)C[Se](=O)N', 'N[S@](=O)CC[Se@@](=O)N',
                   'N[S@](=O)CC[Se@](=O)N', 'NS(=O)(=O)CC[Se@@](=O)N'), id='mixed-oxyamides'),
     pytest.param(('O=C1OC2CC3CCC(C1)C23', 'O=C1OC2CCC3CC(OC3=S)C2C1',
-                  'O=C1O[C@H]2CC3CCC(C1)C23', 'O=C1OC2=CC3CC=C(C1)C23',
+                  'O=C1O[C@H]2CC3CCC(C1)C23', 'O=C1OC2=CC3CC(C1)C23',
+                  # OPSIN 2.9 numbers cyclobuta[cd]indene otherwise and reads no locant 1a^1.
                   '[18O]=C1OC2CC3CCC(C1)C23'), id='bridged-lactones'),
     pytest.param(('C[13CH2]NC(=O)N=C1CCCC1', '[2H]N(CC)C(=O)/N=C(/C)CC',
                   'CC[15NH][13C](=[18O])N(C)CC', '[2H]NC(=[Se])N=C1CCCC1',

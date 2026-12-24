@@ -170,6 +170,8 @@ def alkyl_to_alkoxy(name: str) -> str:
         return retained[name]
     if name in {"nitroso", "nitro", "cyano"}:
         return name + "oxy"  # simple prefixes: nitrosooxy, nitrooxy, cyanooxy
+    if re.fullmatch(r"[1-4](?:,[1-4])*-.*[a-z)\]}](?<!cyclo)(?<!iso)(?<!neo)(?<!a)(?<!tert)(?<!sec)-?(?:prop|but)yl", name):
+        return re.sub("-(?=(?:prop|but)yl$)", "", name)[:-2] + "oxy"  # P-63.2.2.2: propoxy and butoxy are retained with full substitution.
     for suffix, oxy_suffix in (("methyl", "methoxy"), ("ethyl", "ethoxy")):
         if name.endswith(suffix) and _safe_substituted_alkoxy_stem(name[: -len(suffix)]):
             return name[: -len(suffix)] + oxy_suffix
@@ -821,6 +823,12 @@ def _simple_locant_yl_prefix(name: str) -> bool:
                     r"nitro|sulfanyl|hydroxy|phenyl)[a-z]", stem) is None
 
 
+_SUBSTITUTED_HYDRIDE = re.compile(
+    r"(?:yl|oxy|fluoro|chloro|bromo|iodo|amino|oxo|cyano)"
+    r"(?:silyl|germyl|stannyl|plumbyl|boranyl|phosphanyl|arsanyl|stibanyl|bismuthanyl"
+    r"|di(?:sil|germ|stann|phosph|ars)anyl)(?:idene)?$")
+
+
 @lru_cache(maxsize=32768)
 def _prefix_needs_parentheses(name: str) -> bool:
     if name.endswith(('hydrazonamido', 'carbamoylamino', 'oxyimino')):
@@ -935,7 +943,8 @@ def _is_composite_substituent_name(name: str) -> bool:
     if name in OXO_COMPOUND_PREFIXES:
         # P-16.5.1.1: a prefix built on oxy is a compound prefix.
         return True
-    if _MODIFIED_ACID_PREFIX.search(name):
+    if _MODIFIED_ACID_PREFIX.search(name) or _SUBSTITUTED_HYDRIDE.search(name):
+        # P-29.1.2/P-16.5.1.1: (ethylsilyl), (diphenylphosphanyl) and the like.
         return True
     if name == 'hydroxyphosphonoyl':
         # P-67.1.4: a hydroxy-substituted phosphonoyl is one compound prefix.
@@ -962,13 +971,17 @@ def _is_composite_substituent_name(name: str) -> bool:
         return True
     if name == "benzyloxy":
         return True
+    if re.search(r"[a-z](?:meth|eth|prop|but)oxy$", name) and name not in {
+            "isopropoxy", "isobutoxy"} and _is_composite_substituent_name(name[:-3] + "yl"):
+        return True  # cyclohexylmethoxy, as cyclohexylmethyl
     if re.fullmatch(r"(?:methoxy|ethoxy|propoxy|butoxy|phenoxy)(?:methyl|methoxy)", name):
         return True
     if re.fullmatch(rf"cyclo{_CHAIN_ROOT_PATTERN}yl(?:methyl|amino)", name):
         return True
     if re.fullmatch(rf"{_CHAIN_ROOT_PATTERN}ylamino", name):
         return True
-    if re.fullmatch(rf"(?:amino|hydroxy|cyano|carboxy|formyl|nitro|sulfanyl|sulfo|sulfino|sulfamoyl){_CHAIN_ROOT_PATTERN}yl",name):
+    if re.fullmatch(rf"(?:amino|hydroxy|cyano|carboxy|formyl|nitro|sulfanyl|sulfo|sulfino|sulfamoyl|"
+                    rf"phosphono|arsono|stibono|borono|selenono|selanyl){_CHAIN_ROOT_PATTERN}yl",name):
         return True
     # P-65.6.3.2.3: these are complete compound ester prefixes. Keep the
     # acyl/oxy or alkoxy/carbonyl construction enclosed at its citation site.
@@ -1173,10 +1186,20 @@ def attach_suffix(parent: str, suffix: str, locants=()) -> str:
     return stem+('-'+','.join(map(str,locants))+'-' if locants else '')+suffix
 
 
+_INNER_MARKS = re.compile(
+    r"\(\d+'*[a-z]?H(?:,\d+'*[a-z]?H)*\)|\[\d+'*[a-z]?,\d+'*[a-z]?-bi[a-z]*(?:\([a-z]+\))?\]"
+    r"|(?<=\d)\(\d+[a-z]?(?:,\d+[a-z]?)*\)(?=[,-])")
+
+
 def enclose_name_unit(text: str) -> str:
-    """P-16.5 enclosing marks around a complete, already rendered unit."""
-    if '(' in text and '[' in text:return '{'+text+'}'
-    if '(' in text:return '['+text+']'
+    """P-16.5 enclosing marks around a complete, already rendered unit.
+
+    Marks that belong to a locant or to the hydride itself do not count:
+    '1(2H)', the '[1,1'-bi(...)]' of an assembly and '1,4(1,3)-' in a phane.
+    """
+    seen = _INNER_MARKS.sub('', text) if '(' in text else text
+    if '(' in seen and '[' in seen:return '{'+text+'}'
+    if '(' in seen:return '['+text+']'
     return '('+text+')'
 
 

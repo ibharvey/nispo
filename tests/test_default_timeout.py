@@ -55,7 +55,7 @@ def test_relative_stereogroup_metadata_survives_worker_serialization():
         mol = Chem.MolFromSmiles(smiles)
         result = mol_to_iupac_result(mol, timeout_seconds=15, fallback_to_fast=False)
         assert result == mol_to_iupac_result(mol, timeout_seconds=None)
-        assert not result.name
+        assert result.name.startswith('rac-(') if '&1' in smiles else not result.name
 
 
 @pytest.mark.parametrize('limit', [0, -1, float('inf'), float('nan'), True, '5'])

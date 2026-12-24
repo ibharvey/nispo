@@ -15,6 +15,7 @@ from .formatting import COMPLEX_MULT, prefix_alphabetization_key
 from .name_spelling import retained_indole_spelling, systematic_component_spelling
 
 _ALKYL = "|".join(re.escape(root + "yl") for root in ROOTS.values())
+_SUBSTITUTED_ETHENYLIDENE = re.compile(r'(?<=[a-z)\]}])(?<!-di)(?<!tri)(?<!tetra)ethenylidene')
 _ALKYL_JOIN = re.compile(rf"(?<=[a-z)\]}}])-(?P<parent>{_ALKYL})(?![a-zA-Z0-9])")
 _HYDRO_JOIN = re.compile(
     r"(?<=[a-z)\]}])-(?=(?:di|tetra|hexa|octa|deca|dodeca)hydro"
@@ -50,7 +51,8 @@ _BIPHENYL = re.compile(
 _PLAIN_BIPHENYL_LIGAND = re.compile(r"\(([2-6]-phenylphenyl)\)(?=amino\b)")
 _PHENYLALKYL = re.compile(r"(?<![\w,'])(?:2-\(phenyl\)ethyl|3-\(phenyl\)propyl)\b")
 _FIXED_HYDROGEN = re.compile(r"[0-9]+[a-z]?(?:,[0-9]+[a-z]?)*H")
-_FUSION_SIDE = r"(?:[a-z]{1,4}|[a-z][1-9][0-9]*)"
+_FUSION_SIDE = r"(?:[a-z]{1,4}'*|[a-z][1-9][0-9]*)"
+_PERIPHERAL_FUSION = re.compile(r"[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*(?::[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*)*")
 _FUSION_SIDES = re.compile(rf"{_FUSION_SIDE}(?:,{_FUSION_SIDE})*")
 _STEREODESCRIPTOR = re.compile(
     r"(?:(?:[0-9]+[a-z']*)?[RSZErs](?:\*)?)"
@@ -181,6 +183,9 @@ def preferred_prefix_presentation(name: str) -> str:
     if not name:
         return name
     name = simple_phenylalkyl_prefixes(systematic_component_spelling(name))
+    if 'ethenylidene' in name:
+        # P-31.1.4.1: a substituted chain cites every locant.
+        name = _SUBSTITUTED_ETHENYLIDENE.sub('ethen-1-ylidene', name)
     original = name
     name = join_alkyl_prefixes(name)
     name = _HYDRO_JOIN.sub(_join_hydro, name)
@@ -256,7 +261,8 @@ def _parse_groups(name):
         if char in "([{":
             if text:
                 stack[-1][0].append(text)
-            stack.append(([], char, text))
+            # A group just closed in front of this mark is its context instead.
+            stack.append(([], char, text or name[max(position - 1, 0):position]))
             text = ""
         elif char in closing:
             if len(stack) == 1 or stack[-1][1] != closing[char]:
@@ -303,10 +309,12 @@ def _parse_groups(name):
 
 
 def _structural_bracket(raw, before):
-    if re.search(r"(?:cyclo|spiro(?:bi)?|fulleren)$", before):
+    if re.search(r"(?:cyclo|spiro(?:bi|ter|quater|quinque|sexi)?|fulleren)$", before):
         return True
     if re.fullmatch(r"[0-9,.'^:()\-]+", raw):
         return True
+    if before.endswith(")") and _PERIPHERAL_FUSION.fullmatch(raw):
+        return True  # bis(...o)[2,3-c:3',2'-e] (P-25.3.4.1.2)
     # Fusion of hydrocarbon components can omit all numerical locants;
     # [a], [cd], and [a,e] remain structural descriptors in that case.
     if _FUSION_SIDES.fullmatch(raw) and re.search(r"[a-z]$", before):
@@ -623,9 +631,15 @@ def _render(nodes):
             level = 0 if node.ignored else 1
         else:
             content, child_depth = _render(node.children)
+            children = [n for n in node.children if n != ""]
+            if (len(children) == 1 and isinstance(children[0], _Group)
+                    and not children[0].ignored and not children[0].fixed):
+                # One unit needs one pair of marks.
+                parts.append(content)
+                depth = max(depth, child_depth)
+                continue
             level = child_depth + 1
             opening, closing = _MARKS[(level - 1) % len(_MARKS)]
-            children = [n for n in node.children if n != ""]
             if children and (
                 isinstance(children[0], _Group)
                 and not children[0].ignored

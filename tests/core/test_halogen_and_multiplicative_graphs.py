@@ -63,3 +63,25 @@ def test_bromine_oxygen_counts_and_equivalent_drawings(naming):
     series = naming.names(('CNBr', 'CN[Br+][O-]', 'CN[Br+2]([O-])[O-]', 'CN[Br+3]([O-])([O-])[O-]'))
     assert all(series) and len(set(series)) == 4
     assert naming.names(('CNBr(=O)=O', 'CN[Br+](=O)[O-]')) == [series[2], series[2]]
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize(
+    "inputs",
+    (
+        pytest.param(
+            ("C(=O)(O)CC[PH4]", "OC(=O)CC[PH3]C", "OC(=O)c1ccc(cc1)[PH](C)(C)C", "NC(=O)CC[IH2]",
+             "OCC[SH3]"),
+            id="nonstandard-bonding-numbers-in-prefixes",
+        ),
+        pytest.param(
+            ("CP(CP(O)(O)=O)CP(O)(O)=O", "C1CC1OCP(C)CP(O)(O)=O", "NC(=O)C[Si](CCl)(CCl)C",
+             "OC(=O)CCP(CCOC)CCOC"),
+            id="substituted-ligands-of-heteroatom-prefixes",
+        ),
+    ),
+)
+def test_heteroatom_prefixes_keep_hydrogens_and_boundaries(naming, assert_graphs, inputs):
+    names = naming.names(inputs)
+    assert all(names)
+    assert_graphs(inputs, names, raw_only=True)

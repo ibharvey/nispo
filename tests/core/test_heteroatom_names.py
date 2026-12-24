@@ -83,7 +83,7 @@ def _with_reordering(structures):
     ), id="P-44.1.1-senior-suffix-on-carbon"),
     pytest.param((
         "CC(=O)N=Nc1ccccc1", "CSS[Se]C(=O)CC", "O=C([SiH3])CC", "O=C(N=NC)N=NC",
-        "CS(=O)(=O)S(=O)(=O)c1ccccc1", "CCOS(=O)OS(=O)OCC", "C[Se](=O)(=O)[Se](=O)(=O)CC",
+        "CCCS(=O)(=O)S(=O)(=O)c1ccccc1", "CCOS(=O)OS(=O)OCC", "C[Se](=O)(=O)[Se](=O)(=O)CC",
     ), id="P-64.3-pseudoketones"),
     pytest.param((
         "CC(=O)N[Si](C)(C)C", "CCC(=O)N(C)[Si](C)(C)C", "O=C(c1ccccc1)N[Ge](C)(C)C", "O=CN(C)B(C)C",

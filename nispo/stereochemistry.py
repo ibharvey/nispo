@@ -5,6 +5,7 @@ import re
 from .local_cip import assigned_chiral_centers
 from .molecule_iteration import iter_atoms, iter_bonds
 from .molecule_cache import mol_cache_dict, mol_cache_get, mol_cache_set
+from .shape_stereochemistry import has_shape, shape_atoms, shape_bonds
 
 
 _STEREO_LOCANT_TEXT = r"\d+(?:[a-z])?'*"
@@ -308,6 +309,8 @@ def _has_assigned_stereo(mol, Chem) -> bool:
     cached = mol_cache_get(mol, "has_assigned_stereo")
     if cached is not None:
         return cached
+    if has_shape(mol):
+        return mol_cache_set(mol, "has_assigned_stereo", True)
     for atom in iter_atoms(mol):
         if atom.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED:
             return mol_cache_set(mol, "has_assigned_stereo", True)
@@ -319,6 +322,8 @@ def _has_assigned_bond_stereo(mol, Chem) -> bool:
     cached = mol_cache_get(mol, "has_assigned_bond_stereo")
     if cached is not None:
         return cached
+    if has_shape(mol) and shape_bonds(mol, Chem):
+        return mol_cache_set(mol, "has_assigned_bond_stereo", True)
     for bond in iter_bonds(mol):
         if bond.GetStereo() != Chem.BondStereo.STEREONONE:
             return mol_cache_set(mol, "has_assigned_bond_stereo", True)
@@ -383,7 +388,7 @@ def _prepend_stereochemical_descriptors(name: str, descriptors: list[str]) -> st
     combined = existing + descriptors
     # Locanted units can be written in parent order. Preserve the sequence of
     # the compatibility fallback's unlocanted units, whose order has meaning.
-    combined.sort(key=lambda text: _stereo_locant_sort_key(text[:-1])
+    combined.sort(key=lambda text: _stereo_locant_sort_key(re.sub(r'(?:seqCis|seqTrans|.)$', '', text))
                   if len(text) > 1 else (9999, 9999, 0, ""))
     return f"({','.join(combined)})-{body}"
 
@@ -715,6 +720,8 @@ def assigned_atom_stereochemistry(mol, Chem, *, atom_order: str = "idx_desc", in
     if raw_cached is None:
         raw_cached = (_assigned_atom_stereochemistry_modern(mol, Chem) if include_pseudo
                       else _assigned_atom_stereochemistry_raw(mol, Chem))
+        if has_shape(mol):
+            raw_cached = sorted({**dict(raw_cached), **shape_atoms(mol)}.items())
         mol_cache_set(mol, raw_key, raw_cached)
     reverse = atom_order != "idx"
     return mol_cache_set(mol, cache_key, sorted(raw_cached, reverse=reverse))
@@ -843,6 +850,10 @@ def _indexed_bond_stereochemistry(mol, Chem) -> list[tuple[int, int, str]]:
             continue
         descriptor = terminal_haloalkene_descriptor(mol, Chem, bond, descriptor)
         records.append((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), descriptor))
+    if has_shape(mol):
+        shaped = shape_bonds(mol, Chem)
+        read = {frozenset(row[:2]) for row in shaped}
+        records = [row for row in records if frozenset(row[:2]) not in read] + shaped
     return mol_cache_set(mol, "indexed_bond_stereochemistry", records)
 
 
@@ -870,6 +881,10 @@ def assigned_bond_stereochemistry(mol, Chem):
     rows = tuple((b.GetBeginAtomIdx(), b.GetEndAtomIdx(), b.GetProp('_CIPCode'))
                  for b in iter_bonds(graph) if b.HasProp('_CIPCode')
                  and b.GetProp('_CIPCode') in {'E', 'Z'})
+    if has_shape(mol):
+        shaped = shape_bonds(mol, Chem)
+        read = {frozenset(row[:2]) for row in shaped}
+        rows = (*(row for row in rows if frozenset(row[:2]) not in read), *shaped)
     return mol_cache_set(mol, 'assigned_bond_stereochemistry_modern', rows)
 
 
@@ -1110,7 +1125,7 @@ def _locanted_bond_stereo_pieces(
                 bond = mol.GetBondBetweenAtoms(begin_idx, end_idx)
                 if (atom.GetAtomicNum() == 6
                         and mol.GetAtomWithIdx(other).GetAtomicNum() in {6, 7}
-                        and bond is not None and not bond.IsInRing()):
+                        and (bond is None and has_shape(mol) or bond is not None and not bond.IsInRing())):
                     modern = next((d for a,b,d in assigned_bond_stereochemistry(mol, Chem)
                                    if {a,b} == {begin_idx,end_idx}), '')
                     if modern:

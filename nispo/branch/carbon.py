@@ -115,6 +115,9 @@ def _halogen_prefix(mol, idx: int, parent_idx: int) -> str:
     name = HALO.get(symbol, "")
     if not name:
         return ""
+    if atom.GetTotalValence() > 1:
+        # P-14.1: a hydride of nonstandard bonding number is not a halo prefix.
+        return "" if atom.GetIsotope() else f"lambda{atom.GetTotalValence()}-{name[:-1]}anyl"
     isotope = atom.GetIsotope()
     return f"[{isotope}{symbol}]{name}" if isotope else name
 
@@ -544,6 +547,14 @@ def _fluoroalkyl_path_name(
     return "-".join(prefixes + [root + "yl"])
 
 
+def _is_carboxy_carbon(mol, idx: int) -> bool:
+    """P-65.1.2.2.3: a carboxylic acid group in a prefix is 'carboxy', never part of the chain."""
+    oxygens = [n for n in mol.GetAtomWithIdx(idx).GetNeighbors()
+               if n.GetAtomicNum() == 8 and not n.GetFormalCharge() and sum(a.GetAtomicNum() > 1 for a in n.GetNeighbors()) == 1]
+    orders = sorted(mol.GetBondBetweenAtoms(idx, n.GetIdx()).GetBondTypeAsDouble() for n in oxygens)
+    return orders == [1, 2]
+
+
 def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -> str:
     """Render acyclic carbon substituents whose attachment is not path-terminal.
 
@@ -595,6 +606,7 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
         and mol.GetAtomWithIdx(atom_idx).GetFormalCharge() == 0
         and not _is_nitrile_carbon(mol, atom_idx)
         and not _is_isocyano_carbon(mol, atom_idx)
+        and not _is_carboxy_carbon(mol, atom_idx)
     }
     if idx not in carbon_atoms or len(carbon_atoms) < 3:
         return ""
@@ -612,9 +624,12 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
         if not name:
             continue
         root_locant = path.index(idx) + 1
+        orders = [mol.GetBondBetweenAtoms(i, j).GetBondTypeAsDouble() for i, j in zip(path, path[1:])]
         candidates.append(
             (
                 -len(path),
+                -sum(order in (2, 3) for order in orders),
+                -orders.count(2),
                 root_locant,
                 _substituent_path_locant_key(mol, path, atoms, parent_idx),
                 len(name),
@@ -659,6 +674,7 @@ def _terminal_locanted_acyclic_substituent_chain_prefix(
         and not mol.GetAtomWithIdx(atom_idx).GetIsotope()
         and not _is_nitrile_carbon(mol, atom_idx)
         and not _is_isocyano_carbon(mol, atom_idx)
+        and not _is_carboxy_carbon(mol, atom_idx)
     }
     if idx not in carbon_atoms or len(carbon_atoms) < 3:
         return ""
@@ -1371,7 +1387,10 @@ def _functionalized_alkyl_name(root: str, group_terms: Sequence[tuple[int, str]]
         from ..component_vocabulary import preferred_component
         term = preferred_component(term)
         # P-16.5.1.1: phosphonooxy and its analogues are compound prefixes.
-        if term in OXO_COMPOUND_PREFIXES or term == "acetyloxy" or "-" in term or "(" in term or ")" in term:
+        from ..formatting import _prefix_needs_parentheses
+
+        if (term in OXO_COMPOUND_PREFIXES or term == "acetyloxy" or term.startswith("carboxymeth")
+                or _prefix_needs_parentheses(term)):
             term = f"({term})"
         return f"{locant}-{term}{root}yl"
     terms = {term for _, term in group_terms}
@@ -1886,6 +1905,13 @@ def _subtree_has_ring(mol, root_idx: int, blocked_idx: int) -> bool:
     return result
 
 
+def _hydride_chain_prefix(mol, idx: int, parent_idx: int) -> str:
+    """P-29.3.2.2: diphosphanyl and other prefixes of two or more linked pnictogen atoms."""
+    from ..acyclic_parent_scope import hydride_chain_prefix
+
+    return hydride_chain_prefix(mol, idx, parent_idx, lambda i, host: branch_prefix(mol, i, host))
+
+
 @lru_cache(maxsize=1)
 def _branch_rule_sets() -> dict[str, tuple[BranchRuleSet, ...]]:
     return {
@@ -1920,6 +1946,7 @@ def _branch_rule_sets() -> dict[str, tuple[BranchRuleSet, ...]]:
         ),
         "P": (
             (
+                BranchRuleSpec(_hydride_chain_prefix),
                 BranchRuleSpec(_phosphorus_prefix),
                 BranchRuleSpec(_resource_prefix),
             ),
@@ -1950,18 +1977,21 @@ def _branch_rule_sets() -> dict[str, tuple[BranchRuleSet, ...]]:
         ),
         "As": (
             (
+                BranchRuleSpec(_hydride_chain_prefix),
                 BranchRuleSpec(_heavy_pnictogen_prefix),
                 BranchRuleSpec(_resource_prefix),
             ),
         ),
         "Sb": (
             (
+                BranchRuleSpec(_hydride_chain_prefix),
                 BranchRuleSpec(_heavy_pnictogen_prefix),
                 BranchRuleSpec(_resource_prefix),
             ),
         ),
         "Bi": (
             (
+                BranchRuleSpec(_hydride_chain_prefix),
                 BranchRuleSpec(_heavy_pnictogen_prefix),
                 BranchRuleSpec(_resource_prefix),
             ),
@@ -2258,7 +2288,15 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
                 name = _parenthesize_complex_prefix(name)
             substituent_names.append(name)
         if substituent_names:
-            return "".join(sorted(substituent_names, key=prefix_alphabetization_key)) + "methylidene"
+            if any(mol.GetAtomWithIdx(nidx).GetAtomicNum() == 6 and not mol.GetAtomWithIdx(nidx).IsInRing()
+                   and not _is_nitrile_carbon(mol, nidx) and not _is_carboxy_carbon(mol, nidx) for nidx in heavy):
+                # P-46.1: a carbon ligand continues the chain of the prefix.
+                chain = substituent_from_root(mol, idx, parent_idx)
+                if chain:
+                    return chain
+            ordered = sorted(substituent_names, key=prefix_alphabetization_key)
+            return ordered[0] + "".join(
+                name if name[0] in "([{" else enclose_name_unit(name) for name in ordered[1:]) + "methylidene"
         if any(not chain for chain in chains):
             return ""
     return ""

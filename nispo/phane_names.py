@@ -214,6 +214,9 @@ def _scope_ok(mol, Chem):
 
 def _no_principal_group(mol, Chem, skeleton_atoms, unit_atoms, suffix_atoms=()):
     """Only prefix-only substituents: hydrocarbyl, halo, ether and sulfide links."""
+    if all(mol.GetAtomWithIdx(i).GetAtomicNum() in {6, 8, 16, 34, 52} for i in skeleton_atoms) and any(
+            atom.GetAtomicNum() == 14 and atom.GetIdx() not in skeleton_atoms for atom in iter_atoms(mol)):
+        return False  # P-41: a silane is senior to a parent of C, O and S.
     for atom in iter_atoms(mol):
         idx = atom.GetIdx()
         z = atom.GetAtomicNum()

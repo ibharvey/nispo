@@ -1,0 +1,645 @@
+"""Complete names on a numbered ring frame (P-31.1.4).
+
+A *frame* is a hydride name together with one permitted numbering of its
+atoms. Spiro systems, ring assemblies, phanes and single ring systems differ
+in how they build frames; the operations on them do not. This module compares
+the frames of one parent by the P-31.1.4 criteria, in order, and writes
+indicated and added hydrogen, 'hydro' prefixes, 'ene' and 'yne' endings, one
+principal suffix and the substituent prefixes.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from functools import lru_cache
+from itertools import combinations
+
+from .constants import MULT
+from .shape_stereochemistry import SHAPE, cumulene_path, has_shape
+
+_LOCANT = re.compile(r"(\d+)('*)([a-z]?)('*)(?:\^(.*))?$")
+_MAX_STATES = 4000
+
+
+@lru_cache(maxsize=8192)
+def locant_key(text):
+    """P-14.3.5 order: number, letter, primes, then superscript."""
+    match = _LOCANT.match(str(text))
+    if not match:
+        return (10 ** 6, str(text))
+    number, primes, letter, more, upper = match.groups()
+    return (int(number), letter, len(primes) + len(more), locant_key(upper) if upper else ())
+
+
+@dataclass(frozen=True, slots=True)
+class Frame:
+    name: str                    # hydride ending in 'e', possibly inside closing marks
+    locants: tuple               # ((atom, locant), ...)
+    fixed: tuple = ()            # criteria decided by the kind of parent
+    replacements: tuple = ()     # atoms that need 'a' prefixes
+    marks: tuple = ()            # atoms whose lambda marks stand before the name
+    lead: str = ''               # locants opening the name; lambda marks may merge with them
+    bracket: str = ''            # name to use when an ending follows
+
+
+@dataclass(frozen=True, slots=True)
+class Skeleton:
+    """Facts shared by every frame of one parent."""
+
+    atoms: frozenset
+    mancude: frozenset           # atoms taking hydro prefixes instead of ene
+    degree: dict                 # bonds that the hydride itself already uses
+    bonding: dict
+    numbers: dict
+    edges: tuple                 # bonds of the hydride
+    links: frozenset = frozenset()   # those that only join its rings
+    bridge: frozenset = frozenset()  # atoms whose own bonds the name of a bridge states
+
+
+@dataclass(slots=True)
+class _Chemistry:
+    order: dict = field(default_factory=dict)
+    suffix: tuple = ()
+    demand: dict = field(default_factory=dict)
+    prefixes: tuple = ()
+    embedded: frozenset = frozenset()
+
+
+# kind -> (suffix word, hydrogens needed at the ring atom)
+_ENDINGS = {
+    'acid': ('carboxylic acid', 1), 'amide': ('carboxamide', 1), 'nitrile': ('carbonitrile', 1),
+    'aldehyde': ('carbaldehyde', 1), 'ketone': ('one', 2), 'alcohol': ('ol', 1), 'thiol': ('thiol', 1),
+    'amine': ('amine', 1), 'imine': ('imine', 2), 'yl': ('yl', 1), 'ylidene': ('ylidene', 2),
+}
+_ON_CARBON = {'acid', 'amide', 'nitrile', 'aldehyde'}
+
+
+def suffix_site(mol, group, atoms):
+    """(kind, ring atom, atoms of the suffix), or None when it is not a plain suffix."""
+    if group.kind not in _ENDINGS or group.kind in {'yl', 'ylidene'}:
+        return None
+    if group.kind in _ON_CARBON:
+        site, center = group.owner, group.center
+        if site not in atoms or center in atoms:
+            return None
+        owned = frozenset(group.atoms) | {center}
+        bond = mol.GetBondBetweenAtoms(site, center)
+        if bond is None or bond.GetBondTypeAsDouble() != 1:
+            return None
+    else:
+        owned = frozenset(group.atoms) - atoms
+        if len(owned) != 1:
+            return None
+        outer, = owned
+        near = [n.GetIdx() for n in mol.GetAtomWithIdx(outer).GetNeighbors() if n.GetIdx() in atoms]
+        if len(near) != 1:
+            return None
+        site = near[0]
+    for i in owned:
+        atom = mol.GetAtomWithIdx(i)
+        if atom.GetFormalCharge() or atom.GetIsotope() or any(
+                n.GetIdx() not in owned and n.GetIdx() != site and n.GetAtomicNum() > 1
+                for n in atom.GetNeighbors()):
+            return None  # Substituted suffix groups need N locants and ester words.
+    return group.kind, site, owned
+
+
+def _matchings(vertices, adjacency, limit=400):
+    """Perfect matchings of an induced graph as frozensets of sorted pairs."""
+    rows, stack = [], [(frozenset(vertices), frozenset())]
+    while stack:
+        rest, pairs = stack.pop()
+        if not rest:
+            rows.append(pairs)
+            if len(rows) >= limit:
+                break
+            continue
+        a = min(rest, key=lambda i: (len(adjacency[i] & rest), i))
+        for b in adjacency[a] & rest:
+            stack.append((rest - {a, b}, pairs | {(min(a, b), max(a, b))}))
+    return rows
+
+
+def _matching_size(vertices, adjacency):
+    """Maximum matching (Edmonds through networkx-free augmentation for small graphs)."""
+    vertices = frozenset(vertices)
+
+    @lru_cache(maxsize=None)
+    def best(rest):
+        total = 0
+        rest = set(rest)
+        while rest:
+            low = min(rest, key=lambda i: (len(adjacency[i] & rest), i))
+            near = adjacency[low] & rest
+            if not near:
+                rest.discard(low)
+                continue
+            if len(near) == 1:
+                rest -= {low, *near}
+                total += 1
+                continue
+            options = [best(frozenset(rest - {low, b})) + 1 for b in near]
+            if len(rest) % 2:
+                options.append(best(frozenset(rest - {low})))
+            elif max(options) * 2 < len(rest):
+                options.append(best(frozenset(rest - {low})))
+            return total + max(options)
+        return total
+
+    return best(vertices)
+
+
+@dataclass(frozen=True, slots=True)
+class _State:
+    indicated: tuple = ()
+    added: tuple = ()
+    hydro: tuple = ()
+
+
+def hydrogen_states(skeleton, unsaturated, demand):
+    """All (indicated, added, hydro) allocations for the mancude atoms (P-31.1.4.2.4, P-31.1.4.3.4).
+
+    `unsaturated` holds the atoms that keep a double bond inside the parent.
+    Suffixes needing hydrogen that the hydride lacks take it with as little
+    added hydrogen as possible; everything else is a pair of hydro prefixes.
+    """
+    capacity = {i: skeleton.bonding[i] - skeleton.degree[i] for i in skeleton.mancude}
+    able = frozenset(i for i, c in capacity.items() if c > 0)
+    adjacency = {i: set() for i in able}
+    for a, b in skeleton.edges:
+        if a in able and b in able and (a, b) not in skeleton.links:
+            adjacency[a].add(b)
+            adjacency[b].add(a)
+    adjacency = {i: frozenset(row) for i, row in adjacency.items()}
+    if unsaturated & skeleton.mancude - able:
+        return ()
+    parts = _connected(able, adjacency)
+    if len(parts) > 1:
+        rows = [_State()]
+        for part in parts:
+            states = _part_states(part, adjacency, capacity, unsaturated, demand)
+            if len(rows) * len(states) > _MAX_STATES:
+                return ()
+            rows = [_State(*(tuple(sorted(a + b)) for a, b in zip(
+                (row.indicated, row.added, row.hydro), (state.indicated, state.added, state.hydro))))
+                    for row in rows for state in states]
+        return tuple(rows)
+    return _part_states(able, adjacency, capacity, unsaturated, demand)
+
+
+def _connected(vertices, adjacency):
+    parts, rest = [], set(vertices)
+    while rest:
+        part, stack = set(), [min(rest)]
+        while stack:
+            i = stack.pop()
+            if i not in part:
+                part.add(i)
+                stack.extend(adjacency[i] - part)
+        parts.append(frozenset(part))
+        rest -= part
+    return parts
+
+
+def _part_states(able, adjacency, capacity, unsaturated, demand):
+    """Allocations of one conjugated part."""
+    saturated = able - unsaturated
+    size = _matching_size(able, adjacency)
+    missing = len(able) - 2 * size
+    if missing > len(saturated) or missing > 6:
+        return ()
+    perfect = lru_cache(maxsize=None)(
+        lambda rest: 2 * _matching_size(rest, adjacency) == len(rest))
+    if not perfect(frozenset(unsaturated & able)):
+        return ()
+    rows = []
+    for indicated in combinations(sorted(saturated), missing):
+        chosen = frozenset(indicated)
+        if not perfect(able - chosen):
+            continue
+        free = {i: capacity[i] - (i not in chosen) for i in able}
+        needy = frozenset(i for i in saturated - chosen if demand.get(i, 0) > free[i])
+        pool = sorted(saturated - chosen - needy)
+        for count in range(len(pool) + 1):
+            found = [donors for donors in combinations(pool, count)
+                     if (len(needy) + count) % 2 == 0 and perfect(able - chosen - needy - set(donors))]
+            if found:
+                rows.extend(_State(indicated, donors, tuple(sorted(saturated - chosen - needy - set(donors))))
+                            for donors in found)
+                break
+            if len(rows) > _MAX_STATES or count > 6:
+                break
+    return tuple(rows)
+
+
+def _pi_choices(mol, skeleton, additive):
+    """Multiple bonds of the additive part; aromatic rings give each Kekule form."""
+    fixed, aromatic = [], []
+    for a, b in skeleton.edges:
+        if a not in additive or b not in additive:
+            continue
+        bond = mol.GetBondBetweenAtoms(a, b)
+        if bond.GetIsAromatic():
+            aromatic.append((a, b))
+        elif bond.GetBondTypeAsDouble() > 1:
+            fixed.append((min(a, b), max(a, b), int(bond.GetBondTypeAsDouble())))
+    if not aromatic:
+        return (tuple(fixed),)
+    adjacency = {}
+    for a, b in aromatic:
+        adjacency.setdefault(a, set()).add(b)
+        adjacency.setdefault(b, set()).add(a)
+    able = [i for i in adjacency if skeleton.numbers[i] == 6
+            or skeleton.bonding[i] - mol.GetAtomWithIdx(i).GetDegree() - mol.GetAtomWithIdx(i).GetTotalNumHs() == 1]
+    able = [i for i in able if not any(
+        bond.GetBondTypeAsDouble() == 2 and not bond.GetIsAromatic() for bond in mol.GetAtomWithIdx(i).GetBonds())]
+    adjacency = {i: frozenset(adjacency[i]) & frozenset(able) for i in able}
+    rows = _matchings(able, adjacency)
+    return tuple(tuple(fixed) + tuple((a, b, 2) for a, b in sorted(row)) for row in rows)
+
+
+def _low(keys):
+    """One set of locants; superatom numbers precede complete locants (P-26.4.3.3)."""
+    keys = sorted(keys)
+    return (tuple(key[0] for key in keys), tuple(keys))
+
+
+def bond_locant(a, b, following):
+    """P-31.1.4.1: a compound locant unless the higher atom follows directly."""
+    low, high = sorted((a, b), key=locant_key)
+    if following(low, high):
+        return low, ''
+    return low, high
+
+
+def _sequence(locants):
+    """The locant that follows each locant in the numbering of the same ring part."""
+    ordered = sorted((loc for _, loc in locants), key=locant_key)
+    series = {}
+    for loc in ordered:
+        base = re.match(r"(\d+)('*)([a-z]?)('*)(\^.*)?$", loc)
+        if base.group(5):
+            group = ('^', base.group(1))
+        else:
+            group = ("'", len(base.group(2)) + len(base.group(4)))
+        series.setdefault(group, []).append(loc)
+    after = {}
+    for row in series.values():
+        after.update(zip(row, row[1:]))
+    return after
+
+
+def _bond_text(loc):
+    low, high = loc
+    if not high:
+        return low
+    return f'{low}({high})'
+
+
+def _bond_key(loc):
+    return locant_key(loc[0])
+
+
+def replacement_groups(numbers, bonding, rows, marked):
+    from .ring_units import HETERO
+
+    groups = {}
+    for i, loc in rows:
+        mark = bonding[i] if marked and bonding[i] != HETERO[numbers[i]][1] else None
+        groups.setdefault(numbers[i], []).append((locant_key(loc), loc, mark))
+    return groups
+
+
+def _ending(name, ending):
+    """Drop the final 'e' of the hydride, also inside closing marks, before a vowel."""
+    if ending[:1] in 'aeiouy' and ending:
+        return re.sub(r"e([\])}]*)$", r"\1", name)
+    return name
+
+
+def _multiple(count, word):
+    from .formatting import multiplied_suffix
+
+    if word.startswith(('carb', 'carbox')) or word == 'thiol':
+        return ('' if count == 1 else MULT[count]) + word
+    return multiplied_suffix(count, word)
+
+
+def _unsaturation_text(name, bonds):
+    """Endings for (locant, order) rows; returns the changed name."""
+    doubles = [loc for loc, order in bonds if order == 2]
+    triples = [loc for loc, order in bonds if order == 3]
+    parts = []
+    for rows, word in ((doubles, 'ene'), (triples, 'yne')):
+        if rows:
+            rows = sorted(rows, key=lambda loc: (locant_key(loc[0]), locant_key(loc[1]) if loc[1] else ()))
+            multiplier = '' if len(rows) == 1 else MULT[len(rows)]
+            parts.append((','.join(map(_bond_text, rows)), multiplier + word))
+    if not parts:
+        return name
+    # 'ane' becomes 'an(a)'; the e is kept only before a multiplier.
+    text = name
+    for index, (locants, word) in enumerate(parts):
+        closed = re.search(r"[\])}]$", text)
+        if word[0] in 'aeiouy':
+            text = (text.removesuffix('ane') if not index and not closed and text.endswith('ane')
+                    and not text.endswith('phane') else _ending(text, word))
+            if index:
+                text = text.removesuffix('e')
+        elif not index and not closed and text.endswith('ane') and not text.endswith('phane'):
+            text = text.removesuffix('ne')  # cyclododeca-1,3-diene (P-31.1.1.1)
+        elif index:
+            text = text.removesuffix('e')
+        text += '-' + locants + '-' + word
+    return text
+
+
+def _chemistry(mol, Chem, skeleton, groups, free, blocked):
+    """Suffix and prefix operations of the original molecule on one parent."""
+    atoms = skeleton.atoms
+    result = _Chemistry()
+    suffix, owned = [], set()
+    if free is not None:
+        order = mol.GetBondBetweenAtoms(free, blocked).GetBondTypeAsDouble()
+        if order not in (1, 2):
+            return None
+        kind = 'yl' if order == 1 else 'ylidene'
+        suffix.append((kind, free))
+    else:
+        for group in groups:
+            row = suffix_site(mol, group, atoms)
+            if row is None:
+                continue
+            kind, site, members = row
+            suffix.append((kind, site))
+            owned |= members
+        if groups and not suffix or len({kind for kind, _ in suffix}) > 1:
+            return None
+    for kind, site in suffix:
+        result.demand[site] = result.demand.get(site, 0) + _ENDINGS[kind][1]
+    prefixes, embedded = [], set(owned)
+    for host in sorted(atoms):
+        for bond in mol.GetAtomWithIdx(host).GetBonds():
+            root = bond.GetOtherAtomIdx(host)
+            if (root in atoms or root in owned or mol.GetAtomWithIdx(root).GetAtomicNum() == 1
+                    or free is not None and root == blocked):
+                continue
+            text, members = branch_prefix(mol, Chem, root, host)
+            if not text or root not in members or members & atoms or members & embedded or any(
+                    c.isspace() for c in text):
+                return None
+            embedded |= members
+            prefixes.append((host, text, root))
+    outside = {a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1} - atoms
+    if free is None and embedded != outside:
+        return None
+    result.suffix = tuple(suffix)
+    result.prefixes = tuple(prefixes)
+    result.embedded = frozenset(embedded)
+    return result
+
+
+def _without_junction(mol, Chem, root, host):
+    """The molecule without the configuration of the double bond to a branch.
+
+    The parent cites that configuration (P-93.5.1.4), so the branch must not
+    look for a place for it. None when a centre would change its descriptor.
+    """
+    bond = mol.GetBondBetweenAtoms(root, host)
+    if bond.GetBondType() != Chem.BondType.DOUBLE or not (bond.GetStereo() or bond.HasProp(SHAPE)):
+        return mol
+    from .stereochemistry import assigned_atom_stereochemistry
+
+    copy = Chem.Mol(mol)
+    path = cumulene_path(copy, Chem, copy.GetBondWithIdx(bond.GetIdx()))
+    for a, b in zip(path, path[1:]):
+        part = copy.GetBondBetweenAtoms(a, b)
+        part.ClearProp(SHAPE)
+        part.SetStereo(Chem.BondStereo.STEREONONE)
+    before, after = (assigned_atom_stereochemistry(graph, Chem, atom_order='idx', include_pseudo=True)
+                     for graph in (mol, copy))
+    parent = {a.GetIdx() for a in mol.GetAtoms() if a.IsInRing()}
+    if [row for row in before if row[0] not in parent] != [row for row in after if row[0] not in parent]:
+        return None
+    return copy
+
+
+def branch_prefix(mol, Chem, root, host):
+    from .component_mapping import mapped_general_branch
+    from .ring_parents import ring_branch_prefix
+
+    mol = _without_junction(mol, Chem, root, host)
+    if mol is None:
+        return '', frozenset()
+    if mol.GetAtomWithIdx(root).IsInRing():
+        text, atoms = ring_branch_prefix(mol, Chem, root, host)
+        if text:
+            return text, atoms
+    return mapped_general_branch(mol, Chem, root, host)
+
+
+def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=None):
+    """(criteria met, name); the criteria also rank equal parents (P-44.4.1)."""
+    from .component_mapping import MappedComponent, decorate_component
+    from .formatting import prefix_alphabetization_key
+    from .parent_annotations import isotope_numbering_key, stereo_numbering
+
+    frames = tuple(frames)
+    if not frames:
+        return (), ''
+    chemistry = _chemistry(mol, Chem, skeleton, groups, free, blocked)
+    if chemistry is None:
+        return (), ''
+    from .ring_units import keeps_ring_pi
+
+    additive = skeleton.atoms - skeleton.mancude - skeleton.bridge
+    choices = _pi_choices(mol, skeleton, additive)
+    if not choices:
+        return (), ''
+    unsaturated = set()
+    for a, b in skeleton.edges:
+        bond = mol.GetBondBetweenAtoms(a, b)
+        if a in skeleton.mancude and b in skeleton.mancude:
+            if bond.GetBondType() == Chem.BondType.TRIPLE:
+                return (), ''
+            if bond.GetIsAromatic():
+                continue
+            if bond.GetBondTypeAsDouble() == 2:
+                if unsaturated & {a, b}:
+                    return (), ''  # Cumulated bonds need the delta or didehydro names.
+                unsaturated |= {a, b}
+            elif bond.GetBondTypeAsDouble() != 1:
+                return (), ''
+        elif bond.GetBondTypeAsDouble() > 1 and (a in skeleton.mancude or b in skeleton.mancude) and not (
+                bond.GetIsAromatic() and (a in skeleton.bridge or b in skeleton.bridge)):
+            return (), ''
+    for i in skeleton.mancude:
+        atom = mol.GetAtomWithIdx(i)
+        if atom.GetIsAromatic() and keeps_ring_pi(atom, skeleton.bonding[i]):
+            unsaturated.add(i)
+    states = hydrogen_states(skeleton, frozenset(unsaturated), chemistry.demand) if skeleton.mancude else (_State(),)
+    if not states:
+        return (), ''
+    best_fixed = min(frame.fixed for frame in frames)
+    frames = [frame for frame in frames if frame.fixed == best_fixed]
+    from .ring_units import ORDER, HETERO
+
+    def key_replacement(frame, located):
+        rows = [(ORDER[skeleton.numbers[i]], locant_key(located[i])) for i in frame.replacements]
+        marks = [(-skeleton.bonding[i], locant_key(located[i])) for i in skeleton.atoms
+                 if skeleton.numbers[i] != 6 and skeleton.bonding[i] != HETERO[skeleton.numbers[i]][1]]
+        return (tuple(sorted(loc for _, loc in rows)), tuple(sorted(rows)),
+                tuple(sorted(loc for _, loc in marks)), tuple(sorted(marks)))
+
+    def keep(rows, key):
+        best, kept = None, []
+        for row in rows:
+            value = key(row)
+            if best is None or value < best:
+                best, kept = value, [row]
+            elif value == best:
+                kept.append(row)
+        criteria.append(best)
+        return kept
+
+    # P-44.4.1.1 between equal parents: fewer atoms without a double bond.
+    criteria = [best_fixed, len(skeleton.mancude - unsaturated)]
+    rows = [(frame, dict(frame.locants)) for frame in frames]
+    rows = keep(rows, lambda row: key_replacement(*row))
+    keys = [{i: locant_key(loc) for i, loc in frame.locants} for frame, _ in rows]
+    rows = [(frame, located, key) for (frame, located), key in zip(rows, keys)]
+    full = [(frame, located, key, state) for frame, located, key in rows for state in states]
+    if len(skeleton.links) == 0:
+        # P-31.1.4.3.4: indicated hydrogen serves a suffix before hydrogen is
+        # added, and otherwise avoids fusion atoms.
+        sites = {site for _, site in chemistry.suffix
+                 if chemistry.demand[site] >= skeleton.bonding[site] - skeleton.degree[site]}
+        full = keep(full, lambda r: (-len(sites & set(r[3].indicated)), sum(
+            skeleton.degree[i] > 2 for i in r[3].indicated if i not in sites)))
+    full = keep(full, lambda r: _low(r[2][i] for i in r[3].indicated))
+    full = keep(full, lambda r: _low(r[2][site] for _, site in chemistry.suffix))
+    expanded = []
+    for frame, located, key, state in full:
+        after = _sequence(frame.locants)
+        for choice in choices:
+            bonds = tuple((bond_locant(located[a], located[b], lambda x, y: after.get(x) == y), order)
+                          for a, b, order in choice)
+            expanded.append((frame, located, key, state, bonds))
+            if len(expanded) > 200000:
+                return (), ''
+    expanded = keep(expanded, lambda r: (
+        sum(bool(loc[1]) for loc, _ in r[4]),
+        _low([r[2][i] for i in (*r[3].hydro, *r[3].added)] + [_bond_key(loc) for loc, _ in r[4]]),
+        tuple(sorted(_bond_key(loc) for loc, order in r[4] if order == 2)),
+        tuple(sorted(locant_key(loc[1]) for loc, _ in r[4] if loc[1])),
+        tuple(sorted(r[2][i] for i in r[3].added))))
+    expanded = keep(expanded, lambda r: _low(r[2][host] for host, _, _ in chemistry.prefixes))
+    order = {text: prefix_alphabetization_key(text) for _, text, _ in chemistry.prefixes}
+    expanded = keep(expanded, lambda r: tuple(loc for _, _, loc in sorted(
+        (order[text], text, r[2][host]) for host, text, _ in chemistry.prefixes)))
+    if any(a.GetIsotope() for a in mol.GetAtoms()):
+        expanded = keep(expanded, lambda r: isotope_numbering_key(mol, dict(r[0].locants)))
+    if len(expanded) > 1 and Chem.FindMolChiralCenters(mol, useLegacyImplementation=False) or any(
+            bond.GetStereo() for bond in mol.GetBonds()) or has_shape(mol):
+        expanded = keep(expanded, lambda r: stereo_numbering(mol, dict(r[0].locants)))
+    names = set()
+    for frame, located, _, state, bonds in expanded[:64]:
+        parent = write_parent(skeleton, frame, located, state, bonds, chemistry)
+        if not parent:
+            return (), ''
+        atoms = skeleton.atoms
+        component = MappedComponent(
+            parent, frame.locants, atoms, tuple((located[host], text) for host, text, _ in chemistry.prefixes),
+            chemistry.embedded, systematic_parent=True, ring_frame=True)
+        name = decorate_component(mol, Chem, component)
+        if not name:
+            return (), ''
+        names.add(name)
+    return (tuple(criteria), min(names, key=lambda text: (len(text), text))) if names else ((), '')
+
+
+# P-62.2.1.1.1, P-63.1.1.1 and P-65.1.1.1.
+_RETAINED_BENZENES = {'ol': 'phenol', 'amine': 'aniline', 'carboxylic acid': 'benzoic acid'}
+
+
+def write_parent(skeleton, frame, located, state, bonds, chemistry):
+    from .ring_units import join_replacements
+
+    def cite(atoms, tail=''):
+        return ','.join(loc + tail for loc in sorted((located[i] for i in atoms), key=locant_key))
+
+    pieces = []
+    # A partly mancude parent (spiro, phane) needs its hydro locants.
+    complete = len(skeleton.links) == 0 and skeleton.mancude | skeleton.bridge == skeleton.atoms and len(
+        {*state.hydro, *state.indicated, *state.added, *(site for _, site in chemistry.suffix)}) == sum(
+            skeleton.bonding[i] > skeleton.degree[i] for i in skeleton.mancude)
+    if state.hydro:
+        word = _hydro_word(len(state.hydro))
+        if not word:
+            return ''
+        # P-31.1.4.2.4: no locants when every position is hydrogenated.
+        pieces.append(word if complete else cite(state.hydro) + '-' + word)
+    if state.indicated:
+        pieces.append(cite(state.indicated, 'H'))
+    name = frame.bracket if frame.bracket and (bonds or chemistry.suffix) else frame.name
+    front = ''
+    if frame.replacements:
+        front = join_replacements(replacement_groups(
+            skeleton.numbers, skeleton.bonding, [(i, located[i]) for i in frame.replacements], True))
+        if front is None:
+            return ''
+    marks = {located[i]: skeleton.bonding[i] for i in frame.marks}
+    if marks:
+        opened = re.match(r"\[?((?:\d+'*[a-z]?(?:\^\w+)?,)*\d+'*[a-z]?(?:\^\w+)?)(?=[-:])", name)
+        cited = opened.group(1).split(',') if opened and not name.startswith('[') else []
+        if cited and set(marks) <= set(cited) and ':' not in name[:opened.end() + 1]:
+            done = set()
+            for k, loc in enumerate(cited):
+                if loc in marks and loc not in done:
+                    cited[k] = f'{loc}lambda{marks[loc]}'
+                    done.add(loc)
+            name = ','.join(cited) + name[opened.end():]
+        else:
+            text = ','.join(f'{loc}lambda{marks[loc]}' for loc in sorted(marks, key=locant_key))
+            pieces.append(text)
+    # An 'a' prefix joins a hydride that begins with a letter or bracket directly.
+    if front:
+        name = front + ('-' if name[0].isdigit() else '') + name
+    if len(bonds) == len(skeleton.edges) == len(skeleton.atoms) and name.endswith('ane') and all(
+            order == 2 for _, order in bonds):
+        name = name.removesuffix('ne') + MULT[len(bonds)] + 'ene'  # P-31.1.3.3
+    else:
+        name = _unsaturation_text(name, bonds)
+    if chemistry.suffix:
+        kind = chemistry.suffix[0][0]
+        word = _multiple(len(chemistry.suffix), _ENDINGS[kind][0])
+        if not word:
+            return ''
+        locants = cite([site for _, site in chemistry.suffix])
+        if state.added:
+            locants += '(' + cite(state.added, 'H') + ')'
+        # P-16.7.1: a numerical prefix before the suffix keeps the 'e'.
+        retained = _RETAINED_BENZENES.get(word) if name == 'benzene' and locants == '1' else None
+        name = retained or (
+            name if len(chemistry.suffix) > 1 else _ending(name, word)) + '-' + locants + '-' + word
+    elif state.added:
+        return ''
+    text = ''
+    for piece in pieces:
+        if text and not text.endswith('-') and piece[0].isdigit():
+            text += '-'
+        text += piece
+    if text:
+        hydro_only = len(pieces) == 1 and state.hydro
+        joined = '' if hydro_only and name[0] not in '0123456789' else '-'
+        text += joined
+    return text + name
+
+
+def _hydro_word(count):
+    from .number_terms import basic_number_term
+
+    if count % 2:
+        return ''
+    word = basic_number_term(count)
+    return word + 'hydro'

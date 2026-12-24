@@ -276,7 +276,7 @@ def _tbdms_silanoxy_prefix(mol, idx: int, parent_idx: int) -> PrefixCandidate | 
     if silicon_atoms is None:
         return None
     return _prefix_candidate(
-        "t-butyl(dimethyl)silanoxy",
+        "[tert-butyldi(methyl)silyl]oxy",
         {idx, *silicon_atoms},
         idx,
         parent_idx,

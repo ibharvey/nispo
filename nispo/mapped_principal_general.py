@@ -235,8 +235,10 @@ def mapped_principal_decision(mol, Chem, *, minimum=0, carbon_branch_resolver=No
         return None
     maximum = max(len(row.principal_centers) for row, _facts in usable)
     best = [(row, facts) for row, facts in usable if len(row.principal_centers) == maximum]
+    from .configured_parent_choice import by_prefixes
+
     if all(facts is not None for _row, facts in best):
-        best = parent_frontier(best, lambda row: row[1])
+        best = by_prefixes(parent_frontier(best, lambda row: row[1]), lambda row: row[1])
     from .configured_parent_choice import preferred_configured
 
     row, _facts = preferred_configured(

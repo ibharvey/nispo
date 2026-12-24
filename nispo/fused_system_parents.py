@@ -20,7 +20,7 @@ _MAX_ATOMS = 40
 _MAX_RINGS = 9
 _MAX_SYMMETRY = 512
 _TWO_RING_SIZES = range(5, 25)
-_HETERO_ORDER = (8, 16, 7)
+_HETERO_ORDER = (8, 16, 34, 52, 7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13)
 
 
 def _skeleton(numbers, edges, Chem):

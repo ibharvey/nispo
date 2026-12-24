@@ -85,7 +85,7 @@ def mol_to_iupac_result(mol) -> NamingResult:
     except Exception:
         return NamingResult('', 'invalid-input', 'not-assessed')
     if unsupported_relative_stereochemistry(copied, Chem):
-        return unsupported_relative_stereochemistry_result()
+        return _enhanced_stereo_result(copied)
     try:
         return _engine().name_result(copied)
     except Exception:
@@ -103,7 +103,7 @@ def smiles_to_iupac_result(smiles: str) -> NamingResult:
     if mol is None or not mol.GetNumAtoms():
         return NamingResult('', 'invalid-input', 'not-assessed')
     if unsupported_relative_stereochemistry(mol, Chem):
-        return unsupported_relative_stereochemistry_result()
+        return _enhanced_stereo_result(mol)
     try:
         # Parsing already gives this API its own molecule. The molecule API
         # still copies externally owned graphs before naming them.
@@ -152,7 +152,7 @@ def smiles_to_iupac_batch(smiles_list: Iterable[str]) -> list[str]:
                 append_name(name)
                 continue
             if unsupported_relative_stereochemistry(mol, Chem):
-                name = ""
+                name = _enhanced_stereo_name(mol)
                 cache_set(smiles, name)
                 append_name(name)
                 continue
@@ -358,7 +358,7 @@ def _smiles_to_iupac_batch_with_telemetry(
                 names.append("")
                 continue
             if unsupported_relative_stereochemistry(mol, Chem):
-                names.append("")
+                names.append(_enhanced_stereo_name(mol))
                 continue
             names.append(engine.name(mol, telemetry=telemetry))
         except Exception:
@@ -381,8 +381,24 @@ def _cached_batch_name(smiles: str) -> str | None:
 
 def _name_molecule(mol) -> str:
     if unsupported_relative_stereochemistry(mol, Chem):
-        return ""
+        return _enhanced_stereo_name(mol)
     return _engine().name(mol)
+
+
+def _enhanced_stereo_name(mol) -> str:
+    from .enhanced_stereo import enhanced_stereo_name
+
+    return enhanced_stereo_name(mol, Chem, _engine().name)
+
+
+def _enhanced_stereo_result(mol) -> NamingResult:
+    try:
+        name = _enhanced_stereo_name(mol)
+    except Exception:
+        name = ''
+    if not name:
+        return unsupported_relative_stereochemistry_result()
+    return NamingResult(name, 'available', 'not-assessed', route='enhanced-stereo-group')
 
 
 @lru_cache(maxsize=1)

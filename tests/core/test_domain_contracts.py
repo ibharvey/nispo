@@ -637,7 +637,7 @@ def test_empty_structured_iterator_batch_needs_no_worker(timeout, no_external_wo
 def test_direct_batch_keeps_nonabsolute_rejection_in_its_original_slot():
     from nispo import smiles_to_iupac_batch, smiles_to_iupac_batch_results
 
-    inputs = ('CCO', 'C[C@H](F)Cl |&1:1|', '', 'CCO')
+    inputs = ('CCO', 'C[C@H](F)Cl |r|', '', 'CCO')
     results = smiles_to_iupac_batch_results(iter(inputs), timeout_seconds=None)
     names = smiles_to_iupac_batch(iter(inputs), timeout_seconds=None)
 

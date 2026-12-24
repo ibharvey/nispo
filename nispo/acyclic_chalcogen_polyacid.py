@@ -56,6 +56,10 @@ def linear_ether_polyacid_decision(mol, Chem):
         path.append(next_atoms[0])
     if set(path) != core or len(path) not in ROOTS:
         return None
+    from .acyclic_parent_scope import REPLACEMENT_THRESHOLD, heterounit_count
+
+    if heterounit_count(mol, path) < REPLACEMENT_THRESHOLD:
+        return None  # P-51.4.1.1
     oxygen = {i for i in core if atoms[i].GetAtomicNum() == 8}
     if (not oxygen or len(oxygen) > 1 and len(oxygen) not in MULT
             or any(len(neighbors[i]) != 2 or atoms[i].GetTotalValence() != 2

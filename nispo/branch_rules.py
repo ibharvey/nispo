@@ -493,6 +493,8 @@ def _terminal_halogen_prefix(mol, idx: int, parent_idx: int) -> str:
     name = HALO.get(symbol, "")
     if not name:
         return ""
+    if atom.GetTotalValence() > 1:
+        return "" if isotope else f"lambda{atom.GetTotalValence()}-{name[:-1]}anyl"
     return f"[{isotope}{symbol}]{name}" if isotope else name
 
 

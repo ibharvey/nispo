@@ -44,6 +44,8 @@ SUBSTITUENT_VOCABULARY = {
     "t-butyl": ComponentTerm("tert-butyl", "parser-alias"),
     "1,1-dimethylethyl": ComponentTerm("tert-butyl", "systematic-alternative"),
     "1,1-dimethyl-ethyl": ComponentTerm("tert-butyl", "parser-alias"),
+    "t-butyl(dimethyl)silanoxy": ComponentTerm("[tert-butyldi(methyl)silyl]oxy", "parser-alias"),
+    "t-butyl(diphenyl)silanoxy": ComponentTerm("[tert-butyldi(phenyl)silyl]oxy", "parser-alias"),
     "isopropoxy": ComponentTerm("(propan-2-yl)oxy", "general-nomenclature"),
     "isobutoxy": ComponentTerm("2-methylpropoxy", "not-recommended"),
     "isopentyloxy": ComponentTerm("3-methylbutoxy", "not-recommended"),

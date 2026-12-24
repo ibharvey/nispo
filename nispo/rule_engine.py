@@ -46,12 +46,14 @@ from .route_plan import RoutePlan
 from .rule_dispatch import RuleSpec, compile_rules_for_context
 from .principal_selection import PrincipalDecision, PrincipalRequirement, PrincipalSelectionPipeline
 from .parent_selection import ParentFacts, parent_frontier
+from .heteroatom_centre_names import centre_presentation
 from .saturated_hydro_presentation import saturated_hydro_presentation
 from .configuration_presentation import (
     outermost_name, preferred_configuration_presentation, unknown_bond_presentation,
 )
 from .prefix_presentation import preferred_prefix_presentation, primed_ring_assembly_presentation
 from .ring_template_presentation import locanted_fused_component_presentation
+from .shape_stereochemistry import SHAPE, helix_presentation, with_shape
 from .stereochemistry import (
     apply_locanted_stereochemical_prefix,
     apply_stereochemical_prefix,
@@ -458,18 +460,24 @@ class NamingEngine:
 
     def name(self, mol, *, telemetry: CandidateTelemetry | None = None) -> str:
         with outermost_name() as outermost:
+            if outermost:
+                mol = with_shape(mol, self._Chem)
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
         name = locanted_fused_component_presentation(mol, name)
         name = _implicit_unknown_configuration(primed_ring_assembly_presentation(name))
         if not outermost:
             return name
-        name = preferred_configuration_presentation(mol, self._Chem, saturated_hydro_presentation(mol, name))
-        return unknown_bond_presentation(mol, self._Chem, name, self.name)
+        name = saturated_hydro_presentation(mol, name)
+        name = preferred_configuration_presentation(mol, self._Chem, helix_presentation(mol, name))
+        name = unknown_bond_presentation(mol, self._Chem, name, self.name)
+        return centre_presentation(mol, self._Chem, name, self.name)
 
     def name_result(self, mol, *, telemetry: CandidateTelemetry | None = None) -> NamingResult:
-        source = self._Chem.Mol(mol)
         state = _SelectionState()
         with outermost_name() as outermost:
+            if outermost:
+                mol = with_shape(mol, self._Chem)
+            source = self._Chem.Mol(mol)
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry, result_state=state))
         name = locanted_fused_component_presentation(mol, name)
         primed = primed_ring_assembly_presentation(name)
@@ -481,8 +489,10 @@ class NamingEngine:
             state.unresolved.append(SelectionLimitation(
                 'delivery', 'P-91.2.1.2.1', 'Unspecified configurations are left implicit in the general name.'))
         if outermost:
-            name = preferred_configuration_presentation(source, self._Chem, saturated_hydro_presentation(source, name))
+            name = saturated_hydro_presentation(source, name)
+            name = preferred_configuration_presentation(source, self._Chem, helix_presentation(source, name))
             name = unknown_bond_presentation(source, self._Chem, name, self.name)
+            name = centre_presentation(source, self._Chem, name, self.name)
         _retain_unproved_stereochemistry(state, source, self._Chem, name)
         return state.result(name)
 
@@ -591,6 +601,10 @@ class NamingEngine:
                 if method:
                     return _commit_functional_method(mol, method, 'repeated-functional-parent',
                                                      telemetry=telemetry, result_state=result_state)
+        from .ring_parents import ring_parent_decision
+        method = ring_parent_decision(mol, self._Chem)
+        if method is not None:
+            return _commit_general_method(method, 'ring-parent', telemetry=telemetry, result_state=result_state)
         depth = _GENERAL_DELIVERY_DEPTH.get()
         token = _GENERAL_DELIVERY_DEPTH.set(depth + 1)
         fragment_names_token = _HYDRAZIDO_FRAGMENT_NAMES.set({}) if depth == 0 else None
@@ -626,6 +640,13 @@ class NamingEngine:
                         'The multiply charged nitrogen has no complete graph-preserving construction.')
                     return ''
             if not depth:
+                from .ring_parents import replaced_small_ring
+
+                if replaced_small_ring(name):
+                    method = ring_parent_decision(recovery_graph, self._Chem, None)
+                    if method is not None:
+                        return _commit_general_method(method, 'ring-parent',
+                                                      telemetry=telemetry, result_state=result_state)
                 if name.endswith('-formic acid') and recovery_graph.GetRingInfo().NumRings():
                     from .mapped_principal_general import mapped_principal_decision, senior_sites
 
@@ -9536,6 +9557,8 @@ def _has_assigned_stereo(mol, Chem) -> bool:
     cached = mol_cache_get(mol, "has_assigned_stereo")
     if cached is not None:
         return cached
+    if mol.HasProp(SHAPE):
+        return mol_cache_set(mol, "has_assigned_stereo", True)
     for atom in iter_atoms(mol):
         if atom.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED:
             return mol_cache_set(mol, "has_assigned_stereo", True)

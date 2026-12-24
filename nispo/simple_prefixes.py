@@ -89,7 +89,7 @@ def simple_external_prefix_candidates(mol, idx: int, parent_idx: int) -> tuple[P
 
 
 def _terminal_halogen_prefix(atom, idx: int, parent_idx: int, order: float) -> PrefixCandidate | None:
-    if order != 1.0 or atom.GetFormalCharge() != 0:
+    if order != 1.0 or atom.GetFormalCharge() != 0 or atom.GetTotalValence() > 1:
         return None
     if any(nbr.GetIdx() != parent_idx and nbr.GetAtomicNum() > 1 for nbr in atom.GetNeighbors()):
         return None
