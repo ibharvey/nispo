@@ -481,17 +481,102 @@ def nonstandard_chalcogen_hydride(mol, Chem):
     return _out(mol, name, (center.GetIdx(),), 'P-68.4.3.1/P-14.1/P-41')
 
 
-def select(mol, Chem):
-    numbers = Counter(a.GetAtomicNum() for a in iter_atoms(mol))
+def _acid_class(mol, Chem, numbers):
     if numbers[6] and numbers[8] and any(numbers[x] for x in _ACID_CENTRES) or numbers[8] >= 3:
         from .acid_class_seniority import acid_class_decision
-        decision = acid_class_decision(mol, Chem)
+        return acid_class_decision(mol, Chem)
+    return None
+
+
+def _related_name_routes(mol, Chem, numbers):
+    """Names derived from a related compound; the most specific class first."""
+    if any(a.GetIsotope() for a in iter_atoms(mol)) or any(int(b.GetStereo()) > 1 for b in mol.GetBonds()):
+        # The other routes do not carry nuclides and double bond descriptors over.
+        return _acid_class(mol, Chem, numbers)
+    if numbers[7] and numbers[8] >= 3 and any(a.GetFormalCharge() == 1 and a.GetDegree() == 2 for a in iter_atoms(mol)):
+        from .amine_oxide_names import nitrile_oxide_prefix_decision
+        decision = nitrile_oxide_prefix_decision(mol, Chem)
         if decision is not None:
             return decision
+    if numbers[7] >= 2 and numbers[8] and numbers[6] >= 3:
+        from .amine_oxide_names import amine_oxide_decision
+        decision = amine_oxide_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[7] >= 2 and numbers[6]:
+        from .carbonic_nitrogen_names import carbonic_nitrogen_decision
+        decision = carbonic_nitrogen_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 2 and sum(numbers[x] for x in (7, 8, 16, 34, 52, 9, 17, 35, 53)) >= 5:
+        from .polycarbonic_names import polycarbonic_decision
+        decision = polycarbonic_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    decision = _acid_class(mol, Chem, numbers)
+    if decision is not None:
+        return decision
+    if numbers[6] and sum(numbers[x] for x in (7, 8, 16, 34, 52)) >= 2:
+        from .modified_acid_names import modified_acid_anion, modified_acid_decision, thioic_prefix_decision
+        decision = (modified_acid_decision(mol, Chem)
+                    or any(numbers[x] for x in (16, 34, 52)) and (
+                        thioic_prefix_decision(mol, Chem) or modified_acid_anion(mol, Chem)) or None)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 2 and numbers[8] + numbers[16] >= 3:
+        from .anhydride_names import anhydride_decision
+        decision = anhydride_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[8] >= 9 and set(numbers) <= {1, 6, 8}:
+        from .oxa_chain_diesters import oxa_chain_diester_decision
+        decision = oxa_chain_diester_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 4 and numbers[8] >= 4:
+        from .polyester_names import polyester_decision
+        decision = polyester_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 2 and numbers[8] >= 2 and (
+            any(numbers[x] for x in (5, 14, 15, 16, 32, 33, 34, 50, 51, 53, 82)) or numbers[7] >= 2):
+        from .hetero_prefix_names import hetero_prefix_decision
+        decision = hetero_prefix_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] and numbers[16] + numbers[34] and (
+            numbers[7] or numbers[16] + numbers[34] >= 2) and any(
+                a.GetAtomicNum() in {16, 34} and a.GetDegree() >= 3 for a in iter_atoms(mol)):
+        from .sulfonic_derivative_names import sulfonic_derivative_decision
+        decision = sulfonic_derivative_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 8 and mol.GetRingInfo().NumRings() >= 2 and numbers[7] + numbers[8] + numbers[16]:
+        from .assembly_suffix_names import assembly_suffix_decision
+        decision = assembly_suffix_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    from .stand_in_names import stand_in_decision
+    decision = stand_in_decision(mol, Chem, numbers)
+    if decision is not None:
+        return decision
+    return None
+
+
+def select(mol, Chem):
+    numbers = Counter(a.GetAtomicNum() for a in iter_atoms(mol))
+    decision = _related_name_routes(mol, Chem, numbers)
+    if decision is not None:
+        return decision
     from .rules45_97_methods import select as select_new_rules
     decision = select_new_rules(mol,Chem,numbers)
     if decision is not None:
         return decision
+    if numbers[6] >= 4 and (len(numbers) > 1 or mol.GetRingInfo().NumRings() >= 2):
+        from .multiplicative_units import multiplicative_decision
+        decision = multiplicative_decision(mol, Chem)
+        if decision is not None:
+            return decision
     from .functional_parent_extensions import select as select_extensions
     result = select_extensions(mol, Chem, numbers)
     if result:

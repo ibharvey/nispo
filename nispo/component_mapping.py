@@ -1129,6 +1129,9 @@ def mapped_branch(mol, Chem, root, blocked):
                 text = preferred
         if not text:
             text, atoms = _configured_carbon_branch(mol, Chem, root, blocked)
+        elif text.isalpha():
+            from .modified_acid_prefixes import enclosed_single_ligand
+            text = enclosed_single_ligand(mol, root, blocked, text)
         cache[key] = text, atoms
     return cache[key]
 
@@ -1476,6 +1479,11 @@ def _mapped_branch(mol, Chem, root, blocked, *, mapped_cyclic_only=False):
 
     atoms = frozenset(collect_subtree(mol, root, blocked))
     root_atom = mol.GetAtomWithIdx(root)
+    if not mapped_cyclic_only and root_atom.GetAtomicNum() in {6, 7, 8, 16, 34, 52}:
+        from .modified_acid_prefixes import modified_acid_prefix
+        acid_derived = modified_acid_prefix(mol, Chem, root, blocked)
+        if acid_derived is not None:
+            return acid_derived
     if not mapped_cyclic_only and root_atom.GetAtomicNum() == 8 and len(atoms) >= 5:
         from .carboxamide_prefixes import mapped_carbamoylmethoxy
 

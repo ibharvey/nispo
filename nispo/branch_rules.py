@@ -140,6 +140,21 @@ def branch_prefix(
     *,
     assume_simple_external_prefix_miss: bool = False,
 ) -> str:
+    from .modified_acid_prefixes import enclosed_single_ligand
+
+    text = _branch_prefix_text(
+        mol, idx, parent_idx,
+        assume_simple_external_prefix_miss=assume_simple_external_prefix_miss)
+    return enclosed_single_ligand(mol, idx, parent_idx, text) if text else text
+
+
+def _branch_prefix_text(
+    mol,
+    idx: int,
+    parent_idx: int,
+    *,
+    assume_simple_external_prefix_miss: bool = False,
+) -> str:
     telemetry = mol_cache_get(mol, "candidate_telemetry")
     if telemetry is not None:
         telemetry.branch_prefix_calls += 1
@@ -176,6 +191,8 @@ def branch_prefix(
         simple_external_prefix_missed = assume_simple_external_prefix_miss
         if not assume_simple_external_prefix_miss:
             prefix = simple_external_prefix(mol, idx, parent_idx)
+            if prefix == 'hydroxyoxy':
+                prefix = 'hydroperoxy'
             if prefix:
                 cache[key] = prefix
                 if telemetry is not None:
@@ -188,6 +205,11 @@ def branch_prefix(
             if telemetry is not None:
                 telemetry.branch_prefix_produced["empty"] += 1
             return ""
+        from .modified_acid_prefixes import modified_acid_prefix
+        acid_derived = modified_acid_prefix(mol, Chem, idx, parent_idx)
+        if acid_derived is not None:
+            cache[key] = acid_derived[0]
+            return acid_derived[0]
         prefix = (_replacement_chain_prefix(mol, idx, parent_idx)
                   or _nitrogen_chain_prefix(mol, idx, parent_idx))
         if prefix:

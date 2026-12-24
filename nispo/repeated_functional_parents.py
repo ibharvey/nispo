@@ -52,6 +52,9 @@ def _site(mol, center):
         return None
     ligand = singles[0]
     if ligand.GetAtomicNum() == 8 and ligand.GetDegree() == 1 and ligand.GetTotalNumHs() == 1:
+        if not oxos and any(b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(atom).GetAtomicNum() != 6
+                            and not b.GetIsAromatic() for b in atom.GetBonds()):
+            return None  # an imidic or thioic acid, not an alcohol
         kind = 'acid' if oxos else 'alcohol'
     elif ligand.GetAtomicNum() == 7 and oxos and not ligand.IsInRing():
         kind = 'sulfonamide' if atom.GetAtomicNum() == 16 and len(oxos) == 2 else 'amide'
@@ -402,6 +405,10 @@ def repeated_functional_decision(mol, Chem, centers):
 
     if len(centers) < 2 or mol.GetStereoGroups():
         return None
+    from .multiplicative_units import multiplicative_decision
+    decision = multiplicative_decision(mol, Chem)
+    if decision is not None:
+        return decision
     groups = [_site(mol, c) for c in centers]
     if not all(groups):
         return None

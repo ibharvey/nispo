@@ -3033,7 +3033,8 @@ def _benzene_retained_parent_name(prefixes: Sequence[tuple[str, str]], parent_na
         if not retained_parent:
             continue
         # P-63.2.3 retains anisole as a PIN only without substitution.
-        if prefix == "methoxy" and len(prefixes) != 1:
+        # P-22.1.3 does the same for toluene.
+        if prefix in {"methoxy", "methyl"} and len(prefixes) != 1:
             continue
         if loc != "1" and prefix not in _BENZENE_RETAINED_PARENT_REMAP_PREFIXES:
             continue

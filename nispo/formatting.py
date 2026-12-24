@@ -887,6 +887,16 @@ _CHALCOGENOACYL_ENDINGS = tuple(
     for head, tail in (('carbamo', 'yl'), ('carbo', 'yl'), ('di', 'carboxy')))
 
 
+# P-16.5.1.4: prefixes of functionally replaced or substituted acids, such as
+# ethanethioyl, propanimidoyl, ethanethioamido, phenylsulfamoyl and
+# chlorosulfinyl, are enclosed even without locants of their own.
+_MODIFIED_ACID_PREFIX = re.compile(
+    r'(?:an|en|yn)e(?:di)?(?:thi|selen|tellur)oyl$|(?:eth|prop|but|pent|hex|hept|oct|non|dec)animidoyl$'
+    r'|[a-z]carbo(?:ximid|hydrazon)oyl$|e(?:thio|seleno|telluro)amido$|[a-z]sulfamoyl$|ylideneamino$'
+    r'|(?:chloro|bromo|fluoro|iodo|cyano|azido|hydroxy|hydrazine)sul(?:fo|fi)nyl$'
+    r'|^(?:carboxy|cyano|hydroxy|amino|nitro|sulfanyl|sulfo|formyl|carbamoyl|azido)(?:meth|eth|prop|but)oxy$'
+    r'|carbonocyanido(?:thio|seleno|telluro)yl$')
+
 OXO_COMPOUND_PREFIXES = frozenset({
     'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy', 'phosphonooxy',
     'sulfooxy', 'sulfinooxy', 'selenonooxy', 'seleninooxy', 'telluronooxy', 'tellurinooxy', 'arsonooxy', 'stibonooxy', 'boronooxy',
@@ -895,8 +905,17 @@ OXO_COMPOUND_PREFIXES = frozenset({
 })
 
 
+# P-16.5.1.1: a ligand on one of these units makes a compound prefix.
+_LIGATED_HETERO_UNIT = re.compile(
+    r"(?!(?:di|tri|tetra)?(?:silyl|germyl|stannyl|plumbyl|boranyl|phosphanyl|arsanyl|stibanyl)$)"
+    r".+(?:silyl|germyl|stannyl|plumbyl|boranyl|phosphanyl|arsanyl|stibanyl|iodanyl|phosphoryl|phosphorothioyl"
+    r"|(?:sulf|selen)(?:inyl|onyl|inothioyl|onothioyl|onodithioyl)|thiosulfo|oxyamino|ylideneamino)$")
+
+
 @lru_cache(maxsize=32768)
 def _is_composite_substituent_name(name: str) -> bool:
+    if _LIGATED_HETERO_UNIT.match(name):
+        return True
     # These unmodified retained acyl prefixes are simple units. Substituted
     # derivatives still take the compound-prefix enclosure path below.
     if name in {"acetyl", "benzoyl", "formyl"}:
@@ -912,6 +931,8 @@ def _is_composite_substituent_name(name: str) -> bool:
         return True
     if name in OXO_COMPOUND_PREFIXES:
         # P-16.5.1.1: a prefix built on oxy is a compound prefix.
+        return True
+    if _MODIFIED_ACID_PREFIX.search(name):
         return True
     if name == 'hydroxyphosphonoyl':
         # P-67.1.4: a hydroxy-substituted phosphonoyl is one compound prefix.
@@ -994,7 +1015,7 @@ def _substituted_heteroatom_prefix(name: str) -> bool:
     for ending in _HETEROATOM_PREFIX_ENDINGS:
         if name.endswith(ending) and len(name) > len(ending):
             head = name[:-len(ending)]
-            return head.endswith(('yl', 'oxy', 'amino')) and head not in {'carbonyl', 'sulfonyl', 'sulfinyl'}
+            return head.endswith(('yl', 'oxy', 'amino', 'oxalo')) and head not in {'carbonyl', 'sulfonyl', 'sulfinyl'}
     return False
 
 

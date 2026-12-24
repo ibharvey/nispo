@@ -41,7 +41,7 @@ _SIMPLE = frozenset(
      "formyl", "acetyl", "benzoyl", "carbamoyl", "methylidene", "hydroperoxy", "imino",
      "nitrilo", "oxy", "silyl", "germyl", "stannyl", "boranyl", "phosphanyl", "arsanyl",
      "stibanyl", "methanediyl", "methanetriyl", "methylene", "methylidyne", "vinyl",
-     "allyl", "tert-butyl", "sec-butyl"}
+     "allyl", "tert-butyl", "sec-butyl", "benzylidene"}
     | {root + "yl" for root in _ALKYL_ROOTS}
     | {root + "oxy" for root in _ALKYL_ROOTS}
     | {"cyclo" + root + "yl" for root in _ALKYL_ROOTS[2:]}
@@ -110,11 +110,151 @@ def _unwrap_first_simple_prefixes(name):
         return name
 
 
+_CHAIN = "|".join(sorted((root for root in _ALKYL_ROOTS), key=len, reverse=True))
+# A prefix is followed directly by its parent (P-16.2.4.1): chloro-ethoxy.
+_STRAY_HYPHEN = re.compile(
+    rf"(?P<prefix>oxo|hydroxy|fluoro|chloro|bromo|iodo|phenyl|methyl|ethyl|nitro|imino|amino|cyano|methoxy|"
+    rf"ethoxy|sulfanyl|thioxo|sulfanylidene|carboxy)-(?=(?:{_CHAIN})(?:yl|oxy|en|an))")
+# P-28.2.1: a prefix joins the bracketed ring assembly without a hyphen.
+_ASSEMBLY_HYPHEN = re.compile(r"(?<=[a-z]{2})-(?=\[\d+[a-z]?,\d+[a-z]?'+-bi[a-z(])")
+_C2_UNIT = re.compile(r"(?<=[a-z)\]}])-?(?P<unit>ethen|ethyn)(?P<ending>yl|ylidene)(?=[)\]}])")
+_ACYL_ON_ATOM = re.compile(
+    rf"\[\((?P<acyl>(?:{_CHAIN})an(?:oyl|imidoyl)|carbamimidoyl|benzylidene)\)(?P<atom>oxy|sulfanyl|selanyl|hydrazinyl)\]")
+_SOLE_RING_SUFFIX = re.compile(
+    r"(?P<ring>cyclo[a-z]+ane)-1-(?P<suffix>(?:carbo|sulf|selen|tellur)[^\s,]*(?: (?:[A-Z][a-z]?-)?acid)?)$")
+
+
+def _opening(name, end):
+    """Index of the enclosing mark that the mark at ``end`` closes, or -1."""
+    depth = 0
+    for i in range(end, -1, -1):
+        if name[i] in ")]}":
+            depth += 1
+        elif name[i] in "([{":
+            depth -= 1
+            if not depth:
+                return i
+    return -1
+
+
+def _located_c2_units(name):
+    """P-31.1.4.2.4: a substituted ethenyl or ethynyl group cites every locant."""
+    for match in reversed(list(_C2_UNIT.finditer(name))):
+        opening = _opening(name, match.end())
+        inner = re.sub(r"^\(\d*[EZ](?:,\d*[EZ])*\)-", "", name[opening + 1:match.start()])
+        if opening >= 0 and re.match(r"[12](?:,[12])*-", inner):
+            name = f"{name[:match.start()]}{match['unit']}-1-{match['ending']}{name[match.end():]}"
+    return name
+
+
+def _depth_zero(text):
+    depth, kept = 0, []
+    for char in text:
+        depth += char in "([{"
+        if not depth:
+            kept.append(char)
+        depth -= char in ")]}"
+    return "".join(kept)
+
+
+_HALO = r"(?:fluoro|chloro|bromo|iodo)"
+# P-14.3.4.5: every hydrogen atom of the unit is replaced in the same way.
+_PER_ETHYL = re.compile(rf"(?<=[(\[{{])1,1,2,2,2-(?P<rest>penta{_HALO}ethyl)(?=[)\]}}])")
+_PER_ETHANE = re.compile(rf"^1,1,1,2,2,2-(?P<rest>hexa{_HALO}ethane)$")
+_PER_BENZENE = re.compile(r"^benzene-1,2,3,4,5(?:,6-(?P<six>hex)|-(?P<five>pent))(?P<end>ol)$")
+# P-16.5.1.1: a compound acyl prefix is enclosed after its locant.
+_COMPOUND_SULFONYL = re.compile(
+    r"(?<=\d-)(?P<unit>(?:fluoro|chloro|bromo|iodo|cyano|isocyanato|isothiocyanato)"
+    r"sulf(?:on|in)(?:othio|imido)?yl)(?=[a-z])")
+_ACETYL_LOCANT = re.compile(r"(?:^|(?<=[(\[{]))2-(?P<unit>(?:fluoro|chloro|bromo|iodo|cyano|phenyl|hydroxy|amino)acetyl)"
+                            r"(?=[ )\]}])")
+
+
+# P-63.2.2.1.1: the contracted alkoxy prefixes.
+_LONG_ALKOXY = re.compile(r"(?<=[(\[{])(?P<unit>meth|eth|prop|but|phen)yloxy(?=[a-z])")
+# P-65.3.2.2.2: acyl prefixes keep the name of the acid.
+_ORGANYL_SULFONYL = re.compile(
+    rf"(?<=[(\[{{])(?P<unit>(?:cyclo)?(?:{_CHAIN})(?:an-\d+-)?yl|phenyl)(?P<end>sulf(?:on|in)yl)(?=[)\]}}])")
+_LONE_AZOLYL = re.compile(r"(?<=[(\[{])(?=(?:imidazol|pyrazol|pyrrol|indol|indazol|benzimidazol)-1-yl[)\]}])")
+_THIONE_STEM = re.compile(r"(?<=an)(?=-\d+-(?:thione|selone|tellone|thiol|selenol|tellurol)$)")
+
+
+def _acyl_word(match):
+    unit = match["unit"]
+    if unit == "phenyl":
+        return "benzene" + match["end"]
+    located = re.fullmatch(r"([a-z]+an)-(\d+)-yl", unit)
+    if located:
+        return f"{located[1]}e-{located[2]}-{match['end']}"
+    stem = unit[:-2] + "ane"
+    if not unit.startswith("cyclo") and stem not in {"methane", "ethane"}:
+        stem += "-1-"
+    return stem + match["end"]
+
+
+def _omitted_locants(name):
+    """P-31.1.4: locants that say nothing are left out."""
+    if "enta" in name or "hexa" in name:
+        name = _PER_ETHANE.sub(r"\g<rest>", _PER_ETHYL.sub(r"\g<rest>", name))
+    if name.startswith("benzene-1,2,3,4,5"):
+        name = _PER_BENZENE.sub(lambda m: f"benzene{'hex' if m['six'] else 'pent'}{m['end']}", name)
+    if "eth-1-yn-1-yl" in name:
+        name = re.sub(r"(?<=[(\[{])eth-1-yn-1-yl(?=[)\]}])", "ethynyl", name)
+        name = re.sub(r"^\(ethynyl\)(?=[a-z])", "ethynyl", name)
+    if "acetyl" in name:
+        name = _ACETYL_LOCANT.sub(r"\g<unit>", name)
+    return name
+
+
+def _tidy(name):
+    """Locant and hyphen conventions that need only the finished name."""
+    if "-" in name:
+        name = _STRAY_HYPHEN.sub(lambda m: m["prefix"], name)
+        name = _ASSEMBLY_HYPHEN.sub("", name)
+        name = _omitted_locants(name)
+        if "yloxy" in name:
+            name = _LONG_ALKOXY.sub(r"\g<unit>oxy", name)
+        if "lsulf" in name:
+            name = _ORGANYL_SULFONYL.sub(_acyl_word, name)
+        if "ol-1-yl" in name:
+            name = _LONE_AZOLYL.sub("1H-", name)
+        if "(oxalo)" in name:
+            name = name.replace("(oxalo)", "oxalo")
+        if name.endswith(("ne", "ol")):
+            name = _THIONE_STEM.sub("e", name)
+        if "hydrazin-1-ylidene" in name:  # only N-2 is left to substitute
+            name = re.sub(r"(?<=[(\[{])2-(?=[a-z({\[][^\[\](){}]*hydrazin-1-ylidene[)\]}])", "", name).replace(
+                "hydrazin-1-ylidene", "hydrazinylidene")
+        if "sulf" in name:
+            name = _COMPOUND_SULFONYL.sub(r"(\g<unit>)", name)
+    if "phosphanyl" in name and "oxophosphanyl" in name:  # P-14.1: the bonding number is cited
+        name = name.replace("(dioxophosphanyl)", "(dioxo-lambda5-phosphanyl)")
+    if "phosphanimine" in name:  # P-62.3.1.2: the phosphorus atom is position 1
+        name = re.sub(r"^P-(?=[a-z]+phosphanimine$)", "1-", name)
+    if "cesium" in name:
+        name = re.sub(r"(?<!a)cesium", "caesium", name)
+    if "ethenyl" in name or "ethynyl" in name:
+        name = _located_c2_units(name)
+    if "[(" in name:
+        name = _ACYL_ON_ATOM.sub(r"(\g<acyl>\g<atom>)", name)
+    if "methane-1,1-di" in name:  # P-31.1.4.2.1: one carbon atom, no locants
+        name = re.sub(r"methane-1,1-di(?!yl)", "methanedi", name)
+        if name.endswith("methanediamine"):
+            name = re.sub(r"(?<=[N'])\^(?:1|\(1\)|\{1\})", "", name)
+    match = _SOLE_RING_SUFFIX.search(name)
+    # P-31.1.4.2.1: the locant of the only substituted ring position.
+    if match and not re.search(r"\d", _depth_zero(name[:match.start()].rsplit(" ", 1)[-1]) + match["suffix"]):
+        name = name[:match.start()] + match["ring"] + match["suffix"]
+    return name
+
+
 def present_name(name):
     """Return ``name`` with Blue Book typography; non-strings pass through."""
     if not isinstance(name, str) or not name:
         return name
-    name = _unwrap_first_simple_prefixes(name)
+    if "phenylmethylidene" in name:  # P-29.6.2.1
+        name = re.sub(r"(?<=[(\[{])phenylmethylidene(?=[)\]}])", "benzylidene", name)
+    name = _tidy(_unwrap_first_simple_prefixes(name))
     if "lambda" in name:
         name = _LAMBDA.sub("λ", name)
     if "'" in name:

@@ -1701,7 +1701,7 @@ def _azanol_name(mol, Chem) -> str:
         return ""
     if nitrogen.GetNumRadicalElectrons() or oxygen.GetNumRadicalElectrons():
         return ""
-    return "azanol" if nitrogen.GetTotalNumHs() == 2 and oxygen.GetTotalNumHs() == 1 else ""
+    return "hydroxylamine" if nitrogen.GetTotalNumHs() == 2 and oxygen.GetTotalNumHs() == 1 else ""
 
 
 def _isodiazene_name(mol, Chem) -> str:
