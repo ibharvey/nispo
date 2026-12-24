@@ -28,7 +28,7 @@ cases. Each measured change adds a point to the chart.
   complete the round trip with this OPSIN (examples: phane names, P-26; radicals such as
   aminylidene and acyl radicals, P-71; 2013 forms such as phenazarsinine; full list below). Names that OPSIN reads
   but turns into another structure are counted separately as true breaks: 41 in oxpig's code,
-  10 now. Every run in the history was renamed at its own commit to fill in these counts.
+  0 now. Every run in the history was renamed at its own commit to fill in these counts.
 - The round-trip dip at the `phane-fix` run (2,327 to 2,308) is not a structure break: the band
   grows from 156 to 178 cases at that run, because OPSIN cannot read phane names at all.
 - Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
