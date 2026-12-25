@@ -40,6 +40,7 @@ cases. Each measured change adds a point to the chart.
   follows (6,160 exact, 96.4%). `suite-corrected-names` is that same code after 41 more
   suite names were corrected (6,196 of 6,386 exact, 97.0%), so its rise is not a naming gain.
   `four-naming-bugs` is the next naming change (6,203 exact, 97.1%).
+  `remaining-names` follows it (6,280 exact, 98.3%).
 - Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
   code unchanged; later files are this fork's changes, each with its change from the run before).
 - History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv).
