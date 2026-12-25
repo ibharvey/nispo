@@ -12,6 +12,7 @@ else:
     RDLogger.DisableLog("rdApp.*")
 
 from ..constants import HALO, MULT, ROOTS
+from ..formatting import COMPLEX_MULT, is_compound_prefix
 from ..formatting import alkyl_to_alkoxy as _alkyl_to_alkoxy
 from ..formatting import format_prefixes as _format_prefixes
 from ..molecule_cache import mol_cache_dict
@@ -639,6 +640,8 @@ def _ligand_text(ligands: Sequence[str]) -> str:
             parts.append(unit)
         elif _needs_complex_phosphoryl_ligand(ligand):
             parts.append(f"{MULT.get(count, '')}({unit})")
+        elif is_compound_prefix(ligand):
+            parts.append(f"{COMPLEX_MULT.get(count, '')}({ligand})")
         else:
             parts.append(MULT.get(count, "") + ligand)
     return "".join(parts)

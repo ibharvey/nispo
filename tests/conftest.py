@@ -155,15 +155,22 @@ def assert_roundtrips(assert_graphs):
 
 
 @pytest.fixture(scope='session')
-def assert_graphs(request):
-    """Parse each distinct delivered name once, in batches, without name snapshots."""
-    from rdkit import Chem
+def opsin_paths(request):
+    """(java, jar) of the parser."""
     java, jar = _parser_paths()
     if not java or not jar:
         message = 'OPSIN JAR and Java are required for graph-equivalence contracts'
         if request.config.getoption('--require-opsin'):
             pytest.fail(message)
         pytest.skip(message)
+    return java, jar
+
+
+@pytest.fixture(scope='session')
+def assert_graphs(opsin_paths):
+    """Parse each distinct delivered name once, in batches, without name snapshots."""
+    from rdkit import Chem
+    java, jar = opsin_paths
     parsed = {}
     raw = {}
     supplements = {}

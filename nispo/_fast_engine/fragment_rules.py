@@ -105,6 +105,16 @@ COMMON_SINGLE_ATOM_CATIONS = {
     ("O", 1, 3): "hydronium",
     ("P", 1, 4): "phosphonium",
     ("S", 1, 3): "sulfonium",
+    # P-73.1.1.1: hydrides with one added hydron.
+    ("As", 1, 4): "arsanium",
+    ("Sb", 1, 4): "stibanium",
+    ("Bi", 1, 4): "bismuthanium",
+    ("Se", 1, 3): "selanium",
+    ("Te", 1, 3): "tellanium",
+    ("F", 1, 2): "fluoranium",
+    ("Cl", 1, 2): "chloranium",
+    ("Br", 1, 2): "bromanium",
+    ("I", 1, 2): "iodanium",
 }
 
 NEUTRAL_HYDRIDES = {

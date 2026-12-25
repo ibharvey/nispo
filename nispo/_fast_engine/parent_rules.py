@@ -30,6 +30,7 @@ from .candidate_facts import (
 )
 from .constants import HALO, MULT, ROOTS
 from .cycle_utils import ordered_ring, ring_system_extends_core
+from .formatting import is_compound_prefix
 from .formatting import format_prefixes as _format_prefixes
 from .formatting import join_prefix_parent as _join_prefix_parent
 from .formatting import loc_unsat
@@ -11005,7 +11006,7 @@ def _thiooxo_ester_owner_text(owner_names: Sequence[str]) -> str:
         if count == 1:
             pieces.append(_parenthesized_if_complex(owner))
             continue
-        if _simple_unparenthesized_n_substituent(owner):
+        if _simple_unparenthesized_n_substituent(owner) and not is_compound_prefix(owner):
             multiplier = MULT.get(count, "")
             pieces.append(multiplier + owner if multiplier else "")
             continue

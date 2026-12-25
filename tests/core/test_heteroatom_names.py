@@ -104,8 +104,6 @@ def _with_reordering(structures):
     ), id="P-44.1.2-rarer-element-order-and-linkers"),
 ])
 def test_heteroatom_names_survive_naming(naming, assert_graphs, structures):
-    if naming.mode != "full":
-        pytest.skip("heteroatom classes are a comprehensive-mode contract")
     inputs = _with_reordering(structures)
     names = naming.names(inputs)
     assert all(names)

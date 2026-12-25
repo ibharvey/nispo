@@ -319,6 +319,27 @@ def _monocyclic_substitution_scope(mol, bindings, substitutions):
     return _branch_isotopes_without_positions(mol, sub)
 
 
+def _single_branch_scope(mol, bindings, substitutions):
+    """P-14.3.4.3 with one annotated branch on an unannotated parent.
+
+    Whether the positions of the parent are alike does not depend on a charge
+    pair, a configuration or a uniform nuclide inside the only branch.
+    """
+    if len(substitutions) != 1 or not isinstance(substitutions[0], SubstitutionSite):
+        return False
+    sub, core = substitutions[0], {idx for idx, _ in bindings}
+    if sub.host not in core:
+        return False
+    for idx in core:
+        atom = mol.GetAtomWithIdx(idx)
+        if (atom.GetFormalCharge() or atom.GetIsotope() or atom.GetNumRadicalElectrons()
+                or int(atom.GetChiralTag()) or atom.HasQuery()
+                or any(n.GetAtomicNum() == 1 and n.GetIsotope() for n in atom.GetNeighbors())
+                or any(b.HasQuery() or int(b.GetStereo()) for b in atom.GetBonds())):
+            return False
+    return _branch_isotopes_without_positions(mol, sub)
+
+
 def _restored_parent(mol, Chem, bindings, substitutions):
     """Cut proved branches and restore exactly their bond valences as H."""
     mapping = dict(bindings)
@@ -333,6 +354,7 @@ def _restored_parent(mol, Chem, bindings, substitutions):
     two_atom = not mononuclear and _two_atom_substitution_scope(mol, bindings, substitutions)
     monocyclic = not (mononuclear or two_atom) and _monocyclic_substitution_scope(mol, bindings, substitutions)
     independent_branch = mononuclear or two_atom or monocyclic
+    annotated_branch = independent_branch or _single_branch_scope(mol, bindings, substitutions)
     owned, cuts = set(), {}
     for sub in substitutions:
         if (not isinstance(sub, SubstitutionSite) or sub.host not in core
@@ -357,15 +379,15 @@ def _restored_parent(mol, Chem, bindings, substitutions):
     for idx in scope:
         atom = mol.GetAtomWithIdx(idx)
         if (atom.GetNumRadicalElectrons() or atom.HasQuery()
-                or atom.GetFormalCharge() and (idx in core or not independent_branch)
-                or not independent_branch and (atom.GetIsotope() or int(atom.GetChiralTag())
+                or atom.GetFormalCharge() and (idx in core or not annotated_branch)
+                or not annotated_branch and (atom.GetIsotope() or int(atom.GetChiralTag())
                     or any(n.GetAtomicNum() == 1 and n.GetIsotope() for n in atom.GetNeighbors()))):
             return None
         if idx in core and (atom.GetAtomicNum() not in valences
                 or atom.GetTotalValence() != valences[atom.GetAtomicNum()]
                 or any(n.GetAtomicNum() > 1 and n.GetIdx() not in scope for n in atom.GetNeighbors())):
             return None
-    if any(b.HasQuery() or (int(b.GetStereo()) and not independent_branch) for b in iter_bonds(mol)
+    if any(b.HasQuery() or (int(b.GetStereo()) and not annotated_branch) for b in iter_bonds(mol)
            if b.GetBeginAtomIdx() in scope or b.GetEndAtomIdx() in scope):
         return None
     parent, positions = Chem.RWMol(), {}
@@ -691,7 +713,8 @@ def component_prefix_locant_presentation(mol, Chem, component):
                              or any(forbidden[idx] for sub in subs for idx in sub.atoms)):
         mononuclear = len(core) == 1 and {mapping[idx] for idx in core} == {'1'}
         if not (mononuclear or _two_atom_substitution_scope(mol, bindings, subs)
-                or _monocyclic_substitution_scope(mol, bindings, subs)):
+                or _monocyclic_substitution_scope(mol, bindings, subs)
+                or _single_branch_scope(mol, bindings, subs)):
             # The restoration proof rejects these same scope-local states,
             # unless the only annotation is a configuration.
             presentation = (_configured_substitution_presentation(mol, Chem, bindings, subs)

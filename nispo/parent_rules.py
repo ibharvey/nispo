@@ -7750,7 +7750,8 @@ def _hydrazone_ylidene_name(mol, carbon_idx: int, nitrogen_idx: int) -> str:
             return "carboxymethylidene"
         if name and name.isalpha() and name.endswith(("yldiazenyl", "ylhydrazinyl")):
             name = f"({name})"
-        return name + "methylidene" if name and not name.endswith("ylidene") else name
+        from .formatting import methylidene_of
+        return methylidene_of(name) if name and not name.endswith("ylidene") else name
     if len(substituents) == 2:
         names = [_simple_or_branch_prefix(mol, idx, carbon_idx) for idx in substituents]
         if any(not name for name in names):
@@ -7767,6 +7768,21 @@ def _acyl_hydrazide_records(mol, Chem) -> list[tuple[str, str]]:
             in _acyl_hydrazide_function_records(mol, Chem)]
 
 
+def _with_ylidene_descriptor(ylidene: str, descriptor: str | None) -> str:
+    """P-93.5.1.4.2.1: (2E)-butan-2-ylidene; no locant where the name cites none (P-93.4.2)."""
+    if not descriptor:
+        return ylidene
+    place = re.search(r"-(\d+)-ylidene$", ylidene)
+    cited = re.match(r"\((\d+[RSrsEZ](?:,\d+[RSrsEZ])*)\)-", ylidene)
+    if place and cited:
+        rows = {*cited.group(1).split(","), place.group(1) + descriptor}
+        ordered = ",".join(sorted(rows, key=lambda row: (int(row[:-1]), row[-1])))
+        return f"({ordered})-{ylidene[cited.end():]}"
+    if re.search(r"\([^)]*[EZ][^)]*\)", ylidene):
+        return ylidene
+    return f"({place.group(1) if place else ''}{descriptor})-{ylidene}"
+
+
 def _acyl_hydrazide_function_records(mol, Chem):
     records = []
     for carbonyl_idx, nitrogen_idx, acyl_idx in _amide_acyl_motifs(mol, Chem):
@@ -7781,8 +7797,7 @@ def _acyl_hydrazide_function_records(mol, Chem):
             continue
         bond = mol.GetBondBetweenAtoms(_distal_n_idx, imine_carbon_idx)
         descriptor = {"STEREOE": "E", "STEREOTRANS": "E", "STEREOZ": "Z", "STEREOCIS": "Z"}.get(str(bond.GetStereo()))
-        if descriptor and not re.search(r"\([^)]*[EZ][^)]*\)", ylidene):
-            ylidene = f"({descriptor})-{ylidene}"
+        ylidene = _with_ylidene_descriptor(ylidene, descriptor)
         n_prime_prefix = _hydrazide_n_prime_prefix(ylidene)
         for path in _ester_acyl_parent_paths(mol, Chem, carbonyl_idx, acyl_idx):
             core = _generic_acyl_functional_parent_path_name(mol, Chem, carbonyl_idx, path, "hydrazide")
@@ -7834,6 +7849,8 @@ def _acyl_hydrazide_imine_motif(mol, Chem, carbonyl_idx: int, nitrogen_idx: int)
 
 
 def _hydrazide_n_prime_prefix(ylidene: str) -> str:
+    if ylidene.removeprefix("cyclo") in {f"{root}ylidene" for root in ROOTS.values()}:
+        return f"N'-{ylidene}"
     ylidene_text = ylidene if ylidene.startswith("(") and ylidene.endswith(")") else f"({ylidene})"
     return f"N'-{ylidene_text}"
 

@@ -1303,7 +1303,7 @@ def _best_acyclic_record_from_paths(mol, paths: Sequence[Sequence[int]]) -> Acyc
             complete_stereo_names = [
                 AcyclicNameRecord(name, _rendered_path_stereo_locants(mol, oriented))
                 for oriented, name in rendered_names
-                if _complete_path_stereo_prefix(mol, oriented)
+                if _complete_path_stereo_prefix(mol, oriented) or _shared_path_stereo(mol, oriented) is not None
             ]
             if complete_stereo_names:
                 return _preferred_configured_record(mol, complete_stereo_names)
@@ -2165,6 +2165,8 @@ def _name_from_parent_path(mol, path: Sequence[int], as_substituent: bool) -> st
             promoted = _principal_prefix_suffix_name(mol, path, prefixes)
             if promoted:
                 return promoted
+    if not stereo_prefix and prefixes and not as_substituent:
+        stereo_prefix = _shared_path_stereo(mol, path) or ""
     omit_prefix_locants = False
     if (prefixes and not replacement_text and not as_substituent
             and (not stereo_prefix or len(path) == 1)):
@@ -2490,6 +2492,16 @@ def _terminal_carboxy_stereo_prefix(mol, oriented_path: Sequence[int]) -> str:
         bond_descriptors.append((locant, f"{locant}{descriptor}"))
     descriptors = atom_descriptors + bond_descriptors
     return ",".join(text for _locant, text in sorted(descriptors))
+
+
+def _shared_path_stereo(mol, path: Sequence[int]) -> str | None:
+    """Descriptors for a path whose branches hold or share configured units."""
+    from ..ylidene_configuration import shared_path_configuration
+
+    if not _prefer_complete_acyclic_stereo_path(mol):
+        return None
+    prefixes = _path_substituent_prefixes(mol, path, skip_plain_hydrogen=True)
+    return None if prefixes is None else shared_path_configuration(mol, Chem, path, prefixes)
 
 
 def _complete_path_stereo_prefix(mol, path: Sequence[int]) -> str:

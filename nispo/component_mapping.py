@@ -581,7 +581,7 @@ def _mapped_stereochemistry_plan(mol, Chem, component, locants,
         if not {a, b} <= component.atoms:
             branch = next((row for row in component.prefix_branch_ownership
                            if {row[0], row[1]} == {a, b} and row[1] in component.atoms), None)
-            if branch is None and (component.ring_frame or descriptor in {'M', 'P', 'm', 'p'}):
+            if component.ring_frame or branch is None and descriptor in {'M', 'P', 'm', 'p'}:
                 # P-93.5.1.4: the parent cites the configuration of its ylidene bond.
                 host = next(iter({a, b} & component.atoms))
                 if not {a, b} <= component.atoms | component.embedded_atoms:
@@ -1195,7 +1195,7 @@ def _configured_carbon_branch(mol, Chem, root, blocked):
     configured = False
     for idx in atoms:
         atom = mol.GetAtomWithIdx(idx)
-        if (atom.GetAtomicNum() not in {6, 9, 17, 35, 53} or atom.IsInRing()
+        if (atom.GetAtomicNum() not in {6, 9, 17, 35, 53}
                 or atom.GetIsotope() or atom.GetFormalCharge() or atom.GetNumRadicalElectrons()
                 or atom.GetAtomicNum() != 6 and atom.GetDegree() != 1):
             return '', frozenset()
@@ -1239,7 +1239,10 @@ def _mapped_general_branch(mol, Chem, root, blocked):
             return result
     if cut.GetStereo():
         from .oxime_components import oxime_imino_prefix
+        from .ylidene_configuration import configured_ylidene, shared_bond_label
 
+        if shared_bond_label(mol, Chem, root, blocked):
+            return configured_ylidene(mol, Chem, root, blocked, atoms)
         return oxime_imino_prefix(mol, Chem, root, blocked, atoms)
     azides = mol_cache_get(mol, 'nested_azido_sites')
     if azides and not atoms.isdisjoint(azides):
@@ -1657,7 +1660,9 @@ def _mapped_branch(mol, Chem, root, blocked, *, mapped_cyclic_only=False):
                 mol, root, blocked, attachment_order=2)
             if text:
                 return text, atoms
-        if has_annotations(mol,atoms):return '',frozenset()
+        if has_annotations(mol,atoms):
+            from .ylidene_configuration import configured_ylidene
+            return configured_ylidene(mol, Chem, root, blocked, atoms)
         if mol.GetAtomWithIdx(root).IsInRing():
             from .mapped_ring_parents import rooted_prefix
             text, owned = rooted_prefix(mol, Chem, root, blocked, atoms)

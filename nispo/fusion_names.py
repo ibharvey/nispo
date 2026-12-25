@@ -199,8 +199,10 @@ class _System:
         atoms = self.region(subset)
         numbers = {i: self.numbers[i] for i in atoms}
         exotic = {z for z in numbers.values() if z in (15, 33)}
+        # A cyclopropa ring may close over two atoms of the component.
+        edges = tuple(map(tuple, self.region_bonds(subset)))
         for heavy in (0, *exotic):
-            key = (len(subset), _shape(numbers, self.edges, heavy))
+            key = (len(subset), _shape(numbers, edges, heavy))
             if key not in index:
                 continue
             if heavy and (7 in numbers.values() or len(set(numbers.values())) != 2):
@@ -421,7 +423,7 @@ def benzo_heterocycle(system, ring, hetero):
     cited = sorted((i for i in system.faces[hetero] if system.numbers[i] != 6),
                    key=lambda i: (_CITED.index(system.numbers[i]), _locant_key(by[i])))
     stem = 'benz' if word[0] in 'aeiou' else 'benzo'
-    word = word.replace('oxaaza', 'oxaza').replace('thiaaza', 'thiaza')
+    word = word.replace('oxaaza', 'oxaza')
     return f"[{','.join(by[i] for i in cited)}]{stem}{word}", complete
 
 
@@ -747,16 +749,21 @@ class _Writer:
         groups = defaultdict(list)
         for i in children:
             groups[self.shape(i, target, rows)].append(i)
-        texts = []
-        for group in groups.values():
+        # P-25.3.4.2.3.3: equal letters are ordered by the locants inside the prefixes.
+        ranked = sorted((self.identity(group[0], target), _set_key(re.findall(r'\d+', repr(shape[1]))), group)
+                        for shape, group in groups.items())
+        texts, used = [], Counter()
+        for (letters, _), _, group in ranked:
             order = self.occurrences(group, target, rows)
-            own = [depth - 1 + k for k in range(len(order))]
+            own = [depth - 1 + used[letters] + k for k in range(len(order))]
+            if self.shape(order[0], target, rows)[1]:
+                used[letters] += len(order)
             if len(order) == 1:
                 i, = order
                 text = self.children_text(i, rows, own[0], depth + 1) + self.named[i].prefix
                 text += '[' + self.descriptor(i, target, rows, own[0], prime)[0] + ']'
             else:
-                inner = self.children_text(order[0], rows, own[0], depth + 1)
+                inner = self.children_text(order[0], rows, depth - 1, depth + 1)
                 rows_text = [self.descriptor(i, target, rows, p, prime) for i, p in zip(order, own)]
                 separator = _separator(rows_text, depth)
                 prefix = self.named[order[0]].prefix
@@ -765,8 +772,8 @@ class _Writer:
                 else:
                     text = _multiplied(prefix, len(order))
                 text += '[' + separator.join(row[0] for row in rows_text) + ']'
-            texts.append((self.identity(order[0], target), text))
-        return _concatenate(text for _, text in sorted(texts))
+            texts.append(text)
+        return _concatenate(texts)
 
     def shape(self, i, target, rows):
         """Complete identity of a branch, with its inner fusion sites."""
@@ -917,9 +924,11 @@ def _constructions(system, bases):
             layers = tuple(tuple(sorted(named[i].key for i in range(len(parts))
                                         if tree.order[i] == d and i not in inner))
                            for d in range(1, depth + 1))
-            key = (-len(base), depth > 1, tuple(-tree.order.count(d) for d in range(1, depth + 1)),
-                   -multiplied, between, layers)
-            rows.append((key, tree, near, paths))
+            # P-25.3.4.2.2: the first-order prefixes and their locants come before
+            # the choice of the prefixes of higher order.
+            key = (-len(base), depth > 1, -tree.order.count(1), -multiplied, between, layers[:1])
+            higher = tuple(-tree.order.count(d) for d in range(2, depth + 1)), layers[1:]
+            rows.append((key, higher, tree, near, paths))
     return rows
 
 
@@ -936,7 +945,7 @@ def _chain(tree, near):
 def _mirrored(tree, near, named, inner):
     """P-25.3.7.3: pairs of equal components around one central component."""
     path = _chain(tree, near)
-    return (len(path) % 2 == 1 and len(path) + 2 == len(tree.parts)
+    return (path is not None and len(path) % 2 == 1 and len(path) + 2 == len(tree.parts)
             and all(named[a].name == named[b].name for a, b in zip(path, path[::-1])))
 
 
@@ -1000,7 +1009,7 @@ def fusion_name(numbers, edges, faces):
             continue
         best = min(row[0] for row in rows)
         names = {}
-        for key, tree, near, paths in rows:
+        for key, higher, tree, near, paths in rows:
             if key != best:
                 continue
             writer = _Writer(system, tree, near, paths)
@@ -1014,11 +1023,30 @@ def fusion_name(numbers, edges, faces):
                     if len({system.components[p].name for p in tree.parts}) > 1:
                         # P-25.3.4.2.2(b,c) compare locations by the attached locants first.
                         rank = (rank[0][2:] + rank[0][:2], *rank[1:])
+                    rank = (rank[0], higher, *rank[1:])
                     names.setdefault(rank, set()).add(text)
         if not names:
             return ''
         return min(names[min(names)], key=lambda text: (len(text), text))
     return ''
+
+
+def may_have_fusion_name(numbers, edges, faces):
+    """False only when no choice of components can be written as a fusion name.
+
+    Every component must be fused to one other component nearer the parent
+    (P-25.3.1.3). A ring that two attached components share has no place in
+    such a tree. A name that exists but is not settled here counts as existing.
+    """
+    if not 2 <= len(faces) <= _MAX_FACES:
+        return True
+    system = _System(numbers, edges, faces)
+    if not _ortho_fused(system) or any(frozenset({f}) not in system.components for f in range(len(faces))):
+        return True
+    if system._retained(frozenset(range(len(faces))), _retained_index()) is not None:
+        return True
+    partitions = _partitions(system, ())
+    return len(partitions) > 400 or any(_trees(system, parts, 1) is not None for parts in partitions)
 
 
 def _numbered(numbers, edges, faces):
@@ -1031,6 +1059,10 @@ def _numbered(numbers, edges, faces):
     query = _skeleton(numbers, edges, Chem)
     query.UpdatePropertyCache(strict=False)
     rows = _drawn_numberings(query)
+    if not rows:
+        from .fused_numbering_extension import numberings
+
+        rows = numberings(numbers, edges, faces)
     return _symmetric(query, rows) if rows else ()
 
 

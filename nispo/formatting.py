@@ -424,7 +424,7 @@ def prefix_alphabetization_key(name: str) -> tuple:
     text = _ISOTOPE_DESCRIPTOR.sub('', name)
     text = re.sub(r"\((?:\d*[RSZErs](?:\*)?)(?:,\d*[RSZErs](?:\*)?)*\)-?", "", text)
     text = re.sub(r"\((?:\d+-)?\d+[A-Z][a-z]?\d*\)-?", "", text)
-    text = re.sub(r"lambda\d+", "", text)
+    text = re.sub(r"(?:lambda|delta)\d+", "", text)
     # Indicated hydrogen in e.g. 1H-1,2,3-triazol is italic (P-16.6.3).
     # It is not part of the Roman-letter comparison in P-14.5.3, even when
     # another numeric ring locant follows the hyphen. Keep the H and its
@@ -831,7 +831,7 @@ _SUBSTITUTED_HYDRIDE = re.compile(
 
 @lru_cache(maxsize=32768)
 def _prefix_needs_parentheses(name: str) -> bool:
-    if name.endswith(('hydrazonamido', 'carbamoylamino', 'oxyimino')):
+    if name.endswith(('hydrazonamido', 'carbamoylamino', 'oxyimino', 'ylimino')):
         return True
     # P-65.2.2 cites the complete thiocyanato substituent as a unit.
     if name == 'thiocyanato':
@@ -847,6 +847,11 @@ def _prefix_needs_parentheses(name: str) -> bool:
     if name.startswith("(") or ")" in name or "-" in name or " " in name:
         return True
     return _is_composite_substituent_name(name)
+
+
+def methylidene_of(text: str) -> str:
+    """P-16.5.1.1: (4-chlorophenyl)methylidene; a simple ligand needs no marks."""
+    return (enclose_name_unit(text) if _prefix_needs_parentheses(text) else text) + "methylidene"
 
 
 @lru_cache(maxsize=1024)
@@ -995,7 +1000,7 @@ def _is_composite_substituent_name(name: str) -> bool:
     if name.endswith("methylidene") and name != "methylidene":
         return True
     if name.endswith("methyl") and name[:-6].endswith(
-            ("yl", "oxy", "ylidene", "imino", "amino", "diazo", "azido", "nitroso", "cyanato")):
+            ("yl", "oxy", "ylidene", "imino", "amino", "diazo", "azido", "nitroso", "cyanato", "nitro", "cyano")):
         # P-16.5.1.1: a methyl group carrying a prefix is a compound prefix.
         return True
     # P-63.3.1: the complete additive peroxide/disulfide unit is enclosed as
@@ -1073,7 +1078,7 @@ def _multiplied_prefix_needs_parentheses(name: str) -> bool:
         return True
     # P-63.1.5: repeated –SH groups are bis(sulfanyl), whereas disulfanyl
     # denotes an S–S group. Preserve that distinction for the chalcogen series.
-    if name in {'sulfanyl','selanyl','tellanyl'}:
+    if name in {'sulfanyl','selanyl','tellanyl','sulfanylidene','selanylidene','tellanylidene'}:
         return True
     # The internal di- belongs to a complete disulfanyl substituent. An
     # additional di- can otherwise be read as substitution on the S-S unit.

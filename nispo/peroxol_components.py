@@ -468,6 +468,7 @@ def chalcogen_peroxol_prefix(mol, Chem, root, blocked, atoms):
 
 def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
     """Generate mapped acyclic carbon-chain proposals carrying peroxol suffixes."""
+    from .ylidene_configuration import ylidene_ownership
     from .multifunctional_parent import _paths
     from .component_mapping import MappedComponent, decorate_component, hydrogen_bindings, mapped_branch
     from .formatting import complete_parent_name
@@ -539,6 +540,8 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                 ending, tuple(mapping.items()), frozenset(mapping), tuple(prefixes),
                 frozenset(embedded), systematic_parent=True,
                 local_isotope_atoms=suffix_owned,
+                prefix_branch_ownership=ylidene_ownership(
+                    mol, Chem, carbon_mapping, prefixes, mapped_branch),
             ))
             if not name or len(name) > 260:
                 continue

@@ -29,9 +29,18 @@ def ordinary_amine(mol,idx):
                     for a in heavy for b in a.GetBonds()))
 
 
+def suffix_amine(mol,idx):
+    """P-68.3.1.1.1: an N-hydroxy or N-alkoxy amine keeps the amine suffix."""
+    if ordinary_amine(mol,idx):return True
+    from .hydroxylamine_methods import amine_derivative_eligible,recognize
+    site=recognize(mol,idx)
+    return (site is not None and site.kind in {'N-hydroxy','N-alkoxy'}
+            and amine_derivative_eligible(mol,site))
+
+
 def principal_scope(mol,groups):
     """Ordinary amine trees, with explicit barriers for unproved methods."""
-    if any(not ordinary_amine(mol,g.center) for g in groups):return False
+    if any(not suffix_amine(mol,g.center) for g in groups):return False
     from .polyamine_methods import substitutive_scope
     return substitutive_scope(mol,groups)
 
@@ -68,7 +77,7 @@ def suffix_site_maps(mol,groups,parent,mapping):
     by_site={}
     for group in groups:
         hosts=carbon_hosts(mol,group,parent)
-        if len(hosts)!=1 or not ordinary_amine(mol,group.center):return
+        if len(hosts)!=1 or not suffix_amine(mol,group.center):return
         sites.append(hosts[0])
         by_site.setdefault(hosts[0],[]).append(group.center)
     for assignments in product(*(permutations(ids) for ids in by_site.values())):
@@ -331,17 +340,21 @@ def _chain_proposal(mol,Chem,groups,covered,seq,mapping,sites,nmap,scope,*,site_
     sites_with_azido = mol_cache_get(mol, 'nested_azido_sites')
     resolver = mapped_general_branch if sites_with_azido else mapped_branch
     ownership = [] if sites_with_azido else None
+    ylidenes = []
     mapping.update(nmap);prefixes=[];embedded=set();failed=False
     for idx in tuple(mapping):
         for neighbor in mol.GetAtomWithIdx(idx).GetNeighbors():
             root=neighbor.GetIdx()
             if root in mapping or neighbor.GetAtomicNum()<=1 or (scope is not None and root not in scope):continue
-            # A cut C=C/C#C needs an ylidene/ylidyne component,
-            # rather than the single-free-valence prefix below.
+            # A cut C=C needs an ylidene prefix, which cites no E or Z itself.
             order=mol.GetBondBetweenAtoms(idx,root).GetBondTypeAsDouble()
-            if order!=1 and not(order==2 and neighbor.GetAtomicNum() in (7,8)):
+            if order not in (1,2) or order==2 and neighbor.GetAtomicNum() not in (6,7,8):
                 failed=True;break
             text,owned=resolver(mol,Chem,root,idx)
+            if order==2 and neighbor.GetAtomicNum()==6:
+                if not text.rstrip(')]}').endswith('ylidene'):
+                    failed=True;break
+                ylidenes.append((root, idx, frozenset(owned), text))
             if not text or owned&(mapping.keys()|embedded) or any(c.isspace() for c in text):
                 failed=True;break
             prefixes.append((mapping[idx],text));embedded.update(owned)
@@ -404,7 +417,8 @@ def _chain_proposal(mol,Chem,groups,covered,seq,mapping,sites,nmap,scope,*,site_
     else:
         component = MappedComponent(ending,tuple(mapping.items()),frozenset(mapping),
             tuple(prefixes),frozenset(embedded),systematic_parent=True,nitrogen_site_locants=True,
-            isotope_unlocanted_elements=unlocanted_nitrogen(mol),local_isotope_atoms=suffix_owned)
+            isotope_unlocanted_elements=unlocanted_nitrogen(mol),local_isotope_atoms=suffix_owned,
+            prefix_branch_ownership=tuple(ylidenes))
     name=decorate_component(mol,Chem,component)
     if not name or len(name)>260:return
     facts=graph_parent_facts(mol,seq,mapping,principal_class=groups[0].seniority,

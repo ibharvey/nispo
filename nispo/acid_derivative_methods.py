@@ -255,7 +255,11 @@ def _acid_component(mol,Chem,center,leaving,*,allow_mapped_ring=False,allow_mapp
     # isotope/stereo construction here. Decline it until a typed child map is
     # available rather than moving its labels onto the skeletal acid parent.
     embedded_unsupported = set(translated.embedded_atoms) - {carbonyl_oxygen}
-    if has_annotations(mol,embedded_unsupported):return None
+    if has_annotations(mol,embedded_unsupported):
+        from .ylidene_configuration import configured_component
+        translated=configured_component(
+            mol,Chem,translated,leaving,set(translated.embedded_atoms)&{carbonyl_oxygen})
+        if translated is None:return None
     # A mapped carbonyl oxygen is part of the typed acid suffix. Its isotope
     # is rendered at the acid ending below; no other hidden annotation is
     # admitted by this exception.

@@ -1130,7 +1130,8 @@ def _locanted_bond_stereo_pieces(
                                    if {a,b} == {begin_idx,end_idx}), '')
                     if modern:
                         locant = begin_locant or end_locant
-                        pieces.append((_stereo_locant_sort_key(locant), f"{locant}{modern}"))
+                        if f"{locant}{modern}" not in existing:
+                            pieces.append((_stereo_locant_sort_key(locant), f"{locant}{modern}"))
                         continue
             unlocanted.append(descriptor)
             continue

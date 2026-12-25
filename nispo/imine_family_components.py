@@ -90,6 +90,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
     imines and simple oximes/oxime ethers are declined.
     """
     from .multifunctional_parent import _paths
+    from .ylidene_configuration import prefix_bond, ylidene_ownership
     from .component_mapping import (MappedComponent, decorate_component,
                                     hydrogen_bindings, mapped_branch)
     from .formatting import attach_suffix, complete_parent_name, multiplied_suffix
@@ -159,7 +160,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
                             or (scope is not None and root not in scope)):
                         continue
                     bond = mol.GetBondBetweenAtoms(idx, root)
-                    if bond is None or bond.GetBondTypeAsDouble() != 1:
+                    if bond is None or not prefix_bond(mol, idx, root):
                         failed = True
                         break
                     site = next((item for item in sites.values()
@@ -226,6 +227,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
                 ending, tuple(mapping.items()), frozenset(mapping),
                 tuple(prefixes), frozenset(embedded), systematic_parent=True,
                 nitrogen_site_locants=True,
+                prefix_branch_ownership=ylidene_ownership(decoration_mol, Chem, mapping, prefixes, mapped_branch),
             )
             name = decorate_component(decoration_mol, Chem, component)
             if not name or len(name) > 260:

@@ -126,7 +126,8 @@ def peroxyacid_decision(mol, Chem):
     if any(mol.GetAtomWithIdx(i).GetIsotope()
            for i in (site.proximal_oxygen, site.terminal_oxygen, *site.terminal_hydrogens)):
         return None
-    part = _acid_component(mol, Chem, site.carbonyl_carbon, site.proximal_oxygen)
+    part = _acid_component(mol, Chem, site.carbonyl_carbon, site.proximal_oxygen,
+                           allow_mapped_ring=True, allow_mapped_chain=True)
     if part is None or part.construction is None:
         return None
     suffix_parent = _systematic_peroxo_parent(part.construction.parent)
@@ -141,23 +142,13 @@ def peroxyacid_decision(mol, Chem):
     all_heavy = frozenset(a.GetIdx() for a in iter_atoms(mol) if a.GetAtomicNum() > 1)
     if all_heavy != part.atoms | {site.proximal_oxygen, site.terminal_oxygen}:
         return None
-    from .component_mapping import MappedComponent, decorate_component
-    base = part.construction
-    mapped = MappedComponent(
-        suffix_parent, base.atom_locants, base.atoms, base.prefixes,
-        base.embedded_atoms, base.hydro_prefix, base.systematic_parent,
-        base.nitrogen_site_locants, base.isotope_unlocanted_elements,
-        base.prefix_mode, base.local_isotope_atoms,
-        base.omit_methyl_prefix_locant, base.isotope_descriptor_parts)
+    from dataclasses import replace
+
+    from .component_mapping import decorate_component
     # P-65.1.4 explicitly forms the preferred names by functional replacement
     # of systematic acid names, so prefix-parent boundaries use the systematic
     # joining rule even when the capped acid helper used a retained spelling.
-    mapped = MappedComponent(
-        mapped.parent, mapped.atom_locants, mapped.atoms, mapped.prefixes,
-        mapped.embedded_atoms, mapped.hydro_prefix, True,
-        mapped.nitrogen_site_locants, mapped.isotope_unlocanted_elements,
-        mapped.prefix_mode, mapped.local_isotope_atoms,
-        mapped.omit_methyl_prefix_locant, mapped.isotope_descriptor_parts)
+    mapped = replace(part.construction, parent=suffix_parent, systematic_parent=True)
     name = decorate_component(mol, Chem, mapped)
     if not name:
         return None

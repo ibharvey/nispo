@@ -12,7 +12,7 @@ from .constants import MULT, ROOTS
 from .bluebook_ionic_acid_methods import _out, _plain
 from .formatting import format_prefixes, prefix_alphabetization_key
 from .heteroatom_hydrides import (
-    ACID, ALDEHYDE, AMIDE, AMINE, KETONE, NITRILE, NONE, OL, Group, _all_groups, _order,
+    ACID, ALDEHYDE, AMIDE, AMINE, ESTER, KETONE, NITRILE, NONE, OL, Group, _all_groups, _order,
 )
 from .heteroatom_prefixes import branch_prefix
 
@@ -90,7 +90,8 @@ def _senior(mol, cations):
             else:
                 return None
         return out if len({g.word for g in out}) == 1 else None
-    groups, cited = [g for g in _all_groups(mol)], set()
+    groups, cited = [g for g in _all_groups(mol) if g.rank[0] != ESTER or not any(
+        mol.GetAtomWithIdx(i).GetAtomicNum() == 6 and _chalcogen_acyl(mol, i) for i in g.atoms)], set()
     for g in groups:
         cited |= g.atoms
     for atom in mol.GetAtoms():
@@ -130,6 +131,16 @@ def _senior(mol, cations):
     return senior
 
 
+def _chalcogen_acyl(mol, carbon):
+    """C(=O)-O-S, C(=O)-S-Se: an acyl group on a mixed chalcogen chain is a pseudoketone."""
+    for link in mol.GetAtomWithIdx(carbon).GetNeighbors():
+        if link.GetAtomicNum() in (8, 16, 34, 52) and link.GetDegree() == 2 and any(
+                n.GetAtomicNum() in (8, 16, 34, 52) and n.GetAtomicNum() != link.GetAtomicNum()
+                and n.GetDegree() == 2 for n in link.GetNeighbors()):
+            return True
+    return False
+
+
 def _paths(mol, group_atoms, cations):
     allowed = {a.GetIdx() for a in mol.GetAtoms() if not a.IsInRing() and a.GetAtomicNum() in (6, *_A)
                and (a.GetIdx() not in group_atoms or a.GetAtomicNum() == 6)
@@ -159,11 +170,17 @@ def _paths(mol, group_atoms, cations):
 def _units(mol, path):
     """P-51.4.1.1: heterounits, a homogeneous or alternating run being one."""
     numbers, total, k = [mol.GetAtomWithIdx(i).GetAtomicNum() for i in path], 0, 0
+    # A sulfinyl or thiosulfinyl atom belongs to an acid, not to a run of hydride atoms.
+    numbers = [-n if n in (16, 34, 52) and any(b.GetBondTypeAsDouble() == 2 for b in mol.GetAtomWithIdx(i).GetBonds())
+               else n for n, i in zip(numbers, path)]
     while k < len(numbers):
         if numbers[k] == 6:
             k += 1
             continue
         end = k + 1
+        if numbers[k] < 0:
+            total, k = total + 1, end
+            continue
         while end < len(numbers) and numbers[end] == numbers[k]:
             end += 1
         if end == k + 1:

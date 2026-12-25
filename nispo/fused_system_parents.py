@@ -119,13 +119,8 @@ def _drawn_numberings(mol):
     drawing = fused_orientation_frontier(mol, **scope)
     if not drawing.admitted:
         return ()
-    faces = drawing.graph_frontier.ring_faces
-    if max(map(len, faces)) > 7 and any(
-            candidate.horizontal_row_count != len(faces) for candidate in drawing.candidates):
-        return ()  # Which fusion bonds of a larger ring may slant is not settled here.
-    if len(faces) > 3 and any(candidate.horizontal_row_count < 3 for candidate in drawing.candidates) and any(
-            len(face) == 7 and sum(bool(set(face) & set(other)) for other in faces) > 2 for face in faces):
-        return ()  # Another heptagon shape could put this inner ring in a longer row.
+    if not settled_drawing(drawing):
+        return ()
     numbering = peripheral_numbering_frontier(
         mol, orientation_seeds=drawing.orientation_seeds, **scope)
     if not numbering.admitted:
@@ -136,6 +131,35 @@ def _drawn_numberings(mol):
         if set(locants) == set(range(mol.GetNumAtoms())):
             rows.append(tuple(locants[i] for i in range(mol.GetNumAtoms())))
     return tuple(rows)
+
+
+def settled_drawing(drawing):
+    """Whether the ring shapes used here decide the orientation."""
+    faces = drawing.graph_frontier.ring_faces
+    if equal_rows(faces):
+        return False
+    if max(map(len, faces)) > 7 and any(
+            candidate.horizontal_row_count != len(faces) for candidate in drawing.candidates):
+        return False  # Which fusion bonds of a larger ring may slant is not settled here.
+    # Another heptagon shape could put an inner ring in a longer row.
+    return not (len(faces) > 3 and any(candidate.horizontal_row_count < 3 for candidate in drawing.candidates) and any(
+        len(face) == 7 and sum(bool(set(face) & set(other)) for other in faces) > 2 for face in faces))
+
+
+def equal_rows(faces):
+    """Whether a heptagon can continue a row through either of two rings.
+
+    The side opposite a bond of a heptagon is an atom. Rings on both bonds at
+    that atom are equally entitled to the row, but one drawing shows only one.
+    """
+    for face in faces:
+        if len(face) != 7 or len(faces) < 4:
+            continue
+        shared = {k for k in range(7) for other in faces
+                  if set(other) != set(face) and {face[k], face[(k + 1) % 7]} <= set(other)}
+        if any({(k + 3) % 7, (k + 4) % 7} <= shared for k in shared):
+            return True
+    return False
 
 
 def _component_numberings(component, numbers, edges, faces, Chem):

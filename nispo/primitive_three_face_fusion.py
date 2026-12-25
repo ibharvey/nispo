@@ -404,6 +404,11 @@ def _component_fusion(mol, Chem, *, general, polyalene=False, retained_peri=Fals
                                             allow_shared_carbon_junctions=general,
                                             allow_peri_fused=general)
                if proved_junction_orientation else None)
+    if general and drawing is not None and drawing.admitted:
+        from .fused_numbering_extension import decided
+
+        if not decided(core, drawing):
+            drawing = None  # The locants of the whole system depend on how it is drawn.
     numbering = (peripheral_numbering_frontier(
         core, orientation_seeds=drawing.orientation_seeds, allow_three_face_n_junction=True,
         allow_multi_face_n_junction=general, allow_larger_system=general,

@@ -18,7 +18,8 @@ from itertools import combinations
 from .constants import MULT, ROOTS
 
 # P-15.1/Table 2.4 citation order, 'a' prefix and standard bonding number.
-HETERO = {8: ('oxa', 2), 16: ('thia', 2), 34: ('selena', 2), 52: ('tellura', 2),
+HETERO = {17: ('chlora', 1), 35: ('broma', 1), 53: ('ioda', 1),
+          8: ('oxa', 2), 16: ('thia', 2), 34: ('selena', 2), 52: ('tellura', 2),
           7: ('aza', 3), 15: ('phospha', 3), 33: ('arsa', 3), 51: ('stiba', 3), 83: ('bisma', 3),
           14: ('sila', 4), 32: ('germa', 4), 50: ('stanna', 4), 82: ('plumba', 4),
           5: ('bora', 3), 13: ('alumina', 3), 31: ('galla', 3), 49: ('inda', 3), 81: ('thalla', 3)}
@@ -59,6 +60,8 @@ class Unit:
     marks: tuple = ()          # atoms with a nonstandard bonding number
     skeletal: tuple = ()       # numberings before heteroatoms decide (P-24.3.4)
     bridge: tuple = ()         # atoms of the bridges of a bridged fused system
+    spent: tuple = ()          # bridgeheads that hold a double bond to a bridge
+    vague: frozenset = frozenset()   # bridge atoms whose locants are not settled
     alternatives: tuple = ()   # units whose bridges are other atoms of the same skeleton
 
 
@@ -72,6 +75,9 @@ class CoreGraph:
     edges: tuple
 
 
+RING_ION = '_ring_ion'   # marks ring atoms whose charge the parent name states
+
+
 def core_graph(mol, atoms):
     atoms = tuple(sorted(atoms))
     inside = set(atoms)
@@ -80,7 +86,11 @@ def core_graph(mol, atoms):
         atom = mol.GetAtomWithIdx(i)
         numbers[i] = atom.GetAtomicNum()
         bonding[i] = atom.GetTotalValence()
-        if (numbers[i] != 6 and numbers[i] not in HETERO or atom.GetFormalCharge()
+        if atom.HasProp(RING_ION):
+            # An 'ylium' centre is the hydride of the next bonding number without H-;
+            # a 'uide' centre is the standard hydride with an added H-.
+            bonding[i] += atom.GetFormalCharge()
+        if (numbers[i] != 6 and numbers[i] not in HETERO or atom.GetFormalCharge() and not atom.HasProp(RING_ION)
                 or atom.GetNumRadicalElectrons()):
             return None
     edges = tuple((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()) for bond in mol.GetBonds()
@@ -356,6 +366,21 @@ def von_baeyer_unit(core):
                 result.rings, result.seniority, skeletal=rows)
 
 
+def as_component(core, unit):
+    """P-24.3: a cage with a retained name takes its heteroatoms into a spiro component."""
+    if not unit.replacements or unit.name not in _CAGES.values():
+        return unit
+    located, groups = dict(unit.numberings[0]), {}
+    for i in core.atoms:
+        if core.numbers[i] != 6:
+            groups.setdefault(core.numbers[i], []).append(int(located[i]))
+    text = ''
+    for number in sorted(groups, key=ORDER.get):
+        places = groups[number]
+        text += f"[{','.join(map(str, sorted(places)))}]{MULT[len(places)] if len(places) > 1 else ''}{HETERO[number][0]}"
+    return replace(unit, name=text + unit.name, replacements=False, skeletal=())
+
+
 def keeps_ring_pi(atom, bonding):
     """Whether an aromatic atom has a ring double bond in every Kekule form."""
     used = sum(1 if bond.GetIsAromatic() else bond.GetBondTypeAsDouble() for bond in atom.GetBonds())
@@ -390,15 +415,15 @@ def ring_unit(mol, core):
     if fused is not None:
         return fused
     if ortho_fused(core):
-        from .bridged_units import bridged_unit
+        from .bridged_units import bridged_unit, replaced_bridged_unit
 
-        return bridged_unit(mol, core) or replaced_fused_unit(core)
+        return (bridged_unit(mol, core) or replaced_fused_unit(core) or replaced_bridged_unit(mol, core))
     return replaced_fused_unit(core) or von_baeyer_unit(core)
 
 
 def replaced_fused_unit(core):
     """P-25.5.1: a fused carbocycle with 'a' prefixes when no fusion name of the heterocycle exists."""
-    if all(number == 6 for number in core.numbers.values()):
+    if all(number == 6 for number in core.numbers.values()) or _has_fusion_name(core):
         return None
     unit = fused_unit(CoreGraph(core.atoms, dict.fromkeys(core.atoms, 6), dict.fromkeys(core.atoms, 4), core.edges))
     if unit is None:
@@ -411,6 +436,17 @@ def replaced_fused_unit(core):
 
     return replace(unit, numberings=lowest(unit.numberings, order), replacements=True,
                    marks=tuple(nonstandard(core)))
+
+
+def _has_fusion_name(core):
+    """Whether the heterocycle has a fusion name, numbered here or not."""
+    from .fusion_names import fusion_name
+
+    position = {i: k for k, i in enumerate(core.atoms)}
+    faces = tuple(frozenset(position[i] for i in ring) for ring in _small_rings(core))
+    edges = tuple((position[a], position[b]) for a, b in core.edges)
+    return len(faces) == len(edges) - len(position) + 1 and bool(
+        fusion_name(tuple(core.numbers[i] for i in core.atoms), edges, faces))
 
 
 def ortho_fused(core):

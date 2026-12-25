@@ -37,8 +37,6 @@ def _with_reordering(structures):
     ), id="polyesters"),
 ])
 def test_modified_acids_survive_naming(naming, assert_graphs, structures):
-    if naming.mode != "full":
-        pytest.skip("P-65/P-66 related-acid names are a comprehensive-mode contract")
     inputs = _with_reordering(structures)
     names = naming.names(inputs)
     assert all(names)
@@ -50,8 +48,6 @@ def test_modified_acids_survive_naming(naming, assert_graphs, structures):
 @pytest.mark.current_only
 def test_mixed_polyol_esters_do_not_depend_on_atom_order(naming):
     """P-65.6.3.3.3.2 cites located anions, which the oracle cannot read."""
-    if naming.mode != "full":
-        pytest.skip("P-65.6.3.3 is a comprehensive-mode contract")
     names = naming.names(_with_reordering((
         "CC(=O)OCC(COC(=O)CCC)OC(C)=O", "CC(=O)OCC(CC)OC(=O)c1ccccc1", "O=C(OCC(C)OC(=O)C(F)F)CC",
     )))
@@ -75,8 +71,6 @@ def test_mixed_polyol_esters_do_not_depend_on_atom_order(naming):
     ), id="unsaturated-prefixes"),
 ])
 def test_nitrogen_derivatives_and_prefixes_survive_naming(naming, assert_graphs, structures):
-    if naming.mode != "full":
-        pytest.skip("P-66/P-31.1.4 presentation is a comprehensive-mode contract")
     inputs = _with_reordering(structures)
     names = naming.names(inputs)
     assert all(names)

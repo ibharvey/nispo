@@ -44,8 +44,6 @@ def _with_reordering(structures):
     ), id="single-acids"),
 ])
 def test_competing_acids_survive_naming(naming, assert_graphs, structures):
-    if naming.mode != "full":
-        pytest.skip("P-42 acid selection is a comprehensive-mode contract")
     inputs = _with_reordering(structures)
     names = naming.names(inputs)
     assert all(names)

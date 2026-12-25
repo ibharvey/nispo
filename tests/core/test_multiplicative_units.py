@@ -36,8 +36,6 @@ def _with_reordering(structures):
     ), id="unequal-units"),
 ])
 def test_identical_units_survive_naming(naming, assert_graphs, structures):
-    if naming.mode != "full":
-        pytest.skip("P-51.3 multiplicative names are a comprehensive-mode contract")
     inputs = _with_reordering(structures)
     names = naming.names(inputs)
     assert all(names)

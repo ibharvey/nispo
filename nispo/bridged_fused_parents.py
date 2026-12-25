@@ -150,7 +150,8 @@ def _numbered(mol, chosen, atoms, locants):
             else:
                 labels = (mapping[head[path[0]]], mapping[head[path[-1]]])
                 run = path if locant_key(labels[0]) > locant_key(labels[1]) else path[::-1]
-                if not composite:
+                # An unsymmetrical chain such as prop[1]ene keeps its direction (P-25.4.3.1).
+                if not composite and ('[' not in word or len(_specs) > 1):
                     labels = tuple(sorted(labels, key=locant_key))
             groups[word].append(labels)
             oriented.append((tuple(sorted(map(locant_key, labels), reverse=True)), run))

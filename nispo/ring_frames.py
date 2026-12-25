@@ -54,6 +54,8 @@ class Skeleton:
     edges: tuple                 # bonds of the hydride
     links: frozenset = frozenset()   # those that only join its rings
     bridge: frozenset = frozenset()  # atoms whose own bonds the name of a bridge states
+    spent: frozenset = frozenset()   # bridgeheads with a double bond to a bridge
+    vague: frozenset = frozenset()   # atoms without a settled locant
 
 
 @dataclass(slots=True)
@@ -62,7 +64,9 @@ class _Chemistry:
     suffix: tuple = ()
     demand: dict = field(default_factory=dict)
     prefixes: tuple = ()
+    branches: tuple = ()
     embedded: frozenset = frozenset()
+    charges: tuple = ()      # (site, 'ylium' or 'uide')
 
 
 # kind -> (suffix word, hydrogens needed at the ring atom)
@@ -377,7 +381,7 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
             return None
     for kind, site in suffix:
         result.demand[site] = result.demand.get(site, 0) + _ENDINGS[kind][1]
-    prefixes, embedded = [], set(owned)
+    prefixes, branches, embedded = [], [], set(owned)
     for host in sorted(atoms):
         for bond in mol.GetAtomWithIdx(host).GetBonds():
             root = bond.GetOtherAtomIdx(host)
@@ -390,11 +394,20 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
                 return None
             embedded |= members
             prefixes.append((host, text, root))
+            branches.append((root, host, frozenset(members), text))
     outside = {a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1} - atoms
     if free is None and embedded != outside:
         return None
+    from .ring_units import RING_ION
+
+    result.charges = tuple((i, 'ylium' if mol.GetAtomWithIdx(i).GetFormalCharge() > 0 else 'uide')
+                           for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_ION))
+    for i, word in result.charges:
+        if word == 'ylium':
+            result.demand[i] = result.demand.get(i, 0) + 1
     result.suffix = tuple(suffix)
     result.prefixes = tuple(prefixes)
+    result.branches = tuple(branches)
     result.embedded = frozenset(embedded)
     return result
 
@@ -450,13 +463,13 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
     chemistry = _chemistry(mol, Chem, skeleton, groups, free, blocked)
     if chemistry is None:
         return (), ''
-    from .ring_units import keeps_ring_pi
+    from .ring_units import HETERO, ORDER, keeps_ring_pi
 
     additive = skeleton.atoms - skeleton.mancude - skeleton.bridge
     choices = _pi_choices(mol, skeleton, additive)
     if not choices:
         return (), ''
-    unsaturated = set()
+    unsaturated, cumulated = set(), set()
     for a, b in skeleton.edges:
         bond = mol.GetBondBetweenAtoms(a, b)
         if a in skeleton.mancude and b in skeleton.mancude:
@@ -465,31 +478,42 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
             if bond.GetIsAromatic():
                 continue
             if bond.GetBondTypeAsDouble() == 2:
-                if unsaturated & {a, b}:
-                    return (), ''  # Cumulated bonds need the delta or didehydro names.
+                cumulated |= unsaturated & {a, b}
                 unsaturated |= {a, b}
             elif bond.GetBondTypeAsDouble() != 1:
                 return (), ''
         elif bond.GetBondTypeAsDouble() > 1 and (a in skeleton.mancude or b in skeleton.mancude) and not (
-                bond.GetIsAromatic() and (a in skeleton.bridge or b in skeleton.bridge)):
+                (bond.GetIsAromatic() or {a, b} & skeleton.spent) and (a in skeleton.bridge or b in skeleton.bridge)):
             return (), ''
     for i in skeleton.mancude:
         atom = mol.GetAtomWithIdx(i)
         if atom.GetIsAromatic() and keeps_ring_pi(atom, skeleton.bonding[i]):
             unsaturated.add(i)
-    states = hydrogen_states(skeleton, frozenset(unsaturated), chemistry.demand) if skeleton.mancude else (_State(),)
+    unsaturated -= skeleton.spent
+    if cumulated and not _fully_cumulated(skeleton, unsaturated, cumulated, chemistry):
+        return (), ''  # Other cumulated bonds need didehydro names.
+    if skeleton.vague and (skeleton.vague & {*chemistry.demand, *(host for host, _, _ in chemistry.prefixes)} or any(
+            mol.GetAtomWithIdx(i).GetChiralTag() or mol.GetAtomWithIdx(i).GetIsotope() for i in skeleton.vague)):
+        return (), ''
+    states = (_State(),) if cumulated or not skeleton.mancude else hydrogen_states(
+        skeleton, frozenset(unsaturated), chemistry.demand)
     if not states:
         return (), ''
+    if chemistry.charges and any(skeleton.bonding[i] != HETERO[skeleton.numbers[i]][1] for i, word in chemistry.charges
+                                 if word == 'ylium' and skeleton.numbers[i] != 6):
+        # P-73.2.2.1.2: hydrogen made necessary by the lost hydride of a lambda centre is indicated.
+        states = tuple(dict.fromkeys(_State(tuple(sorted(state.indicated + state.added)), (), state.hydro)
+                                     for state in states))
     best_fixed = min(frame.fixed for frame in frames)
     frames = [frame for frame in frames if frame.fixed == best_fixed]
-    from .ring_units import ORDER, HETERO
 
     def key_replacement(frame, located):
         rows = [(ORDER[skeleton.numbers[i]], locant_key(located[i])) for i in frame.replacements]
         marks = [(-skeleton.bonding[i], locant_key(located[i])) for i in skeleton.atoms
                  if skeleton.numbers[i] != 6 and skeleton.bonding[i] != HETERO[skeleton.numbers[i]][1]]
+        delta = tuple(sorted(locant_key(located[i]) for i in cumulated))
         return (tuple(sorted(loc for _, loc in rows)), tuple(sorted(rows)),
-                tuple(sorted(loc for _, loc in marks)), tuple(sorted(marks)))
+                tuple(sorted(loc for _, loc in marks)), tuple(sorted(marks)), delta)
 
     def keep(rows, key):
         best, kept = None, []
@@ -517,6 +541,7 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
         full = keep(full, lambda r: (-len(sites & set(r[3].indicated)), sum(
             skeleton.degree[i] > 2 for i in r[3].indicated if i not in sites)))
     full = keep(full, lambda r: _low(r[2][i] for i in r[3].indicated))
+    full = keep(full, lambda r: _low(r[2][site] for site, _ in chemistry.charges))
     full = keep(full, lambda r: _low(r[2][site] for _, site in chemistry.suffix))
     expanded = []
     for frame, located, key, state in full:
@@ -544,13 +569,14 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
         expanded = keep(expanded, lambda r: stereo_numbering(mol, dict(r[0].locants)))
     names = set()
     for frame, located, _, state, bonds in expanded[:64]:
-        parent = write_parent(skeleton, frame, located, state, bonds, chemistry)
+        parent = write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated)
         if not parent:
             return (), ''
         atoms = skeleton.atoms
         component = MappedComponent(
             parent, frame.locants, atoms, tuple((located[host], text) for host, text, _ in chemistry.prefixes),
-            chemistry.embedded, systematic_parent=True, ring_frame=True)
+            chemistry.embedded, systematic_parent=True, ring_frame=True,
+            prefix_branch_ownership=() if chemistry.suffix else chemistry.branches)
         name = decorate_component(mol, Chem, component)
         if not name:
             return (), ''
@@ -562,7 +588,15 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
 _RETAINED_BENZENES = {'ol': 'phenol', 'amine': 'aniline', 'carboxylic acid': 'benzoic acid'}
 
 
-def write_parent(skeleton, frame, located, state, bonds, chemistry):
+def _fully_cumulated(skeleton, unsaturated, cumulated, chemistry):
+    """P-25.7.1: whether double bonds everywhere and the two at the cited atoms settle a fused parent."""
+    if (chemistry.demand or skeleton.links or skeleton.bridge or skeleton.mancude != skeleton.atoms
+            or any(skeleton.degree[i] != 2 for i in cumulated)):
+        return False
+    return all(i in unsaturated for i in skeleton.mancude if skeleton.bonding[i] > skeleton.degree[i])
+
+
+def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=frozenset()):
     from .ring_units import join_replacements
 
     def cite(atoms, tail=''):
@@ -570,8 +604,9 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry):
 
     pieces = []
     # A partly mancude parent (spiro, phane) needs its hydro locants.
-    complete = len(skeleton.links) == 0 and skeleton.mancude | skeleton.bridge == skeleton.atoms and len(
-        {*state.hydro, *state.indicated, *state.added, *(site for _, site in chemistry.suffix)}) == sum(
+    # So does one with a double bond from a bridge to one of two bridgeheads.
+    complete = not skeleton.links and not skeleton.spent and skeleton.mancude | skeleton.bridge == skeleton.atoms and len(
+        {*state.hydro, *state.indicated, *state.added, *(site for _, site in chemistry.suffix), *(site for site, _ in chemistry.charges)}) == sum(
             skeleton.bonding[i] > skeleton.degree[i] for i in skeleton.mancude)
     if state.hydro:
         word = _hydro_word(len(state.hydro))
@@ -581,14 +616,16 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry):
         pieces.append(word if complete else cite(state.hydro) + '-' + word)
     if state.indicated:
         pieces.append(cite(state.indicated, 'H'))
-    name = frame.bracket if frame.bracket and (bonds or chemistry.suffix) else frame.name
+    name = frame.bracket if frame.bracket and (bonds or chemistry.suffix or chemistry.charges) else frame.name
     front = ''
     if frame.replacements:
         front = join_replacements(replacement_groups(
             skeleton.numbers, skeleton.bonding, [(i, located[i]) for i in frame.replacements], True))
         if front is None:
             return ''
-    marks = {located[i]: skeleton.bonding[i] for i in frame.marks}
+    marks = {located[i]: f'lambda{skeleton.bonding[i]}' for i in frame.marks}
+    for i in cumulated:
+        marks[located[i]] = marks.get(located[i], '') + 'delta2'
     if marks:
         opened = re.match(r"\[?((?:\d+'*[a-z]?(?:\^\w+)?,)*\d+'*[a-z]?(?:\^\w+)?)(?=[-:])", name)
         cited = opened.group(1).split(',') if opened and not name.startswith('[') else []
@@ -596,11 +633,11 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry):
             done = set()
             for k, loc in enumerate(cited):
                 if loc in marks and loc not in done:
-                    cited[k] = f'{loc}lambda{marks[loc]}'
+                    cited[k] = loc + marks[loc]
                     done.add(loc)
             name = ','.join(cited) + name[opened.end():]
         else:
-            text = ','.join(f'{loc}lambda{marks[loc]}' for loc in sorted(marks, key=locant_key))
+            text = ','.join(loc + marks[loc] for loc in sorted(marks, key=locant_key))
             pieces.append(text)
     # An 'a' prefix joins a hydride that begins with a letter or bracket directly.
     if front:
@@ -622,8 +659,16 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry):
         retained = _RETAINED_BENZENES.get(word) if name == 'benzene' and locants == '1' else None
         name = retained or (
             name if len(chemistry.suffix) > 1 else _ending(name, word)) + '-' + locants + '-' + word
-    elif state.added:
+    elif state.added and not chemistry.charges:
         return ''
+    for word in ('ylium', 'uide'):
+        sites = [site for site, kind in chemistry.charges if kind == word]
+        if sites:
+            ending = word if len(sites) == 1 else {2: 'bis', 3: 'tris', 4: 'tetrakis'}.get(len(sites), '?') + f'({word})'
+            locants = cite(sites)
+            if state.added and not chemistry.suffix:
+                locants += '(' + cite(state.added, 'H') + ')'
+            name = _ending(name, ending) + '-' + locants + '-' + ending
     text = ''
     for piece in pieces:
         if text and not text.endswith('-') and piece[0].isdigit():

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Sequence
 from functools import lru_cache
@@ -661,7 +662,10 @@ def _terminal_locanted_acyclic_substituent_chain_prefix(
     atoms = collect_subtree(mol, idx, parent_idx)
     if len(atoms) < 3 or len(atoms) > 18:
         return ""
-    if attachment_order == 1 and any(mol.GetAtomWithIdx(atom_idx).IsInRing() for atom_idx in atoms):
+    # A ring may stand beyond a configured ylidene bond, as in 2-benzylidenehexyl.
+    rings_outside = attachment_order == 2 or not mol.GetAtomWithIdx(idx).IsInRing() and any(
+        bond.GetStereo() and {bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()} <= atoms for bond in iter_bonds(mol))
+    if not rings_outside and any(mol.GetAtomWithIdx(atom_idx).IsInRing() for atom_idx in atoms):
         return ""
     if _subtree_has_isotopic_hydrogen(mol, atoms):
         return ""
@@ -669,7 +673,7 @@ def _terminal_locanted_acyclic_substituent_chain_prefix(
         atom_idx
         for atom_idx in atoms
         if mol.GetAtomWithIdx(atom_idx).GetSymbol() == "C"
-        and (attachment_order == 1 or not mol.GetAtomWithIdx(atom_idx).IsInRing())
+        and not mol.GetAtomWithIdx(atom_idx).IsInRing()
         and mol.GetAtomWithIdx(atom_idx).GetFormalCharge() == 0
         and not mol.GetAtomWithIdx(atom_idx).GetIsotope()
         and not _is_nitrile_carbon(mol, atom_idx)
@@ -910,9 +914,13 @@ def _locanted_substituent_path_stereo_prefix(
         stereo = bond.GetStereo()
         if stereo == Chem.BondStereo.STEREONONE:
             continue
-        if begin not in locants or end not in locants:
+        if begin not in locants and end not in locants:
             return None
-        if abs(locants[begin] - locants[end]) != 1:
+        if begin not in locants or end not in locants:
+            # P-93.5.1.4: the chain cites the ylidene bond at its own atom.
+            if any(a.GetAtomicNum() != 6 or a.IsInRing() for a in (bond.GetBeginAtom(), bond.GetEndAtom())):
+                return None
+        elif abs(locants[begin] - locants[end]) != 1:
             return None
         if stereo in {Chem.BondStereo.STEREOE, Chem.BondStereo.STEREOTRANS}:
             descriptor = "E"
@@ -920,7 +928,7 @@ def _locanted_substituent_path_stereo_prefix(
             descriptor = "Z"
         else:
             continue
-        locant = min(locants[begin], locants[end])
+        locant = min(locants[i] for i in (begin, end) if i in locants)
         bond_descriptors.append((locant, f"{locant}{descriptor}"))
     descriptors = atom_descriptors + bond_descriptors
     return ",".join(text for _locant, text in sorted(descriptors))
@@ -2192,6 +2200,14 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
                 mol, idx, parent_idx, attachment_order=2)
             if chain:
                 return chain
+        if (mol.GetAtomWithIdx(parent_idx).GetAtomicNum() == 6 and heavy_atom.GetAtomicNum() == 6
+                and not heavy_atom.IsInRing() and heavy_bond.GetBondType() == Chem.BondType.SINGLE
+                and any(int(mol.GetAtomWithIdx(i).GetChiralTag()) for i in collect_subtree(mol, idx, parent_idx))):
+            # (2S)-2-chloropropylidene: centres are cited on the whole ylidene chain.
+            chain = _terminal_locanted_acyclic_substituent_chain_prefix(
+                mol, idx, parent_idx, attachment_order=2)
+            if chain:
+                return re.sub(r"an-1-ylidene$", "ylidene", chain)
         if (
             heavy_atom.GetSymbol() == "O"
             and heavy_atom.GetFormalCharge() == 0
@@ -2214,7 +2230,8 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
                     return "iminomethylidene"
         hetero = _hetero_methylidene_prefix(mol, heavy[0], idx)
         if hetero:
-            return hetero + "methylidene"
+            from ..formatting import methylidene_of
+            return methylidene_of(hetero)
         if heavy_atom.IsInRing():
             ring = _ring_substituent_prefix(mol, heavy[0], idx)
             if not ring:
@@ -2402,7 +2419,8 @@ def _halo_functionalized_carbon_methylidene_prefix(
 
 def _functionalized_carbon_methylidene_prefix(mol, carbon_idx: int, ylidene_idx: int) -> str:
     name = _functionalized_carbon_methylidene_substituent(mol, carbon_idx, ylidene_idx)
-    return name + "methylidene" if name else ""
+    from ..formatting import methylidene_of
+    return methylidene_of(name) if name else ""
 
 
 def _functionalized_carbon_methylidene_substituent(mol, carbon_idx: int, ylidene_idx: int) -> str:

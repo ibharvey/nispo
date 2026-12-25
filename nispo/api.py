@@ -33,6 +33,17 @@ _BATCH_NAME_CACHE: dict[str, str] = {}
 _IN_DIRECT_NAMING = ContextVar('nispo_in_direct_naming', default=False)
 
 
+def _working_copy(mol):
+    """A copy whose rings are fully perceived.
+
+    A molecule from RenumberAtoms holds provisional rings, which atom ranking discards in RDKit
+    before 2026.9.3; every later question about rings then fails.
+    """
+    copied = Chem.Mol(mol)
+    Chem.GetSymmSSSR(copied)
+    return copied
+
+
 def mol_to_iupac(mol) -> str:
     """Name one RDKit molecule within the supported IUPAC rule scopes.
 
@@ -42,7 +53,7 @@ def mol_to_iupac(mol) -> str:
     if Chem is None or mol is None:
         return ""
     try:
-        mol_copy = Chem.Mol(mol)
+        mol_copy = _working_copy(mol)
         if mol_copy.GetNumAtoms() == 0:
             return ""
         return _name_molecule(mol_copy)
@@ -79,7 +90,7 @@ def mol_to_iupac_result(mol) -> NamingResult:
     try:
         if mol is None:
             return NamingResult('', 'invalid-input', 'not-assessed')
-        copied = Chem.Mol(mol)
+        copied = _working_copy(mol)
         if not copied.GetNumAtoms():
             return NamingResult('', 'invalid-input', 'not-assessed')
     except Exception:

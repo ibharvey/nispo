@@ -12,6 +12,7 @@ else:
 
 from ..constants import HALO, MULT, ROOTS
 from ..formatting import alkyl_to_alkoxy as _alkyl_to_alkoxy
+from ..formatting import join_center_ligands
 from ..substituent_resource_rules import resource_substituent_match as _resource_substituent_match
 from ..template_access import template_record_name
 from .functional_groups import (
@@ -592,15 +593,8 @@ def _nitrogen_prefix(mol, idx: int, parent_idx: int) -> str:
             if not name:
                 return ""
             names.append(name)
-        counts = Counter(names)
-        parts = []
-        for name in sorted(counts):
-            count = counts[name]
-            if count > 1:
-                parts.append(MULT.get(count, "") + name)
-            else:
-                parts.append(name)
-        return "".join(parts) + "azaniumyl"
+        text = join_center_ligands(names)
+        return text + "azaniumyl" if text else ""
     if atom.GetFormalCharge() < 0:
         return _azanidyl_prefix(mol, idx, parent_idx)
     if atom.GetFormalCharge() != 0:
@@ -1338,10 +1332,6 @@ def _imine_carbon_ylidene(mol, carbon_idx: int, nitrogen_idx: int) -> str:
             if not name or "-" in name or name.startswith("("):
                 return ""
             names.append(name)
-        counts = Counter(names)
-        parts = []
-        for name in sorted(counts):
-            count = counts[name]
-            parts.append((MULT.get(count, "") if count > 1 else "") + name)
-        return "".join(parts) + "methylidene"
+        text = join_center_ligands(names)
+        return text + "methylidene" if text else ""
     return _alkylidene_prefix(mol, carbon_idx, nitrogen_idx)

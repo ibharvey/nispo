@@ -289,9 +289,11 @@ def _uncached_annotation_ownership(mol, mapping):
     """Every annotation belongs to one parent or singly attached branch scope.
 
     MappedComponent/mapped_branch validate the actual rendered local map. This
-    independent partition also rejects stereo bonds crossing those scopes.
+    independent partition also rejects stereo bonds crossing those scopes,
+    except the ylidene bond of a chain atom, which the parent itself cites.
     """
     from .stereochemistry import _indexed_bond_stereochemistry
+    from .ylidene_configuration import shared_bond_label
     from rdkit import Chem
 
     owners = {i: 0 for i in mapping}
@@ -325,7 +327,8 @@ def _uncached_annotation_ownership(mol, mapping):
                 return False
     if any((a.GetIsotope() or int(a.GetChiralTag())) and a.GetIdx() not in owners for a in iter_atoms(mol)):
         return False
-    return all(a in owners and b in owners and owners[a] == owners[b]
+    return all(a in owners and b in owners and (
+                   owners[a] == owners[b] or 0 in {owners[a], owners[b]} and shared_bond_label(mol, Chem, a, b))
                for a, b, _ in _indexed_bond_stereochemistry(mol, Chem))
 
 

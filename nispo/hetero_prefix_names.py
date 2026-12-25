@@ -93,6 +93,14 @@ def _chalcogen_acyl(mol, Chem, atom, singles, doubles):
     if arm.GetAtomicNum() == 8 and arm.GetDegree() == 1:
         return ''
     if arm.GetAtomicNum() != 6:
+        if arm.GetAtomicNum() == 7 and counts == [8, 8] and not arm.IsInRing() and not arm.GetFormalCharge() and (
+                arm.GetTotalValence() == 3 and all(b.GetBondTypeAsDouble() == 1 for b in arm.GetBonds())):
+            texts = [prefix_text(mol, Chem, n.GetIdx(), arm.GetIdx()) for n in arm.GetNeighbors()   # P-66.1.1.4.2
+                     if n.GetIdx() != atom.GetIdx()]
+            if texts and all(texts) and all(n.GetAtomicNum() == 6 or n.GetIdx() == atom.GetIdx()
+                                            for n in arm.GetNeighbors()):
+                texts = [t[1:-1] if t[0] == '(' and _closes(t) else t for t in texts]
+                return _run(texts) + 'sulfamoyl'
         text = prefix_text(mol, Chem, arm.GetIdx(), atom.GetIdx())
         if not text or arm.GetAtomicNum() == 7 and re.search('hydrazin|^amino$', text):
             return ''
@@ -113,7 +121,21 @@ def _chalcogen_acyl(mol, Chem, atom, singles, doubles):
     return match[1] + stem + ending if match else ''
 
 
+def _sulfinothioyl(mol, nitrogen):
+    """The sulfur atom of R-S(=S)-N or R-S(=O)(=S)-N, whose amides have no amido prefix."""
+    found = [n for n in nitrogen.GetNeighbors() if n.GetAtomicNum() == 16 and n.GetTotalValence() in {4, 6} and any(
+        m.GetAtomicNum() == 16 and m.GetDegree() == 1 and order(mol, n.GetIdx(), m.GetIdx()) == 2
+        for m in n.GetNeighbors()) and any(m.GetAtomicNum() == 6 for m in n.GetNeighbors())]
+    return found[0] if len(found) == 1 and nitrogen.GetTotalValence() == 3 and not nitrogen.IsInRing() and all(
+        b.GetBondTypeAsDouble() == 1 for b in nitrogen.GetBonds()) else None
+
+
 def _hydrazinyl(mol, Chem, atom, host, singles, doubles):
+    if _sulfinothioyl(mol, atom) is not None:
+        texts = [prefix_text(mol, Chem, n.GetIdx(), atom.GetIdx()) for n in singles]
+        if not all(texts):
+            return ''
+        return (_run(texts) if len(texts) > 1 else f'({texts[0]})') + 'amino'
     second = [n for n in singles if n.GetAtomicNum() == 7]
     if doubles or len(second) != 1 or second[0].IsInRing() or second[0].GetFormalCharge():
         return ''
@@ -159,14 +181,19 @@ def _cuts(mol, atoms):
             exotic = (not bond.IsInRing() and bond.GetBondTypeAsDouble() == 1 and not n.IsInRing() and (
                 n.GetAtomicNum() in _HYDRIDE and n.GetTotalValence() > 1
                 or n.GetAtomicNum() in {16, 34} and n.GetTotalValence() > 2
+                or n.GetAtomicNum() == 7 and not n.GetFormalCharge() and mol.GetAtomWithIdx(i).GetAtomicNum() == 6
+                and _sulfinothioyl(mol, n) is not None
                 or n.GetAtomicNum() == 7 and any(m.GetAtomicNum() == 7 and m.GetIdx() != i and not m.GetIsAromatic()
                                                  for m in n.GetNeighbors()) and not n.GetFormalCharge()))
             if exotic and mol.GetAtomWithIdx(i).GetAtomicNum() != 6 and not (
                     mol.GetAtomWithIdx(i).IsInRing() or any(m.GetAtomicNum() == 16 and m.GetDegree() == 1
                                                             for m in n.GetNeighbors())):
                 return [], seen  # an amido or acyloxy prefix
-            if exotic and n.GetAtomicNum() != 7 and any(m.GetAtomicNum() == n.GetAtomicNum() and m.GetIdx() != i
-                                                        for m in n.GetNeighbors()):
+            if exotic and n.GetAtomicNum() != 7 and any(
+                    m.GetAtomicNum() == n.GetAtomicNum() and m.GetIdx() != i and not (
+                        n.GetAtomicNum() == 16 and m.GetTotalValence() == 2 and all(
+                            k.GetIdx() == j or k.GetAtomicNum() == 6 for k in m.GetNeighbors()))
+                    for m in n.GetNeighbors()):
                 return [], seen  # a homogeneous chain, P-68.1
             if exotic:
                 found.append((i, j))

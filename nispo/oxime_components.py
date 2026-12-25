@@ -522,6 +522,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
     """
     from .multifunctional_parent import _paths
     from .component_mapping import MappedComponent, decorate_component, hydrogen_bindings, mapped_branch
+    from .ylidene_configuration import prefix_bond, ylidene_ownership
     from .formatting import attach_suffix, complete_parent_name, multiplied_suffix
     from .branch_rules import parent_chain_name
     from .parent_selection import graph_parent_facts
@@ -558,7 +559,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                         root = neighbor.GetIdx()
                         if root in mapping or neighbor.GetAtomicNum() <= 1 or (scope is not None and root not in scope):
                             continue
-                        if mol.GetBondBetweenAtoms(idx, root).GetBondTypeAsDouble() != 1:
+                        if not prefix_bond(mol, idx, root):
                             failed = True
                             break
                         site = next((found for g in covered
@@ -629,6 +630,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                     ending, tuple(mapping.items()), frozenset(mapping), tuple(prefixes),
                     frozenset(embedded), systematic_parent=True,
                     nitrogen_site_locants=True,
+                    prefix_branch_ownership=ylidene_ownership(decoration_mol, Chem, mapping, prefixes, mapped_branch),
                 )
                 name = decorate_component(decoration_mol, Chem, component)
                 if not name or len(name) > 260:

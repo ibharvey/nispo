@@ -380,3 +380,15 @@ def test_rejected_benchmark_inputs_preserve_positions_without_work(naming, monke
     names, stats = _smiles_to_iupac_batch_with_telemetry(iter(("not-a-smiles", "")))
     assert names == ["", ""]
     assert stats == empty_telemetry_dict()
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize('smiles', ('O=C1CCCCC1=O', 'O=C1CCC(CCC2CCC(=O)CC2)CC1', 'O=C1C(=O)COC1'))
+def test_reordered_molecule_object_is_named_like_its_source(naming, smiles):
+    """RDKit before 2026.9.3 can lose the rings of a molecule that RenumberAtoms returned."""
+    from rdkit import Chem
+    mol = Chem.MolFromSmiles(smiles)
+    reordered = Chem.RenumberAtoms(mol, list(reversed(range(mol.GetNumAtoms()))))
+    expected = naming.molecule_name(mol)
+    assert expected and naming.molecule_name(reordered) == expected
+    assert naming.molecule_result(reordered).name == expected

@@ -580,6 +580,12 @@ class NamingEngine:
                         result_state, 'general:component-citation', 'general-construction', 'P-14.8',
                         'Each component of the adduct is named separately.')
                     return adduct
+        if not mol.NeedsUpdatePropertyCache():
+            from .class_followups import followup_decision
+            method = followup_decision(mol, self._Chem)
+            if method:
+                return _commit_functional_method(mol, method, 'functional-class',
+                                                 telemetry=telemetry, result_state=result_state)
         if not mol.NeedsUpdatePropertyCache() and mol.HasSubstructMatch(derivative_query(self._Chem)):
             method, protected = derivative_decision(mol, self._Chem)
             if method is None and protected:
@@ -640,9 +646,9 @@ class NamingEngine:
                         'The multiply charged nitrogen has no complete graph-preserving construction.')
                     return ''
             if not depth:
-                from .ring_parents import replaced_small_ring
+                from .ring_parents import ring_passed_over
 
-                if replaced_small_ring(name):
+                if recovery_graph.GetRingInfo().NumRings() and ring_passed_over(name):
                     method = ring_parent_decision(recovery_graph, self._Chem, None)
                     if method is not None:
                         return _commit_general_method(method, 'ring-parent',
@@ -751,6 +757,14 @@ class NamingEngine:
                     if assembly is not None:
                         return _commit_general_method(assembly, 'equivalent-cyclic-imide-arms',
                             telemetry=telemetry, result_state=result_state)
+            if name and not depth and recovery_graph.GetNumAtoms() > 4:
+                from .class_followups import repaired_name
+                repaired = repaired_name(recovery_graph, self._Chem, name)
+                if repaired:
+                    _record_general_construction(
+                        result_state, 'general:senior-acid-class', 'functional-class', 'P-41/P-65.6.3.3.1',
+                        'The senior acid or ester group is cited as the suffix of its own parent.')
+                    return repaired
             if name or depth:
                 return name
             if any(bond.GetStereo() in self._axial_bond_stereo

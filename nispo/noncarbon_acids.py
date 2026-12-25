@@ -720,10 +720,22 @@ def _halide(number, centre, word, lower, prefix, replaced):
 
 
 def _plain(mol):
+    """No annotation but configured carbon atoms and C=C bonds, which the branches cite."""
     return (mol.GetNumHeavyAtoms() <= 80 and not mol.GetStereoGroups()
-            and not any(a.GetIsotope() or a.GetNumRadicalElectrons() or int(a.GetChiralTag())
+            and not any(a.GetIsotope() or a.GetNumRadicalElectrons()
+                        or int(a.GetChiralTag()) and a.GetAtomicNum() != 6
                         or a.HasQuery() for a in mol.GetAtoms())
-            and not any(int(b.GetStereo()) > 1 for b in mol.GetBonds()))
+            and not any(int(b.GetStereo()) > 1 and not b.GetBeginAtom().GetAtomicNum()
+                        == b.GetEndAtom().GetAtomicNum() == 6 for b in mol.GetBonds()))
+
+
+def _cites_configuration(mol, Chem, name):
+    from .component_mapping import _general_branch_stereo_is_cited
+
+    if not any(int(a.GetChiralTag()) for a in mol.GetAtoms()) and not any(
+            int(b.GetStereo()) > 1 for b in mol.GetBonds()):
+        return True
+    return _general_branch_stereo_is_cited(mol, Chem, frozenset(range(mol.GetNumAtoms())), name)
 
 
 _P42_ELEMENTS = (7, 15, 33, 51, 5, 14, 16, 34, 52, 9, 17, 35, 53)
@@ -769,7 +781,7 @@ def noncarbon_acid_decision(mol, Chem):
     if len(senior) > 1 and best == ACID:
         from .acid_class_seniority import acid_class_decision
         ranked = acid_class_decision(mol, Chem)
-        if ranked is not None:
+        if ranked is not None and _cites_configuration(mol, Chem, ranked.name):
             return ranked
         for centre in senior:
             for ligand in centre.of('anhydride'):
@@ -790,6 +802,8 @@ def noncarbon_acid_decision(mol, Chem):
         except (Declined, KeyError, IndexError):
             continue
     else:
+        return None
+    if not _cites_configuration(mol, Chem, name):
         return None
     owned = {centre.atom}.union(*(row.atoms for row in centre.ligands))
     if organic_rank(mol, owned, {row.atom for _, row in found}) <= rank:

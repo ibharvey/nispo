@@ -145,6 +145,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
     """Generate fully mapped acyclic chain parents ending in imine suffixes."""
     from .multifunctional_parent import _paths
     from .component_mapping import MappedComponent, decorate_component, hydrogen_bindings, mapped_branch
+    from .ylidene_configuration import prefix_bond, ylidene_ownership
     from .formatting import complete_parent_name
     from .branch_rules import parent_chain_name
     from .parent_selection import graph_parent_facts
@@ -173,7 +174,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                         root = neighbor.GetIdx()
                         if root in mapping or neighbor.GetAtomicNum() <= 1 or (scope is not None and root not in scope):
                             continue
-                        if mol.GetBondBetweenAtoms(idx, root).GetBondTypeAsDouble() != 1:
+                        if not prefix_bond(mol, idx, root):
                             failed = True
                             break
                         text, owned = mapped_branch(mol, Chem, root, idx)
@@ -203,6 +204,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                     frozenset(embedded), systematic_parent=True,
                     nitrogen_site_locants=True,
                     isotope_unlocanted_elements=unlocanted_imine_nitrogen(mol, scope),
+                    prefix_branch_ownership=ylidene_ownership(mol, Chem, mapping, prefixes, mapped_branch),
                 ))
                 if not name or len(name) > 260:
                     continue

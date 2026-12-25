@@ -1137,6 +1137,18 @@ def _sulfur_ylidene_amino_prefix(mol, idx: int, parent_idx: int) -> str:
     return prefix + "amino" if prefix else ""
 
 
+def _unlocanted_run(names) -> str:
+    """P-16.5.1.3: methyl(phenylcarbamoyl); one nitrogen atom needs no N locants."""
+    from ..formatting import _prefix_needs_parentheses, prefix_alphabetization_key
+    from ..prefix_presentation import enclose_complete_name_unit
+
+    ordered = sorted(names, key=prefix_alphabetization_key)
+    first = ordered[0]
+    if any(mark in first for mark in "-([{") or _prefix_needs_parentheses(first):
+        first = enclose_complete_name_unit(first)
+    return first + "".join(enclose_complete_name_unit(name) for name in ordered[1:])
+
+
 def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequence[str]) -> str:
     from ..carboxamide_prefixes import mapped_carbamoyl_linker
     from ..formatting import prefix_alphabetization_key
@@ -1164,7 +1176,7 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
         if names[0].endswith("phosphorothioyl"):
             return enclose_complete_name_unit(names[0]) + "amino"
         if mol.GetAtomWithIdx(parent_idx).GetSymbol() != "S" and _single_ligand_amino_needs_explicit_n(names[0]):
-            return f"N-{enclose_complete_name_unit(names[0])}amino"
+            return enclose_complete_name_unit(names[0]) + "amino"
         if has_ligand_marks(names[0]):
             return enclose_complete_name_unit(names[0]) + "amino"
         from ..formatting import _substituted_heteroatom_prefix
@@ -1177,23 +1189,14 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
     if len(counts) > 1 and all(count == 1 for count in counts.values()) and any(
         _needs_explicit_n_ligand_name(name) for name in counts
     ):
-        parts = []
-        for name in sorted(counts, key=prefix_alphabetization_key):
-            parts.append(f"N-{enclose_complete_name_unit(name)}" if has_ligand_marks(name) else f"N-{name}")
-        return "-".join(parts) + "amino"
+        return _unlocanted_run(counts) + "amino"
     if all(count == 1 for count in counts.values()) and all(
         not has_ligand_marks(name) for name in counts
     ):
         ordered = sorted(counts, key=prefix_alphabetization_key)
         return ordered[0] + "".join(enclose_complete_name_unit(name) for name in ordered[1:]) + "amino"
     if all(count == 1 for count in counts.values()):
-        parts = []
-        for name in sorted(counts, key=prefix_alphabetization_key):
-            if has_ligand_marks(name):
-                parts.append(f"N-{enclose_complete_name_unit(name)}")
-            else:
-                parts.append(f"N-{name}")
-        return "-".join(parts) + "amino"
+        return _unlocanted_run(counts) + "amino"
     parts = []
     # P-16.3.2(c)/P-16.5: substitution on an amino ligand makes the
     # complete ligand compound. Multiplying methylamino as dimethylamino
@@ -1896,8 +1899,14 @@ def _imine_carbon_ylidene(mol, carbon_idx: int, nitrogen_idx: int) -> str:
         if mol.GetAtomWithIdx(sub_idx).IsInRing():
             name = _ring_substituent_prefix(mol, sub_idx, carbon_idx)
             if name and name.endswith("yl"):
-                return name + "methylidene"
+                from ..formatting import methylidene_of
+                return methylidene_of(name)
             return ""
+        if sub_atom.GetAtomicNum() == 6 and sub_bond.GetBondType() == Chem.BondType.SINGLE:
+            from ..parent_rules import _simple_or_branch_prefix
+            whole = _simple_or_branch_prefix(mol, carbon_idx, nitrogen_idx)
+            if whole.rstrip(')]}').endswith('ylidene'):
+                return whole            # P-29.3.2: ethylidene, not methylmethylidene
         name = substituent_from_root(mol, sub_idx, carbon_idx)
         if name and "-" not in name and not name.startswith("("):
             return name + "methylidene"
@@ -1920,6 +1929,14 @@ def _imine_carbon_ylidene(mol, carbon_idx: int, nitrogen_idx: int) -> str:
         )
         if functional_ethylidene:
             return functional_ethylidene
+        if all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 and not mol.GetAtomWithIdx(i).IsInRing()
+               for i in substituents):
+            from ..parent_rules import _simple_or_branch_prefix
+            whole = _simple_or_branch_prefix(mol, carbon_idx, nitrogen_idx)
+            if not whole.rstrip(')]}').endswith('ylidene'):
+                whole = _alkylidene_prefix(mol, carbon_idx, nitrogen_idx)
+            if whole:
+                return whole            # P-29.3.2: propan-2-ylidene
         names = []
         for sub_idx in substituents:
             if mol.GetAtomWithIdx(sub_idx).IsInRing():

@@ -7,11 +7,6 @@ import pytest
 from rdkit import Chem
 
 
-def _full_only(naming):
-    if naming.mode != "full":
-        pytest.skip("Cumulative-suffix parents are a comprehensive-mode contract")
-
-
 def _with_reordering(structures):
     inputs = []
     for smiles in structures:
@@ -55,7 +50,6 @@ def _with_reordering(structures):
     ), id="radicals-and-radical-ions"),
 ])
 def test_ion_or_radical_survives_naming(naming, assert_graphs, structures):
-    _full_only(naming)
     inputs = _with_reordering(structures)
     names = naming.names(inputs)
     assert all(names)
@@ -64,12 +58,18 @@ def test_ion_or_radical_survives_naming(naming, assert_graphs, structures):
     assert_graphs(inputs, names, raw_only=True)
 
 
-@pytest.mark.current_only
+_AZOLIUM_DRAWINGS = ("CC[n+]1ccn(C)c1", "CCn1cc[n+](C)c1", "CC[n+]1cn(C)c2ccccc21", "CCn1c[n+](C)c2ccccc21")
+
+
+@pytest.mark.fast_only
+def test_fast_azolium_names_keep_the_drawn_charge(naming, assert_graphs):
+    """Fast mode names each drawing as it stands; only full mode unites the resonance forms."""
+    assert_graphs(_AZOLIUM_DRAWINGS, naming.names(_AZOLIUM_DRAWINGS), raw_only=True)
+
+
+@pytest.mark.full_only
 def test_azolium_charge_drawing_does_not_change_the_name(naming):
-    _full_only(naming)
-    pairs = [("CC[n+]1ccn(C)c1", "CCn1cc[n+](C)c1"),
-             ("CC[n+]1cn(C)c2ccccc21", "CCn1c[n+](C)c2ccccc21")]
-    names = naming.names([s for pair in pairs for s in pair])
+    names = naming.names(_AZOLIUM_DRAWINGS)
     assert all(names)
     assert names[::2] == names[1::2]
 
@@ -78,7 +78,6 @@ def test_azolium_charge_drawing_does_not_change_the_name(naming):
 # stable, distinct name rather than a round trip.
 @pytest.mark.current_only
 def test_ylo_prefixes_are_named(naming):
-    _full_only(naming)
     structures = ("[CH2]c1ccc([O])cc1", "[CH2]C[N]CC", "[NH]c1ccc([CH2])cc1")
     names = naming.names(_with_reordering(structures))
     assert all(names)

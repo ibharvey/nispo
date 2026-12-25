@@ -16,12 +16,12 @@ import re
 from .functional_inventory import CharacteristicGroup
 from .ring_frames import Frame, Skeleton, locant_key, ranked_name, suffix_site
 from .shape_stereochemistry import has_shape
-from .ring_units import HETERO, core_graph, nonstandard, ortho_fused, ring_unit
+from .ring_units import HETERO, RING_ION, as_component, core_graph, nonstandard, ortho_fused, ring_unit
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
 
 _MAX_ATOMS = 120
 # P-44.1.2: classes of senior atoms, nitrogen first.
-_SENIOR = {z: i for i, z in enumerate((7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81, 8, 16, 34, 52, 6))}
+_SENIOR = {z: i for i, z in enumerate((7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81, 8, 16, 34, 52, 17, 35, 53, 6))}
 _HYDRIDE_ATOMS = {15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81}
 
 
@@ -92,6 +92,8 @@ def ring_system(mol, atoms, blocks):
         return None
     cores = tuple(core_graph(mol, block) for block in blocks)
     units = tuple(ring_unit(mol, part) for part in cores)
+    if len(units) > 1:
+        units = tuple(unit and as_component(part, unit) for unit, part in zip(units, cores))
     if len(units) > 1 and all(len(part.edges) == len(part.atoms) for part in cores):
         units = tuple(unit or _anonymous(part) for unit, part in zip(units, cores))
     if any(unit is None or unit.kind == 'bridged' and len(units) > 1 for unit in units):
@@ -119,6 +121,8 @@ def skeleton_of(mol, systems, links=(), joined=()):
             for a, b in core.edges:
                 degree[a] += 1
                 degree[b] += 1
+            for head in unit.spent:
+                degree[head] += 1
     edges.extend(links)
     for a, b in joined:
         order = int(mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble())
@@ -126,7 +130,9 @@ def skeleton_of(mol, systems, links=(), joined=()):
         degree[b] += order
     return Skeleton(frozenset(atoms), frozenset(mancude), dict(degree), bonding, numbers, tuple(edges),
                     frozenset(links) | frozenset((b, a) for a, b in links),
-                    frozenset(i for system in systems for unit in system.units for i in unit.bridge))
+                    frozenset(i for system in systems for unit in system.units for i in unit.bridge),
+                    frozenset(i for system in systems for unit in system.units for i in unit.spent),
+                    frozenset(i for system in systems for unit in system.units for i in unit.vague))
 
 
 def single_frames(system):
@@ -205,7 +211,7 @@ def assembly_frames(mol, systems, links):
                          else words.removesuffix('e')) + 'ylidene' + closing
             name = ':'.join(','.join(pair) for pair in cited) + '-' + words
             frames.append(Frame(name, tuple(sorted(located.items())), fixed, replaced, marks,
-                                bracket='' if double else f'[{name}]'))
+                                bracket=f'[{name}]'))
     return tuple(frames)
 
 
@@ -341,9 +347,24 @@ def _nitro_charge(atom):
     return len(around) == 3 and around[0][:2] == (6, 0) and around[1:] == [(8, -1, True), (8, 0, True)]
 
 
+def _azide_atom(atom):
+    """An atom of an azido group on carbon, which is always a prefix (P-61.7)."""
+    if atom.GetAtomicNum() != 7 or atom.IsInRing():
+        return False
+    row = [atom, *atom.GetNeighbors()]
+    centre = next((a for a in row if a.GetAtomicNum() == 7 and a.GetFormalCharge() == 1 and a.GetDegree() == 2), None)
+    if centre is None:
+        return False
+    outer = next((n for n in centre.GetNeighbors() if n.GetFormalCharge() == -1 and n.GetDegree() == 1), None)
+    inner = next((n for n in centre.GetNeighbors() if not n.GetFormalCharge() and n.GetDegree() == 2), None)
+    return (outer is not None and inner is not None and outer.GetAtomicNum() == inner.GetAtomicNum() == 7
+            and all(n.GetAtomicNum() == 6 for n in inner.GetNeighbors() if n.GetIdx() != centre.GetIdx()))
+
+
 def _supported(mol):
     for atom in mol.GetAtoms():
-        if atom.GetFormalCharge() and not _nitro_charge(atom) or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}:
+        if (atom.GetFormalCharge() and not atom.HasProp(RING_ION) and not _nitro_charge(atom) and not _azide_atom(atom)
+                or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}):
             return False
     return mol.GetNumAtoms() <= _MAX_ATOMS
 
@@ -363,6 +384,18 @@ def _ring_heterones(mol, ring_atoms):
             if other.GetIdx() not in ring_atoms and other.GetAtomicNum() == 8 and bond.GetBondTypeAsDouble() == 2:
                 rows.append(CharacteristicGroup('ketone', i, (i, other.GetIdx())))
     return tuple(rows)
+
+
+def _ring_thioxo_atoms(mol, ring_atoms):
+    """S, Se and Te in =X on ring carbon atoms."""
+    rows = set()
+    for i in ring_atoms:
+        atom = mol.GetAtomWithIdx(i)
+        if atom.GetAtomicNum() == 6:
+            rows |= {bond.GetOtherAtomIdx(i) for bond in atom.GetBonds()
+                     if bond.GetOtherAtomIdx(i) not in ring_atoms and bond.GetBondTypeAsDouble() == 2
+                     and bond.GetOtherAtom(atom).GetAtomicNum() in _SUFFIX_CHALCOGENS - {8}}
+    return rows
 
 
 def _plain_ring_hydride_atoms(mol, ring_atoms):
@@ -453,11 +486,20 @@ def principal_groups(mol, ring_atoms):
                                        for group in inventory.principal):
             return ()
         return inventory.principal
+    thioxo = _ring_thioxo_atoms(mol, ring_atoms)
+    if thioxo and not doubled and (plain := _as_carbon(mol, thioxo)) is not None:
+        # P-41: =S on the ring is a prefix beside any suffix class down to the ketones.
+        inventory = selection_inventory(_with_ring_ketones(plain, ring_atoms))
+        if inventory.supported and inventory.principal and inventory.principal[0].seniority <= CharacteristicGroup(
+                'ketone', -1, ()).seniority:
+            return inventory.principal
     outer = {i for group in doubled for i in group.atoms}
     # Without an inventory only groups that never become suffixes are safe.
     for atom in mol.GetAtoms():
         i, number = atom.GetIdx(), atom.GetAtomicNum()
         if i in ring_atoms or i in outer or number in {1, 6, 9, 17, 35, 53}:
+            continue
+        if number == 7 and _azide_atom(atom):
             continue
         if number in _HYDRIDE_ATOMS and all(b.GetBondTypeAsDouble() == 1 for b in atom.GetBonds()):
             continue
@@ -470,13 +512,55 @@ def principal_groups(mol, ring_atoms):
     return doubled
 
 
+def _groups_beside_ring_ions(mol, ring_atoms):
+    """() when nothing outside the ring could be a suffix, else None."""
+    for atom in mol.GetAtoms():
+        if atom.GetIdx() in ring_atoms or atom.GetAtomicNum() in {1, 6, 9, 17, 35, 53}:
+            continue
+        around = [n.GetAtomicNum() for n in atom.GetNeighbors()]
+        if atom.GetAtomicNum() not in {8, 16} or atom.GetFormalCharge() or any(
+                b.GetBondTypeAsDouble() != 1 for b in atom.GetBonds()) or len(around) < 2 and around != [5]:
+            return None
+    return ()
+
+
+def marked_ring_ions(mol):
+    """A copy whose ring cations and anions without hydrogen loss are marked, or None.
+
+    P-73.2.2.1.2 (ylium on a hydride of higher bonding number) covers cationic
+    ring atoms held by ring bonds alone; P-72.3 (uide) covers borates.
+    """
+    from rdkit import Chem
+
+    sites, info = [], mol.GetRingInfo()
+    for atom in mol.GetAtoms():
+        charge = atom.GetFormalCharge()
+        if not charge or _nitro_charge(atom):
+            continue
+        number = atom.GetAtomicNum()
+        inside = all(info.NumBondRings(bond.GetIdx()) for bond in atom.GetBonds())
+        # Chalcogens in a pyran or xanthene ring keep the names of P-73.3.2.
+        cation = charge == 1 and number in HETERO and inside and not (
+            number in _SUFFIX_CHALCOGENS and atom.GetDegree() == 2)
+        if (not info.NumAtomRings(atom.GetIdx()) or atom.GetTotalNumHs() or atom.GetNumRadicalElectrons()
+                or not cation and not (charge == -1 and number == 5 and atom.GetTotalValence() == 4)):
+            return None
+        sites.append(atom.GetIdx())
+    if not sites or all(mol.GetAtomWithIdx(i).GetFormalCharge() < 0 for i in sites):
+        return None
+    copy = Chem.Mol(mol)
+    for i in sites:
+        copy.GetAtomWithIdx(i).SetBoolProp(RING_ION, True)
+    return copy
+
+
 def _chain_is_senior(mol, ring_atoms, skeleton, groups):
     best = min(_SENIOR[z] for z in skeleton.numbers.values())
     grouped = {i for group in groups for i in (*group.atoms, group.center)}
     hetero = 0
     for atom in mol.GetAtoms():
         i, number = atom.GetIdx(), atom.GetAtomicNum()
-        if i in ring_atoms or i in grouped or number in {1, 6, 9, 17, 35, 53}:
+        if i in ring_atoms or i in grouped or number in {1, 6, 9, 17, 35, 53} or number == 7 and _azide_atom(atom):
             continue
         hetero += 1
         if number in _HYDRIDE_ATOMS and _SENIOR[number] < best and not groups:
@@ -533,13 +617,16 @@ def ring_parent_name(mol, Chem, accept=in_scope):
         return ''
     ring_atoms = frozenset().union(*(atoms for atoms, _ in components))
     systems, phanes = _systems(mol, components)
-    groups = principal_groups(mol, ring_atoms)
+    ionic = any(atom.HasProp(RING_ION) for atom in mol.GetAtoms())
+    groups = _groups_beside_ring_ions(mol, ring_atoms) if ionic else principal_groups(mol, ring_atoms)
     if groups is None:
         return ''
     rows = candidates(mol, systems, phanes, components)
     counted = []
     for seniority, skeleton, kind, frames in rows:
         count = sum(suffix_site(mol, group, skeleton.atoms) is not None for group in groups)
+        if ionic:  # P-73.1, P-41: the ions are the senior class.
+            count += sum(mol.GetAtomWithIdx(i).HasProp(RING_ION) for i in skeleton.atoms)
         counted.append(((-count, seniority), skeleton, kind, frames))
     if not counted:
         return ''
@@ -549,8 +636,8 @@ def ring_parent_name(mol, Chem, accept=in_scope):
     if groups and (not count or len(groups) - count >= count and len(groups) != count
                   and not (has_shape(mol) and 2 * count == len(groups))):
         return ''
-    if any(system is None and not any(atoms <= row[1].atoms for row in winners)
-           for system, (atoms, _) in zip(systems, components)):
+    if any(system is None and phane is None and not any(atoms <= row[1].atoms for row in winners)
+           for system, phane, (atoms, _) in zip(systems, phanes, components)):
         return ''
     if accept is not None and not any(accept(row[1], row[2]) for row in counted):
         return ''
@@ -602,6 +689,21 @@ def replaced_small_ring(name):
     return 'cyclo' in name and _SMALL_REPLACED.search(name) is not None
 
 
+# P-44.1.2.2: a ring is senior to a carbon chain, so a ring compound without a
+# suffix is never named on an alkane. The other endings are not systematic.
+_CHAIN_PARENT = re.compile(r"(?:(?:meth|eth|prop|but)(?:ane|ene|yne)|(?:pent|hex|hept|oct|non|dec)ane)$")
+_RING_WORD_START = re.compile(r"(?:cyclo(?:(?!yl)[a-z])*|(?:cyclo|spiro)\[[^\]]*\])$")
+_STRAY_RING_WORD = re.compile(r"(?:ethylenimine|cyclopropan)$")
+
+
+def ring_passed_over(name):
+    """Whether a name of a ring compound ends in a carbon chain or a stray ring word."""
+    if replaced_small_ring(name) or _STRAY_RING_WORD.search(name):
+        return True
+    chain = _CHAIN_PARENT.search(name)
+    return chain is not None and _RING_WORD_START.search(name[:chain.start()]) is None
+
+
 def unmarked_bonding_number(mol, root):
     """Whether the ring system of `root` holds an atom that needs the lambda convention (P-14.1)."""
     if not any(a.GetAtomicNum() in HETERO and a.GetAtomicNum() != 7 and a.IsInRing() and not a.GetFormalCharge()
@@ -615,7 +717,8 @@ def ring_parent_decision(mol, Chem, accept=in_scope):
     """The method record of `ring_parent_name`, or None."""
     if mol.NeedsUpdatePropertyCache() or not mol.GetRingInfo().NumRings():
         return None
-    name = ring_parent_name(mol, Chem, accept)
+    ionic = marked_ring_ions(mol)
+    name = ring_parent_name(ionic, Chem, None) if ionic is not None else ring_parent_name(mol, Chem, accept)
     if not name:
         return None
     from .naming_methods import MethodDecision

@@ -230,7 +230,13 @@ def stereo_numbering(mol, mapping):
     for a, b, descriptor in stereo._indexed_bond_stereochemistry(mol, Chem):
         if {a, b} & mapping.keys():
             if not {a, b} <= mapping.keys():
-                return None
+                from .ylidene_configuration import shared_bond_label
+
+                root, host = (b, a) if a in mapping else (a, b)
+                if shared_bond_label(mol, Chem, root, host) != descriptor:
+                    return None
+                units.append((mapping[host], descriptor))  # P-93.5.1.4
+                continue
             units.append((min((mapping[a], mapping[b]), key=locant_key), descriptor))
     if not units:
         return ()

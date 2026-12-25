@@ -18,7 +18,10 @@ def _members(mol, Chem):
 
     kinds = Chem.StereoGroupType
     groups = [group for group in mol.GetStereoGroups() if group.GetGroupType() != kinds.STEREO_ABSOLUTE]
-    if len(groups) != 1 or _source_has_relative_flag(mol) or groups[0].GetBonds():
+    if len(groups) != 1 or _source_has_relative_flag(mol):
+        return None
+    # RDKit 2024.9.6, the oldest release tested, has no GetBonds; there the test of the bonds below serves.
+    if getattr(groups[0], 'GetBonds', tuple)():
         return None
     tetrahedral = {Chem.ChiralType.CHI_TETRAHEDRAL_CW, Chem.ChiralType.CHI_TETRAHEDRAL_CCW}
     centres = {atom.GetIdx() for atom in mol.GetAtoms() if atom.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED}

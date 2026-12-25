@@ -61,7 +61,7 @@ def _phane(mol, near, groups, cyclic, rings):
     for group in groups:
         core = core_graph(mol, group)
         unit = ring_unit(mol, core) if core is not None else None
-        if unit is None or not _amplificant_text(unit.name):
+        if unit is None or not _amplificant_text(unit.name) or unit.spent or unit.vague:
             return None
         units.append((unit, core))
     atoms, mancude, degree, bonding, numbers, edges, links = set(), set(), Counter(), {}, {}, [], []
@@ -118,6 +118,7 @@ def cyclic_phanes(mol, atoms):
     if len(core.atoms) < 10:
         return None
     rings = sorted(_basis(core), key=len)
+    found = []
     for large in (1, 2):
         kept, big = rings[:-large], rings[-large:]
         if len(kept) < 2 or len(big[0]) < 9:
@@ -145,8 +146,10 @@ def cyclic_phanes(mol, atoms):
             continue
         phane = _phane(mol, near, groups, True, large)
         if phane is not None and any(unit.mancude for unit, _ in phane.units):
-            return phane
-    return None
+            found.append(phane)
+    # Most amplificants, then most mancude ones, then the simpler skeleton.
+    return min(found, default=None, key=lambda phane: (
+        -len(phane.units), -sum(unit.mancude for unit, _ in phane.units), phane.rings))
 
 
 def linear_phanes(mol, systems):

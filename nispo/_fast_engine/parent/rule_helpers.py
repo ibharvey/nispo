@@ -2045,6 +2045,10 @@ def _adjust_fused_parent_for_charge(mol, template: dict, reverse: dict[int, int]
             if symbol in {"N", "O"} and atom.GetTotalNumHs() > 0:
                 charged_has_hydrogen = True
     if len(anion_locs) == 1 and not cation_locs:
+        # The anion ending goes before a ketone suffix, as in isoindolin-2-id-1-one: nothing can follow 'one'.
+        ketone = re.fullmatch(r"(.+?)e?(-[\d,]+-(?:di|tri)?one?)", name)
+        if ketone:
+            return f"{ketone.group(1)}-{anion_locs[0]}-id{ketone.group(2)}"
         stem = name[:-1] if name.endswith("e") else name
         return f"{stem}-{anion_locs[0]}-ide"
     if len(cation_locs) == 1:

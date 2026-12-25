@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from functools import lru_cache
 
@@ -570,6 +570,45 @@ def _multiplied_prefix_needs_parentheses(name: str) -> bool:
 def _has_leading_multiplier(name: str) -> bool:
     return any(name.startswith(multiplier) for count, multiplier in MULT.items() if count > 1)
 
+
+
+_COMPOUND_PREFIX = re.compile(
+    r"(?:oxy|oxo|oxido|ylidene|yl|amino|imino|cyano|nitro|fluoro|chloro|bromo|iodo|thio)"
+    r"(?=(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec|vin|all|phen|benz|naphth|cyclo|carb|form|acet"
+    r"|sulf|phosph|ars|stib|sil|germ|stann|selan|tellan|bor|amin|imin|azan)[a-z]*$)"
+)
+
+
+@lru_cache(maxsize=8192)
+def is_compound_prefix(name: str) -> bool:
+    """P-16.5.1.1: a substituted prefix, as carboxymethyl, trimethylsilyl or dihydroxyphosphoryl.
+
+    Two of them take bis and enclosing marks: 'dicarboxymethyl' is one methyl with two carboxy groups.
+    """
+    if any(mark in name for mark in "-,() ") or name[:1].isdigit():
+        return True
+    return name.startswith("carboxy") and name != "carboxy" or bool(_COMPOUND_PREFIX.search(name))
+
+
+def join_center_ligands(names: Sequence[str]) -> str:
+    """Prefixes on one atom, marked so that none of them is read as a substituent of the next.
+
+    Returns an empty string when a count has no multiplier.
+    """
+    counts = Counter(names)
+    parts = []
+    for name in sorted(counts, key=lambda text: text.lstrip("(")):
+        count = counts[name]
+        bare = name[1:-1] if name.startswith("(") and name.endswith(")") and name.count("(") == 1 else name
+        compound = is_compound_prefix(bare)
+        multiplier = "" if count == 1 else (COMPLEX_MULT if compound else MULT).get(count, "")
+        if count > 1 and not multiplier:
+            return ""
+        # Without marks, a prefix after another prefix could be read as joined to it.
+        if compound and (count > 1 or len(counts) > 1) or parts and count == 1:
+            bare = f"({bare})"
+        parts.append(multiplier + bare)
+    return "".join(parts)
 
 
 def join_locants(locs: Sequence[int]) -> str:

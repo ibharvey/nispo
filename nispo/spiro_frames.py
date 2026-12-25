@@ -234,7 +234,29 @@ def _one_junction(core, units, joins):
     if count == 2 and len(names) == 2:
         order = sorted(members, key=lambda k: citation_key(units[k].name))
         return _linear(core, units, order, [atom])
+    if count == 3 and len(names) > 1:
+        return _three_at_one_atom(core, units, sorted(members, key=lambda k: citation_key(units[k].name)), atom)
     return ()
+
+
+def _three_at_one_atom(core, units, order, atom):
+    """P-24.8.2: three components that share one atom of high bonding number."""
+    first, second, third = (units[k].name for k in order)
+    if second == third or units[order[0]].mancude != units[order[1]].mancude and first == second:
+        return ()  # No example settles a repeated component that is cited last.
+    sets = [_rows(units[k]) for k in order]
+
+    def cited(combo):
+        return [prime(dict(row)[atom], k) for k, row in enumerate(combo)]
+    best, combos = _lowest_product(sets, lambda combo: _fixed(cited(combo)))
+    frames = []
+    for combo in combos:
+        one, two, three = cited(combo)
+        a, b, c = map(component_text, (first, second, third))
+        text = (f'bis({a})-{one},{three}:{two},{three}-{c}' if first == second
+                else f'{a}-{one},{two}-({b})-{one},{three}-{c}')
+        frames.append(_frame(core, units, order, dict(zip(order, combo)), f'spiro[{text}]', best))
+    return frames
 
 
 def _chain(core, units, joins, degree):

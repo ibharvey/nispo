@@ -58,8 +58,6 @@ def _with_reordering(structures):
     ), id="omitted-locants-and-enclosures"),
 ])
 def test_stand_in_names_survive_naming(naming, assert_graphs, structures):
-    if naming.mode != "full":
-        pytest.skip("the stand-in routes belong to comprehensive mode")
     inputs = _with_reordering(structures)
     names = naming.names(inputs)
     assert all(names)
@@ -67,15 +65,25 @@ def test_stand_in_names_survive_naming(naming, assert_graphs, structures):
     assert_graphs(inputs, names, raw_only=True)
 
 
-@pytest.mark.current_only
+_POLYANHYDRIDES = (
+    "CCC(=O)OC(=O)CCC(=O)OC(=O)CC", "CCC(=O)OC(=O)c1ccc(C(=O)OC(C)=O)c(Cl)c1",
+    "CC(=O)SC(=O)CCCC(=O)SC(C)=O",
+)
+
+
+@pytest.mark.fast_only
+def test_fast_polyanhydride_names_keep_the_structure(naming, assert_graphs):
+    """Fast mode names them by substitution, so unlike the full-mode words they can be read."""
+    inputs = _with_reordering(_POLYANHYDRIDES)
+    names = naming.names(inputs)
+    assert names[::2] == names[1::2]
+    assert_graphs(inputs, names, raw_only=True)
+
+
+@pytest.mark.full_only
 def test_polyanhydrides_do_not_depend_on_atom_order(naming):
     """P-65.7.7.3 cites the acids as words, which the oracle cannot read."""
-    if naming.mode != "full":
-        pytest.skip("P-65.7.7.3 is a comprehensive-mode contract")
-    names = naming.names(_with_reordering((
-        "CCC(=O)OC(=O)CCC(=O)OC(=O)CC", "CCC(=O)OC(=O)c1ccc(C(=O)OC(C)=O)c(Cl)c1",
-        "CC(=O)SC(=O)CCCC(=O)SC(C)=O",
-    )))
+    names = naming.names(_with_reordering(_POLYANHYDRIDES))
     assert all(name.endswith(("dianhydride", "bis(thioanhydride)")) for name in names)
     assert names[::2] == names[1::2]
 

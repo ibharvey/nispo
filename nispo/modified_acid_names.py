@@ -385,7 +385,8 @@ def arm_text(mol, Chem, root, blocked):
     text, owned = mapped_general_branch(mol, Chem, root, blocked)
     if not text or frozenset(owned) != frozenset(collect_subtree(mol, root, blocked)):
         text = branch_prefix(mol, root, blocked)
-    return text or ''
+    # P-29.6.1: unsubstituted tert-butyl is the preferred prefix.
+    return (text or '').replace('(1,1-dimethylethyl)', 'tert-butyl')
 
 
 

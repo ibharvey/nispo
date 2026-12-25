@@ -30,6 +30,10 @@ from dataclasses import replace
 from .unique_locants import omit_unique_locants
 
 _LAMBDA = re.compile(r"lambda(?=\d)")
+# P-16.3.6: 'disulfanyl...' would be read as a prefix from disulfane.
+_SEVERAL_YLIDENES = re.compile(r"(?<![a-z])(di|tri|tetra|penta|hexa)(sulf|sel|tell)anylidene(?![a-z]*(?:ium|ide))")
+_TIMES = {"di": "bis", "tri": "tris", "tetra": "tetrakis", "penta": "pentakis", "hexa": "hexakis"}
+_DELTA = re.compile(r"(?<=\d)delta(?=\d)")
 _CARET_ENCLOSED = re.compile(r"\^[({]([0-9a-z′,]+)[)}]")
 
 _ALKYL_ROOTS = ("meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec",
@@ -229,6 +233,8 @@ def _tidy(name):
                 "hydrazin-1-ylidene", "hydrazinylidene")
         if "sulf" in name:
             name = _COMPOUND_SULFONYL.sub(r"(\g<unit>)", name)
+    if "dimethylethyl)imino" in name:  # P-29.6.1: tert-butyl is the preferred prefix
+        name = name.replace("[(1,1-dimethylethyl)imino]", "(tert-butylimino)")
     if "phosphanyl" in name and "oxophosphanyl" in name:  # P-14.1: the bonding number is cited
         name = name.replace("(dioxophosphanyl)", "(dioxo-lambda5-phosphanyl)")
     if "phosphanimine" in name:  # P-62.3.1.2: the phosphorus atom is position 1
@@ -250,6 +256,28 @@ def _tidy(name):
     return name
 
 
+def _raise_marks(before, text, after):
+    """Join the parts after `text` gained parentheses: enclosing marks move up to [ ] and { } (P-16.5.4)."""
+    marks, inner, depth, right = "([{", "(", 0, 0
+    for left in range(len(before) - 1, -1, -1):
+        if before[left] in ")]}":
+            depth += 1
+        elif before[left] in marks and depth:
+            depth -= 1
+        elif before[left] in marks:
+            level = 0
+            while after[right] not in ")]}" or level:
+                level += (after[right] in marks) - (after[right] in ")]}")
+                right += 1
+            if before[left] != inner:
+                break
+            inner = marks[(marks.index(inner) + 1) % 3]
+            before = before[:left] + inner + before[left + 1:]
+            after = after[:right] + ")]}"[marks.index(inner)] + after[right + 1:]
+            right += 1
+    return before + text + after
+
+
 def present_name(name):
     """Return ``name`` with Blue Book typography; non-strings pass through."""
     if not isinstance(name, str) or not name:
@@ -259,6 +287,12 @@ def present_name(name):
     name = _tidy(_unwrap_first_simple_prefixes(omit_unique_locants(name)))
     if "lambda" in name:
         name = _LAMBDA.sub("λ", name)
+    if "anylidene" in name:
+        while match := _SEVERAL_YLIDENES.search(name):
+            text = f"{_TIMES[match[1]]}({match[2]}anylidene)"
+            name = _raise_marks(name[:match.start()], text, name[match.end():])
+    if "delta" in name:
+        name = _DELTA.sub("δ", name)
     if "'" in name:
         name = name.replace("'", "′")
     if "^" in name:

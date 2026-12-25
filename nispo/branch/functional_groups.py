@@ -244,7 +244,7 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
             oxy = _oxygen_prefix(mol, heavy[0], idx)
             if not oxy:
                 return ""
-            return oxy + "sulfonyl"
+            return "sulfo" if oxy == "hydroxy" else oxy + "sulfonyl"
         distal = mol.GetAtomWithIdx(heavy[0])
         if double_o == 0 and distal.GetAtomicNum() == 16:
             host = mol.GetAtomWithIdx(parent_idx)
