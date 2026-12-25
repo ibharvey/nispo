@@ -28,13 +28,16 @@ cases. Each measured change adds a point to the chart.
   complete the round trip with this OPSIN (examples: phane names, P-26; radicals such as
   aminylidene and acyl radicals, P-71; 2013 forms such as phenazarsinine; full list below). Names that OPSIN reads
   but turns into another structure are counted separately as true breaks: 41 in oxpig's code
-  on the first suite; 14 before and 2 after the latest change on the enlarged suite. Every run in the history was renamed at its own commit to fill in these counts.
+  on the first suite; on the enlarged suite, 14 before this fork's class and ring work and 2 now. Every run in the history was renamed at its own commit to fill in these counts.
 - The round-trip dip at the `phane-fix` run (2,327 to 2,308) is not a structure break: the band
   grows from 156 to 178 cases at that run, because OPSIN cannot read phane names at all.
-- The suite grew from 2,636 to 6,387 cases before the last two runs. The drop at
+- The suite grew from 2,636 to 6,387 cases after the `p42-acid-seniority` run. The drop at
   `suite-6387-before` is the same code scored on the larger suite (5,176 exact, 81.0%), not a
   regression; `functional-heteroatom-rings` is the next change (6,023 exact, 94.3%). Compare
   runs only within the same suite.
+- `suite-corrected-before` is again the same code, scored after 28 faulty suite cases were
+  corrected (6,042 exact, 94.6%). `classes-ions-bridged-rings` is the naming change that
+  follows (6,160 exact, 96.4%).
 - Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
   code unchanged; later files are this fork's changes, each with its change from the run before).
 - History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv).
@@ -57,7 +60,7 @@ These are Blue Book preferred-name forms that OPSIN 2.9.0 cannot turn back into 
 structure, even from the suite's own preferred name. This fork writes them anyway, so a correct
 name here lowers the round-trip count and lands in the chart's shaded band. They are problems
 for OPSIN, not for the names. Counts are from the earlier 2,636-case suite; "named" is how many
-of those this fork named exactly. On the 6,387-case suite 529 names fall in this group.
+of those this fork named exactly. On the 6,387-case suite 553 names fall in this group.
 
 | Name form | Blue Book sections | Cases | Named |
 |---|---|---|---|
