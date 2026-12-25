@@ -140,12 +140,13 @@ def branch_prefix(
     *,
     assume_simple_external_prefix_miss: bool = False,
 ) -> str:
-    from .modified_acid_prefixes import enclosed_single_ligand
+    from .modified_acid_prefixes import acyl_from_oxoalkyl, enclosed_single_ligand
 
     text = _branch_prefix_text(
         mol, idx, parent_idx,
         assume_simple_external_prefix_miss=assume_simple_external_prefix_miss)
-    return enclosed_single_ligand(mol, idx, parent_idx, text) if text else text
+    return enclosed_single_ligand(
+        mol, idx, parent_idx, acyl_from_oxoalkyl(mol, idx, parent_idx, text)) if text else text
 
 
 def _branch_prefix_text(
@@ -209,6 +210,12 @@ def _branch_prefix_text(
             if telemetry is not None:
                 telemetry.branch_prefix_produced["empty"] += 1
             return ""
+        if atom.GetIsotope() and atom.GetAtomicNum() in (8, 16, 34, 52):
+            from .component_mapping import labelled_chalcogen_branch
+            labelled = labelled_chalcogen_branch(mol, Chem, idx, parent_idx)[0]
+            if labelled:
+                cache[key] = labelled
+                return labelled
         from .modified_acid_prefixes import modified_acid_prefix
         acid_derived = modified_acid_prefix(mol, Chem, idx, parent_idx)
         if acid_derived is not None:
@@ -294,6 +301,13 @@ def _hydride_chain_prefix(mol, idx: int, parent_idx: int) -> str:
         from .heteroelement_rings import ring_prefix
 
         return ring_prefix(mol, Chem, idx, parent_idx)
+    if number in (8, 15, 16, 34, 52) and any(
+            n.GetAtomicNum() == number and n.GetIdx() != parent_idx for n in root.GetNeighbors()):
+        from .heteroatom_prefixes import hydride_run_prefix
+
+        text = hydride_run_prefix(mol, Chem, idx, parent_idx)
+        if text:
+            return text
     if number not in (7, 15, 33, 51, 83) or number == 7 and not any(
             n.GetAtomicNum() == 7 and n.GetIdx() != parent_idx for n in root.GetNeighbors()):
         return ""

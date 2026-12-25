@@ -418,6 +418,7 @@ def partial_functional_proposals(mol, Chem, inventory, *, defer=False):
               and atom.GetIdx() not in prefix_centers}
     if len(carbon) > 40:
         return
+    floor = _unwritten_alkyl_amide_length(mol, Chem, groups, carbon) if kind == 'amide' else 0
     for path in _paths(mol, carbon):
         covered = tuple(group for group in groups if group.center in {path[0], path[-1]})
         if not covered or len(covered) == len(groups):
@@ -427,10 +428,11 @@ def partial_functional_proposals(mol, Chem, inventory, *, defer=False):
         # All source groups on this chain must be terminal suffix sites.
         if any(group.center in path and group not in covered for group in groups):
             continue
-        # Each N remains primary in this finite extension. Existing complete
-        # and ring writers retain their wider N-substitution contracts.
+        # A lone amide suffix can carry N-alkyl groups. Several suffixes keep
+        # primary N here; the complete and ring writers have wider contracts.
         if kind == 'amide' and any(
                 mol.GetAtomWithIdx(group.ligand).GetTotalNumHs(includeNeighbors=True) != 2
+                and (len(covered) > 1 or len(path) <= floor or not _alkyl_amide_nitrogen(mol, group))
                 for group in covered):
             continue
         for oriented in (path, tuple(reversed(path))):
@@ -459,6 +461,35 @@ def partial_functional_proposals(mol, Chem, inventory, *, defer=False):
                 )
             else:
                 yield from construct()
+
+
+def _unwritten_alkyl_amide_length(mol, Chem, groups, carbon):
+    """Longest N-alkyl amide chain whose configured name this writer cannot prove.
+
+    A shorter chain must not win only because the longer one has no proposal.
+    """
+    if not any(int(a.GetChiralTag()) or a.GetIsotope() for a in iter_atoms(mol)) and not any(
+            int(b.GetStereo()) for b in mol.GetBonds()):
+        return 0
+    from .multifunctional_parent import _paths
+
+    centers, longest = {group.center: group for group in groups}, 0
+    for path in _paths(mol, carbon):
+        for oriented in {tuple(path), tuple(reversed(path))}:
+            group = centers.get(oriented[0])
+            if (group is not None and len(oriented) > longest and not centers.keys() & set(oriented[1:])
+                    and _alkyl_amide_nitrogen(mol, group)
+                    and not any(_render_partial_functional_proposal(mol, Chem, (group,), 'amide', oriented))):
+                longest = len(oriented)
+    return longest
+
+
+def _alkyl_amide_nitrogen(mol, group):
+    nitrogen = mol.GetAtomWithIdx(group.ligand)
+    return not nitrogen.IsInRing() and not nitrogen.GetFormalCharge() and all(
+        n.GetIdx() == group.center or n.GetAtomicNum() == 1 or n.GetAtomicNum() == 6
+        and not any(b.GetBondTypeAsDouble() == 2 for b in n.GetBonds())
+        for n in nitrogen.GetNeighbors())
 
 
 def _render_partial_functional_proposal(mol, Chem, covered, kind, path):

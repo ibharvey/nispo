@@ -443,7 +443,11 @@ def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_a
                         if mol.GetAtomWithIdx(i).GetAtomicNum() > 1
                         and mol.GetAtomWithIdx(i).GetTotalNumHs(includeNeighbors=True)}
             heavy = {i for i in component.atoms if mol.GetAtomWithIdx(i).GetAtomicNum() > 1}
-            if len(possible) == 1 and set(positions) == possible and len(heavy) == 1:
+            if len(possible) == 1 and set(positions) == possible and (len(heavy) == 1 or (
+                    # A peroxol suffix shares the locant of the only carbon atom.
+                    len({locants[i] for i in heavy}) == 1 and all(
+                        atom_id is not None and mol.GetAtomWithIdx(atom_id).GetNeighbors()[0].GetAtomicNum() == 6
+                        for atom_id, _loc, _omit in entries))):
                 # P-82.5.1 keeps the locants on a polynuclear parent even when
                 # one position is the only one left with hydrogen; a
                 # mononuclear parent needs none.
@@ -585,8 +589,12 @@ def _mapped_stereochemistry_plan(mol, Chem, component, locants,
                 # P-93.5.1.4: the parent cites the configuration of its ylidene bond.
                 host = next(iter({a, b} & component.atoms))
                 if not {a, b} <= component.atoms | component.embedded_atoms:
-                    if mol.GetBondBetweenAtoms(a, b) is not None:
-                        continue  # The parent of this substituent cites the shared bond.
+                    if mol.GetBondBetweenAtoms(a, b) is not None or any(
+                            bond.GetBondType() == Chem.BondType.DOUBLE
+                            and bond.GetOtherAtomIdx(end) in component.atoms
+                            for end in {a, b} - component.atoms
+                            for bond in mol.GetAtomWithIdx(end).GetBonds()):
+                        continue  # The parent of this substituent cites the shared bond or axis.
                     return None
                 stereo_text.append((_locant_key(locants[host]), f"{locants[host]}{descriptor}"))
                 bond_facts.append((a, b, locants[host], descriptor))
@@ -1161,6 +1169,13 @@ def mapped_branch(mol, Chem, root, blocked):
         from .ring_parents import linear_phane_prefix
 
         text, atoms = linear_phane_prefix(mol, Chem, root, blocked)
+        if not text and mol.GetAtomWithIdx(root).GetIsotope():
+            text, atoms = labelled_chalcogen_branch(mol, Chem, root, blocked)
+        if not text and mol.GetAtomWithIdx(root).GetAtomicNum() in (8, 15, 16, 34, 52):
+            from .heteroatom_prefixes import hydride_run_prefix
+            from .branch_rules import collect_subtree
+            text = hydride_run_prefix(mol, Chem, root, blocked)
+            atoms = frozenset(collect_subtree(mol, root, blocked)) if text else atoms
         if not text:
             text, atoms = _mapped_branch(mol, Chem, root, blocked)
         if text in {'carbamyl', 'methylcarbamyl', 'dimethylcarbamyl'}:
@@ -1173,8 +1188,37 @@ def mapped_branch(mol, Chem, root, blocked):
         elif text.isalpha():
             from .modified_acid_prefixes import enclosed_single_ligand
             text = enclosed_single_ligand(mol, root, blocked, text)
+        else:
+            from .modified_acid_prefixes import acyl_from_oxoalkyl
+            text = acyl_from_oxoalkyl(mol, root, blocked, text)
         cache[key] = text, atoms
     return cache[key]
+
+
+_CHALCOGEN_PREFIXES = {8: ('O', 'oxy'), 16: ('S', 'sulfanyl'), 34: ('Se', 'selanyl'), 52: ('Te', 'tellanyl')}
+
+
+def labelled_chalcogen_branch(mol, Chem, root, blocked):
+    """P-82.2.1: (18O)methoxy, (13C,18O)methoxy, cyclohexyl(18O)oxy, ethyl(34S)sulfanyl."""
+    atom = mol.GetAtomWithIdx(root)
+    entry = _CHALCOGEN_PREFIXES.get(atom.GetAtomicNum())
+    far = [n for n in atom.GetNeighbors() if n.GetIdx() != blocked]
+    if (entry is None or not atom.GetIsotope() or atom.IsInRing() or atom.GetFormalCharge()
+            or atom.GetNumRadicalElectrons() or atom.GetTotalValence() != 2 or len(far) != 1
+            or far[0].GetAtomicNum() != 6):
+        return '', frozenset()
+    text, atoms = mapped_branch(mol, Chem, far[0].GetIdx(), root)
+    if not text or blocked in atoms or root in atoms:
+        return '', frozenset()
+    label, word = str(atom.GetIsotope()) + entry[0], entry[1]
+    simple = re.fullmatch(r'(?:\((\d+C)\))?(methyl|ethyl|propyl|butyl|phenyl)', text)
+    if simple and word == 'oxy' and (simple[1] is None or simple[2] == 'methyl'):
+        nuclides = ','.join(filter(None, (simple[1], label)))
+        return f'({nuclides}){simple[2][:-2]}oxy', atoms | {root}
+    from .formatting import _prefix_needs_parentheses
+    if _prefix_needs_parentheses(text) or not re.fullmatch('[a-z]+', text):
+        text = '(' + text + ')'
+    return f'{text}({label}){word}', atoms | {root}
 
 
 def _configured_carbon_branch(mol, Chem, root, blocked):
@@ -1215,7 +1259,9 @@ def mapped_general_branch(mol, Chem, root, blocked):
            frozenset(mol_cache_get(mol, "branch_prefix_in_progress", ())))
     cache = mol_cache_dict(mol, "mapped_general_branch")
     if key not in cache:
-        cache[key] = _mapped_general_branch(mol, Chem, root, blocked)
+        from .modified_acid_prefixes import acyl_from_oxoalkyl
+        text, atoms = _mapped_general_branch(mol, Chem, root, blocked)
+        cache[key] = (acyl_from_oxoalkyl(mol, root, blocked, text) if text else text), atoms
     return cache[key]
 
 
@@ -1528,12 +1574,6 @@ def _mapped_branch(mol, Chem, root, blocked, *, mapped_cyclic_only=False):
         acid_derived = modified_acid_prefix(mol, Chem, root, blocked)
         if acid_derived is not None:
             return acid_derived
-    if not mapped_cyclic_only and root_atom.GetAtomicNum() == 8 and len(atoms) >= 5:
-        from .carboxamide_prefixes import mapped_carbamoylmethoxy
-
-        carbamoylmethoxy = mapped_carbamoylmethoxy(mol, Chem, root, blocked, atoms)
-        if carbamoylmethoxy is not None:
-            return carbamoylmethoxy
     if (len(atoms) in {2, 4} and mol.GetAtomWithIdx(blocked).GetAtomicNum() == 6
             and (root_atom.GetAtomicNum() == 7 and root_atom.GetFormalCharge() == 1
                  or root_atom.GetAtomicNum() == 8 and root_atom.GetDegree() == 2)):

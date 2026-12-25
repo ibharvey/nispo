@@ -184,7 +184,8 @@ def _substitutive_parent_record(mol, paths, allow_ring_atoms):
 
     for tier in ranked_parent_names(mol, groups, prefixes_for, name_for):
         path, name = tier[0]
-        return AcyclicNameRecord(name, _rendered_path_stereo_locants(mol, path))
+        return AcyclicNameRecord(name, _rendered_path_stereo_locants(
+            mol, _cited_orientation(mol, path, name)))
     return None
 
 
@@ -1293,15 +1294,18 @@ def _best_acyclic_record_from_paths(mol, paths: Sequence[Sequence[int]]) -> Acyc
             name = _name_from_parent_path(mol, oriented, as_substituent=False)
             if name:
                 rendered_names.append((oriented, name))
+        rendered_names = _lowest_cited_prefixes(mol, rendered_names)
         records = [
-            AcyclicNameRecord(name, _rendered_path_stereo_locants(mol, oriented))
+            AcyclicNameRecord(name, _rendered_path_stereo_locants(
+                mol, _cited_orientation(mol, oriented, name)))
             for oriented, name in rendered_names
         ]
         if records:
             if not prefer_complete_stereo:
                 return _preferred_configured_record(mol, records)
             complete_stereo_names = [
-                AcyclicNameRecord(name, _rendered_path_stereo_locants(mol, oriented))
+                AcyclicNameRecord(name, _rendered_path_stereo_locants(
+                mol, _cited_orientation(mol, oriented, name)))
                 for oriented, name in rendered_names
                 if _complete_path_stereo_prefix(mol, oriented) or _shared_path_stereo(mol, oriented) is not None
             ]
@@ -1312,6 +1316,30 @@ def _best_acyclic_record_from_paths(mol, paths: Sequence[Sequence[int]]) -> Acyc
     if first_records:
         return _preferred_configured_record(mol, first_records)
     return AcyclicNameRecord("")
+
+
+def _lowest_cited_prefixes(mol, rows):
+    """P-45.2.3 and P-45.5 among tied carbon chains that carry prefixes only.
+
+    ``rows`` holds (path, name). The spelling alone would let the multiplied
+    prefixes of dibromo... decide before the locants in order of citation.
+    """
+    if len(rows) < 2 or any(
+            mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for path, _ in rows for i in path):
+        return rows
+    from ..acyclic_parent_scope import carbon_parent_key, citation_key
+    from ..configured_parent_choice import without_configuration
+
+    ranked = []
+    for path, name in rows:
+        prefixes = _path_substituent_prefixes(mol, path, skip_plain_hydrogen=True)
+        if not prefixes or not name.endswith(("ane", "ene", "yne")):
+            return rows
+        key = carbon_parent_key(mol, path, [int(locant) for locant, _ in prefixes])
+        cited = citation_key([(locant, without_configuration(text)) for locant, text in prefixes])
+        ranked.append((key, cited))
+    best = min(ranked)
+    return [row for row, rank in zip(rows, ranked) if rank == best]
 
 
 def _preferred_configured_record(mol, records) -> AcyclicNameRecord:
@@ -2880,6 +2908,19 @@ _PROMOTABLE_PREFIX_SUFFIXES = {
 
 
 def _principal_prefix_suffix_name(mol, path, prefixes) -> str:
+    return _principal_prefix_suffix_choice(mol, path, prefixes)[0]
+
+
+def _cited_orientation(mol, path, name):
+    """The direction in which ``name`` numbers ``path``: a suffix may reverse it."""
+    prefixes = _path_substituent_prefixes(mol, path, skip_plain_hydrogen=True)
+    if not prefixes:
+        return path
+    text, oriented = _principal_prefix_suffix_choice(mol, path, prefixes)
+    return oriented if text and text == name else path
+
+
+def _principal_prefix_suffix_choice(mol, path, prefixes) -> tuple[str, tuple]:
     """Cite the senior characteristic group of an acyclic chain as its suffix.
 
     P-41/P-44.1.1: the senior class found on the original graph is the
@@ -2894,15 +2935,15 @@ def _principal_prefix_suffix_name(mol, path, prefixes) -> str:
     )
 
     if not prefixes or any(mol.GetAtomWithIdx(i).IsInRing() for i in path):
-        return ""
+        return "", tuple(path)
     if not _neutral_or_spectator_charges(mol, Chem):
-        return ""
+        return "", tuple(path)
     senior = graph_senior_class(mol, Chem)
     if senior is None:
-        return ""
+        return "", tuple(path)
     words = [w for w, (cls, _sfx) in _PROMOTABLE_PREFIX_SUFFIXES.items() if cls == senior]
     if not words:
-        return ""
+        return "", tuple(path)
     suffix = _PROMOTABLE_PREFIX_SUFFIXES[words[0]][1]
     # Every group of the senior class must be cited on this chain.
     graph_count = 0
@@ -2945,5 +2986,5 @@ def _principal_prefix_suffix_name(mol, path, prefixes) -> str:
         other = sorted(int(loc) for loc, _ in remaining if loc.isdigit())
         key = (locants, sorted(locants + other), name)
         if best is None or key < best[0]:
-            best = (key, name)
-    return best[1] if best else ""
+            best = (key, name, oriented)
+    return best[1:] if best else ("", tuple(path))

@@ -29,7 +29,9 @@ def _ligands(mol, Chem, nitrogen, center, owned, roles, *, other_core=(),
 
 def _local_configuration(mol, Chem, center, imino):
     bond = mol.GetBondBetweenAtoms(center, imino)
-    if not bond.GetStereo():
+    from .shape_stereochemistry import SHAPE
+
+    if not bond.GetStereo() and not bond.HasProp(SHAPE):
         return ''
     from .stereochemistry import assigned_bond_stereochemistry
 

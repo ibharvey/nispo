@@ -24,8 +24,57 @@ def selection_inventory(mol):
                 if plain is not None:
                     ordinary = functional_inventory(plain)
                     ordinary = ordinary if ordinary.supported else _inventory(plain, extended=True)
+            if not ordinary.supported:
+                ordinary = _beside_sulfur_imide(mol) or ordinary
         cached = mol_cache_set(mol, "selection_inventory", ordinary)
     return cached
+
+
+def _beside_sulfur_imide(mol):
+    """The inventory of a molecule whose senior group is not its S(=NH) group, or None.
+
+    The imidic sulfur groups rank just below their oxygen analogues (P-41), so
+    the analogue shows whether another group is senior to them.
+    """
+    from rdkit import Chem
+
+    query = Chem.MolFromSmarts('[SX3,SX4;v4,v6;!R;+0]=[NX2H1;+0]')
+    pairs = mol.GetSubstructMatches(query)
+    if not pairs:
+        return None
+    copy = Chem.RWMol(mol)
+    for _sulfur, nitrogen in pairs:
+        atom = copy.GetAtomWithIdx(nitrogen)
+        atom.SetNoImplicit(False)
+        atom.SetNumExplicitHs(0)
+        atom.SetAtomicNum(8)
+    plain = copy.GetMol()
+    if Chem.SanitizeMol(plain, catchErrors=True):
+        return None
+    found = selection_inventory(plain)
+    sulfurs = {sulfur for sulfur, _nitrogen in pairs}
+    if not found.supported or not found.principal or any(g.center in sulfurs for g in found.principal):
+        return None
+    return found
+
+
+def _bare_hydride_atom(atom):
+    """P or S that only a hydride prefix or a heterocycle holds (P-41, P-68).
+
+    Such an atom belongs to diphosphanyl, trisulfanyl or a lambda-convention
+    ring, so it is neither a characteristic group nor an unknown one."""
+    number, neighbors = atom.GetAtomicNum(), atom.GetNeighbors()
+    if (atom.GetFormalCharge() or atom.GetIsotope() or int(atom.GetChiralTag())
+            or atom.GetNumRadicalElectrons()
+            or any(b.GetBondTypeAsDouble() != 1 for b in atom.GetBonds())
+            or any(n.GetAtomicNum() not in (1, 6, number) or n.GetIsotope() for n in neighbors)):
+        return False
+    if atom.IsInRing():
+        return number == 16 and atom.GetTotalValence() > 2 and all(
+            n.GetAtomicNum() != number for n in neighbors)
+    same = [n for n in neighbors if n.GetAtomicNum() == number]
+    return bool(same) and (number == 15 or len(same) > 1 or any(
+        m.GetAtomicNum() == number and m.GetIdx() != atom.GetIdx() for m in same[0].GetNeighbors()))
 
 
 def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subordinate_heterones=None):
@@ -72,6 +121,8 @@ def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subor
             covered.add(idx)
             used_n.add(idx)
         if number not in {15, 16} or idx in ester_links or idx in subordinate_thioxo:
+            continue
+        if _bare_hydride_atom(atom):
             continue
         if number == 16 and atom.GetDegree() == 4 and any(
                 neighbor.GetAtomicNum() in {9, 17, 35, 53} for neighbor in atom.GetNeighbors()):

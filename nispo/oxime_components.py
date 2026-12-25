@@ -225,6 +225,7 @@ def cyclic_oxime_name(mol, Chem, *, inventory=None):
     from .mapped_ring_parents import ring_systems
     from .nitrogen_acid_derivatives import _local_configuration
     from .parent_selection import locant_key, locant_set
+    from .shape_stereochemistry import SHAPE
     from .stereochemistry import _prepend_stereochemical_descriptors, assigned_atom_stereochemistry
 
     centers = {c for c, n, o in matches}
@@ -262,6 +263,7 @@ def cyclic_oxime_name(mol, Chem, *, inventory=None):
         if configuration:
             configurations[center] = configuration
             rendering.GetBondBetweenAtoms(center, nitrogen).SetStereo(Chem.BondStereo.STEREONONE)
+            rendering.GetBondBetweenAtoms(center, nitrogen).ClearProp(SHAPE)
     if configurations and any(mol.GetAtomWithIdx(i).GetChiralTag() for i in core):
         before = dict(assigned_atom_stereochemistry(mol, Chem, include_pseudo=True))
         after = dict(assigned_atom_stereochemistry(rendering, Chem, include_pseudo=True))
@@ -613,6 +615,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                     bond = decoration_mol.GetBondBetweenAtoms(group.center, site.nitrogen)
                     if bond is not None:
                         bond.SetStereo(Chem.BondStereo.STEREONONE)
+                        bond.ClearProp('_NispoShape')
                 # Removing C=N geometry for locant rendering can affect CIP
                 # assignment at a coupled pseudoasymmetric atom. Keep the
                 # candidate only when all mapped atom assignments are stable.

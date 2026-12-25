@@ -91,6 +91,7 @@ def thiosemicarbazone_decision(mol, Chem, inventory):
         return None
     graph = Chem.Mol(mol)
     graph.GetBondBetweenAtoms(root, imino).SetStereo(Chem.BondStereo.STEREONONE)
+    graph.GetBondBetweenAtoms(root, imino).ClearProp('_NispoShape')
     rows = records(graph, Chem, scope=scope, attachment=root, general_branches=True)
     if len(rows) == 1 and rows[0].annotation_coverage and rows[0].hydrogen_budget_proved:
         text, locants = rows[0].name, rows[0].atom_locants
@@ -487,6 +488,7 @@ def _mono_hydrazide_proposals(mol, Chem, groups=None):
         atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
     for bond in parent_graph.GetBonds():
         bond.SetStereo(Chem.BondStereo.STEREONONE)
+        bond.ClearProp('_NispoShape')
         bond.SetBondDir(Chem.BondDir.NONE)
     Chem.AssignStereochemistry(parent_graph, cleanIt=True, force=True)
     from .acid_derivative_methods import _capped_acid_selection
@@ -850,6 +852,7 @@ def _poly_hydrazide_proposals(mol, Chem, sites, groups=None):
         atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
     for bond in parent_graph.GetBonds():
         bond.SetStereo(Chem.BondStereo.STEREONONE)
+        bond.ClearProp('_NispoShape')
         bond.SetBondDir(Chem.BondDir.NONE)
     Chem.AssignStereochemistry(parent_graph, cleanIt=True, force=True)
     numbering_graph = Chem.Mol(parent_graph)

@@ -9,7 +9,7 @@ the nitrogen atoms of the suffix.
 """
 from __future__ import annotations
 
-from .formatting import format_prefixes, prefix_alphabetization_key
+from .formatting import enclose_name_unit, format_prefixes, prefix_alphabetization_key
 from .modified_acid_names import (
     _arm_name,
     _competes,
@@ -168,15 +168,65 @@ def _hydrazine_dicarboxamide(mol, Chem, sites):
 
 
 def _ester(mol, Chem, double, arms, nitrogens, ester):
+    """Esters of carbamimidic and hydrazinecarboximidic acid and of their hydrazono analogues."""
     chalcogen, root, link = ester
-    if double != 'imido' or nitrogens[0][1] is not None:
+    alpha, beta, _atoms = nitrogens[0]
+    if double not in {'imido', 'hydrazono'} or chalcogen != 'O' and (double, beta) != ('imido', None):
         return ''
+    if (double, beta) != ('imido', None) and any(order(mol, root, n.GetIdx()) > 1 and not n.GetIsAromatic()
+                                                 and n.GetAtomicNum() != 6 for n in mol.GetAtomWithIdx(root).GetNeighbors()):
+        return ''                   # an anhydride, named on its senior acid
     organyl = arm_text(mol, Chem, root, link)
     if not organyl or ' ' in organyl:
         return ''
-    word = 'carbamimid' + ('o' + chalcogen if chalcogen != 'O' else '') + 'ate'
-    name = _join(mol, Chem, [(nitrogens[0][0], 'N'), (arms, "N'")], word, word)
+    if beta is None:
+        word = {'imido': 'carbamimid', 'hydrazono': 'carbamohydrazon'}[double] + (
+            'o' + chalcogen if chalcogen != 'O' else '') + 'ate'
+        name = _join(mol, Chem, [(alpha, 'N'), (arms, "N'")], word, word)
+    else:
+        word = {'imido': 'carboximidate', 'hydrazono': 'carbohydrazonate'}[double]
+        name = _join(mol, Chem, [(alpha, '1'), (beta, '2'), (arms, 'N')], 'hydrazine' + word, 'hydrazine-1-' + word)
     return organyl + ' ' + name if name else ''
+
+
+_AMIDES = {'imido': (0, 'methanimidamide'), 'hydrazono': (1, 'methanehydrazonamide')}
+
+
+def _oxy_amide(mol, Chem, sites):
+    """P-66.4.1.3.1: two unlike carbonic imides on one oxygen atom.
+
+    The senior amide is a methanimidamide or methanehydrazonamide that carries
+    the other group as an (acyl)oxy prefix.
+    """
+    (first, left), (second, right) = sites
+    if left[3] is None or right[3] is None or left[3][1:] != (second, right[3][2]) or left[3][0] != 'O':
+        return '', set()
+    ranked = sorted(((site[2][0][1] is not None, _AMIDES[site[0]][0]), center, site) for center, site in sites
+                    if site[0] in _AMIDES)
+    if len(ranked) != 2 or ranked[0][0][0] or ranked[0][2][0] == ranked[1][2][0]:
+        return '', set()
+    _rank, center, (double, arms, nitrogens, ester, _atoms) = ranked[0]
+    word = _AMIDES[double][1]
+    text = arm_text(mol, Chem, ester[2], center)
+    rows = _texts(mol, Chem, nitrogens[0][0], 'N')
+    more = _texts(mol, Chem, arms, "N'")
+    if not text or ' ' in text or rows is None or more is None:
+        return '', set()
+    rows += more
+    if not rows:
+        return enclose_name_unit(text) + word, left[4] | right[4]
+    return format_prefixes([*rows, ('C', text)], hierarchical_enclosures=True) + word, left[4] | right[4]
+
+
+def hydrazidine_decision(mol, Chem):
+    """(H2N-NH)2C=N-NH2 is one acid derivative, not two hydrazines on a methylene group."""
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() == 6 and atom.GetDegree() == 3 and all(
+                n.GetAtomicNum() == 7 for n in atom.GetNeighbors()):
+            site = _read(mol, atom)
+            if site is not None and all(row[1] is not None for row in site[2]):
+                return carbonic_nitrogen_decision(mol, Chem)
+    return None
 
 
 def carbonic_nitrogen_decision(mol, Chem):
@@ -185,13 +235,15 @@ def carbonic_nitrogen_decision(mol, Chem):
     sites = []
     for atom in mol.GetAtoms():
         site = _read(mol, atom)
-        if site is not None and (site[3] is not None and site[0] == 'imido' or site[0] == 'hydrazono'
+        if site is not None and (site[3] is not None and site[0] in _AMIDES or site[0] == 'hydrazono'
                                  or any(row[1] is not None for row in site[2])):
             sites.append((atom.GetIdx(), site))
     if not sites or len(sites) > 2 or _unmodelled(mol) and not _nitro_only(mol):
         return None
     if len(sites) == 2:
         name, owned = _hydrazine_dicarboxamide(mol, Chem, sites)
+        if not name:
+            name, owned = _oxy_amide(mol, Chem, sites)
         rank = 2
     else:
         double, arms, nitrogens, ester, owned = sites[0][1]

@@ -2379,6 +2379,8 @@ def _json_scaffold_template_from_record(
     if not name:
         _JSON_SCAFFOLD_TEMPLATE_CACHE[cache_key] = None
         return None
+    if name.removesuffix("e") in _RETIRED_PARTIAL_RINGS:
+        return None
     from .preferred_fused import retained_fused_vocabulary
     source_name = name
     from .ring_template_presentation import ring_template_name
@@ -2491,6 +2493,11 @@ def build_retained_parent_templates(
     return tuple(templates)
 
 
+# P-31.1.4.2.4: these take dihydro names of the mancude ring; the retained words
+# state neither the double bond's place nor the hydrogen on nitrogen.
+_RETIRED_PARTIAL_RINGS = frozenset({"pyrrolin", "imidazolin", "pyrazolin"})
+
+
 def _template_from_token(
     Chem,
     record_or_token,
@@ -2511,7 +2518,7 @@ def _template_from_token(
     if "." in smiles and not allow_dot_ring_closures:
         return None
     name = name_override or preferred_token_name(token.text or "", PARENT_NAME_NORMALIZATIONS)
-    if not name:
+    if not name or name.removesuffix("e") in _RETIRED_PARTIAL_RINGS:
         return None
     from .preferred_fused import retained_fused_vocabulary
     name = retained_fused_vocabulary(name)

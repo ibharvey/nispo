@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 from .branch_rules import collect_subtree
 from .constants import MULT
-from .formatting import (_is_composite_substituent_name, format_prefixes, multiply_component,
+from .formatting import (_is_composite_substituent_name, enclose_name_unit, format_prefixes, multiply_component,
                          prefix_alphabetization_key)
 from .naming_methods import MethodDecision
 from .heteroatom_prefixes import branch_prefix
@@ -477,6 +477,8 @@ def ester_words(rows, uniform):
             text, count, nature='compound' if _is_composite_substituent_name(text) else None)
         if not word:
             raise Declined
+        if not uniform and word[0].isdigit():
+            word = enclose_name_unit(word)      # 4-(1,3-dioxan-2-yl) 2-methyl
         out.append(word if uniform else ','.join(sorted(locants)) + '-' + word)
     return out
 

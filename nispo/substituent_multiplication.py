@@ -53,6 +53,9 @@ _MULTIPLICATIVE_HEADS = frozenset(
 _CHAIN_AMBIGUOUS_PREFIXES = frozenset({
     "azanyl", "oxidanyl", "sulfanyl", "selanyl", "tellanyl",
     "phosphanyl", "arsanyl", "stibanyl", "bismuthanyl",
+    # and on these it would be read as a multiplied numeral
+    *(count + stem + "anyl" for count in ("di", "tri", "tetra", "penta", "hexa")
+      for stem in ("sulf", "sel", "tell", "phosph", "ars", "stib")),
 })
 _RETAINED_SIMPLE_OXY_PREFIXES = frozenset({"methoxy", "ethoxy", "propoxy", "butoxy", "phenoxy", "tert-butoxy"})
 _UNSATURATION_ENDINGS = {

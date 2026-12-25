@@ -180,7 +180,9 @@ def _hydride_atoms(mol):
     for atom in mol.GetAtoms():
         number = atom.GetAtomicNum()
         if (number in _STEM and not atom.IsInRing() and not atom.GetFormalCharge()
-                and atom.GetTotalValence() == _VALENCE[number]):
+                and atom.GetTotalValence() == _VALENCE[number] and not (number == 7 and any(
+                    n.GetAtomicNum() in _CHALCOGENS and _order(mol, atom.GetIdx(), n.GetIdx()) == 2
+                    for n in atom.GetNeighbors()))):    # nitroso is a prefix
             out[atom.GetIdx()] = number
     return out
 
@@ -348,7 +350,13 @@ def hydride_suffix_decision(mol, Chem):
     if not rows:
         return None
     name = min(rows)[1]
-    return _out(mol, name, [next(iter(owned)).site], RULE)
+    if name.endswith(('hydrazinecarboxamide', 'hydrazinecarbothioamide')) and '(hydrazinecarb' in name:
+        from .polycarbonic_names import polycarbonic_decision
+        acid = polycarbonic_decision(mol, Chem)     # P-65.2.3.1.3: two hydrazides of one acid
+        if acid is not None and acid.name.endswith(' dihydrazide'):
+            return acid
+    # Another class rule may know the group by its carbon or sulfur atom.
+    return _out(mol, name, sorted({i for g in owned for i in g.atoms | {g.site}}), RULE)
 
 
 def _unit(mol, site):
@@ -386,7 +394,7 @@ def _candidate(mol, path, senior, top):
         return None
     if top[0] in (AMIDE, HYDRAZIDE, NITRILE, ALDEHYDE, ACID) and number in _CHALCOGENS:
         return None                 # carbonic, cyanic and formic acid derivatives
-    if top[0] == ALDEHYDE and number == 7 and not all(
+    if top[0] == ALDEHYDE and number == 7 and len(path) == 2 and not all(
             any(_order(mol, g.site, i) == 2 for i in path) for g in own):
         return None                 # formohydrazide
     if number == 7 and len(path) == 1 or number == 5 and len(path) > 1 and _order(
@@ -463,7 +471,7 @@ def _spell(mol, Chem, path, locants, word, enes, groups):
         return None
     size = len(path)
     if (mol.GetAtomWithIdx(path[0]).GetAtomicNum() in (16, 34, 52) and groups[0].rank[0] == OL and any(
-            size == 1 or text.endswith('oxy')
+            text != 'hydroperoxy' if size == 1 else text.endswith('oxy')
             or mol.GetAtomWithIdx(path[1]).GetAtomicNum() == 8 for _, text in prefixes)):
         return None                 # an oxidane or a peroxol is senior
     free = sum(mol.GetAtomWithIdx(i).GetTotalNumHs() for i in path)
@@ -487,6 +495,8 @@ def _spell(mol, Chem, path, locants, word, enes, groups):
                                hierarchical_enclosures=True)
     if prefixes and not text:
         return None
+    if plain and text == 'hydroperoxy':
+        text = '(hydroperoxy)'      # P-16.5.1.1: a compound prefix without a locant
     suffix, bare = groups[0].word, groups[0].word.startswith('(')
     if any(g.word != suffix for g in groups) or not suffix:
         return None
@@ -589,6 +599,53 @@ def hydride_decision(mol, Chem):
                            hierarchical_enclosures=True) if prefixes else ''
     joint = '-' if text and parent.startswith('lambda') else ''
     return _out(mol, text + joint + parent, path[:1], 'P-44.1.2/P-68')
+
+
+def hydrazine_decision(mol, Chem):
+    """P-68.3.1.2, P-44.1.2: a hydrazine that carries silicon, phosphorus or halogen
+    atoms is the parent, with silylidene and similar groups as prefixes."""
+    from .acyclic_parent_scope import may_hold_replacement_chain
+
+    nitrogen = [a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() == 7]
+    if (len(nitrogen) != 2 or _order(mol, *nitrogen) != 1
+            or not any(n.GetAtomicNum() not in (1, 6, 7) for i in nitrogen
+                       for n in mol.GetAtomWithIdx(i).GetNeighbors())
+            or not _plain(mol, Chem, _ALLOWED) or _all_groups(mol) or _carbonyls(mol, ())
+            or _foreign_acid(mol, ()) or may_hold_replacement_chain(mol)
+            or any(mol.GetAtomWithIdx(i).IsInRing() or mol.GetAtomWithIdx(i).GetTotalValence() != 3
+                   or mol.GetAtomWithIdx(i).GetFormalCharge() for i in nitrogen)):
+        return None
+    ligands, covered = [], set(nitrogen)
+    for i in nitrogen:
+        row = []
+        for n in mol.GetAtomWithIdx(i).GetNeighbors():
+            if n.GetIdx() in nitrogen or n.GetAtomicNum() == 1:
+                continue
+            if n.GetAtomicNum() in (8, 16, 34, 52):
+                return None         # hydroxylamine and sulfenamide classes
+            branch = branch_prefix(mol, Chem, n.GetIdx(), i)
+            if branch is None or branch[1] & covered:
+                return None
+            covered |= branch[1]
+            row.append(branch[0])
+        ligands.append(row)
+    if len(covered) != mol.GetNumHeavyAtoms():
+        return None
+    rows = []
+    for order in (ligands, ligands[::-1]):
+        prefixes = [(str(k), text) for k, row in enumerate(order, 1) for text in row]
+        rows.append((sorted(k for k, _ in prefixes),
+                     [k for k, _ in sorted(prefixes, key=lambda p: (prefix_alphabetization_key(p[1]), p[0]))],
+                     prefixes))
+    prefixes = min(rows)[2]
+    # P-14.3.4.2: one prefix, or prefixes that fill the parent, need no locants.
+    texts = {text for _, text in prefixes}
+    # A ylidene group fills its nitrogen atom, so that one other prefix has one place.
+    omit = len(prefixes) == 1 or len(prefixes) == 2 and any(
+        b.GetBondTypeAsDouble() == 2 for i in nitrogen for b in mol.GetAtomWithIdx(i).GetBonds()
+    ) or len(texts) == 1 and not any(mol.GetAtomWithIdx(i).GetTotalNumHs() for i in nitrogen)
+    text = format_prefixes(prefixes, omit_locants=omit, separate_unlocanted=omit, hierarchical_enclosures=True)
+    return _out(mol, text + 'hydrazine', nitrogen[:1], 'P-68.3.1.2/P-44.1.2') if text else None
 
 
 def _single_chain(mol, own):

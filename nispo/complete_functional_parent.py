@@ -2519,7 +2519,7 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
                     # normal enclosure rules and exact branch ownership apply.
                     neutral_atoms = set().union(*(
                         set(proof.atoms) for proof in charge_role_proofs
-                        if proof.kind in {"nitro", "azido", "nitrooxy", "isocyano"}
+                        if proof.kind in {"nitro", "azido", "nitrooxy", "isocyano", "nitramide-charge"}
                         and set(proof.atoms) | {proof.attachment_atom} <= set(atoms)
                     ))
                     if (not charged <= neutral_atoms

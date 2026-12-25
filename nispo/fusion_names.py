@@ -555,8 +555,12 @@ def _trees(system, parts, count):
                  tuple(above[i] for i in range(len(parts))), center), near, paths
 
 
-def _whole_units(system, parts, parents):
-    """Components are as large as their names allow (P-25.3.4.1.1, P-25.3.5)."""
+def _whole_units(system, parts, parents, chain=frozenset()):
+    """Components are as large as their names allow (P-25.3.4.1.1, P-25.3.5).
+
+    The mirrored chain between two parent components (P-25.3.7.3) keeps a benzo
+    ring apart from the heterocycles on both sides.
+    """
     attached = frozenset().union(*(p for p in parts if p not in parents))
     for part in parts:
         if part in system.owners and any(
@@ -570,6 +574,8 @@ def _whole_units(system, parts, parents):
         if len(inside) < 2 or frozenset().union(*inside) != subset:
             continue
         if component.benzo:
+            if len(chain) > 2 and chain.issuperset(inside):
+                continue
             if any(p in parents for p in inside) and len(parents) > 1:
                 continue
             if any(owner <= attached for owner in system.owners[subset]):
@@ -910,9 +916,12 @@ def _constructions(system, bases):
     for base in bases:
         for parts in _partitions(system, base):
             made = _trees(system, parts, len(base))
-            if made is None or not _whole_units(system, parts, base):
+            if made is None:
                 continue
             tree, near, paths = made
+            chain = _chain(tree, near) if tree.center == -2 else None
+            if not _whole_units(system, parts, base, frozenset(parts[i] for i in chain or ())):
+                continue
             depth = max(tree.order)
             named = [system.components[p] for p in parts]
             multiplied = _multiplicity(tree, near, named)
@@ -1071,9 +1080,21 @@ def _symmetric(query, rows):
     return tuple(sorted({tuple(row[match[i]] for i in range(len(row))) for row in rows for match in symmetry}))
 
 
+@lru_cache(maxsize=1)
+def _retained_keys():
+    return {name: component.criteria for rows in _retained_index().values() for name, component in rows
+            if None not in component.criteria}
+
+
+def _base_seniority(name):
+    """P-25.3.1.3 key of a retained base component; other base components rank alike behind them."""
+    key = _retained_keys().get(name.rpartition(']')[2]) if '[' in name else None
+    return (1,) if key is None else (0, key)
+
+
 @lru_cache(maxsize=2048)
 def fused_seniority(numbers, edges, faces):
-    """P-44.2.2.2: ring sizes, horizontal row, fusion letters and numbers, locants."""
+    """P-44.2.2.2: ring sizes, horizontal row, fusion letters and numbers, base component, locants."""
     from .fused_orientation import fused_orientation_frontier
     from .fused_system_parents import _skeleton
     from rdkit import Chem
@@ -1092,6 +1113,7 @@ def fused_seniority(numbers, edges, faces):
     locants = dict(rows[0])
     fused = [i for i in locants if sum(i in face for face in faces) > 1]
     return (tuple(sorted(-len(face) for face in faces)), -row, letters, cited,
+            _base_seniority(name),
             _set_key(loc for i, loc in locants.items() if numbers[i] != 6),
             _set_key(locants[i] for i in fused if numbers[i] == 6))
 

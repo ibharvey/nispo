@@ -266,9 +266,9 @@ def join_e(stem, suffix):
 _PLAIN_PREFIX = sorted(
     {'fluoro', 'chloro', 'bromo', 'iodo', 'hydroxy', 'oxo', 'amino', 'imino', 'nitro', 'nitroso', 'cyano',
      'sulfanyl', 'selanyl', 'sulfanylidene', 'selanylidene', 'methylidene', 'phenyl', 'phenoxy', 'formyl',
-     'acetyl', 'benzoyl', 'carbamoyl', 'sulfamoyl', 'silyl', 'hydrazinyl', 'hydrazinylidene', 'azido',
+     'acetyl', 'benzoyl', 'acetamido', 'benzamido', 'carbamoyl', 'sulfamoyl', 'silyl', 'hydrazinyl', 'hydrazinylidene', 'azido',
      'isocyanato', 'sulfo', 'carboxy', 'methoxy', 'ethoxy', 'propoxy', 'butoxy',
-     *(root + 'yl' for root in ROOTS.values()), *('cyclo' + root + 'yl' for root in ROOTS.values())},
+     *(root + 'yl' for root in ROOTS.values()), *('cyclo' + root + 'yl' for root in ROOTS.values()), 'cyclobutylidene'},
     key=len, reverse=True)
 _LOCANTS = re.compile(r"((?:\d+[a-z]?'*|[NOSP]['′]*(?:\^\d+)?)(?:,(?:\d+[a-z]?'*|[NOSP]['′]*(?:\^\d+)?))*)-")
 _MULTIPLIERS = {word: n for n, word in MULT.items() if n in {2, 3, 4, 5, 6}} | {
@@ -311,7 +311,8 @@ def split_prefixes(name):
         else:
             unit = next((p for p in _PLAIN_PREFIX if name.startswith(p, i)), None)
             if unit is None:
-                return (rows, name[at:]) if count == 1 else None
+                # Hydro prefixes stay with the parent they are detached from (P-31.1.4.2.4).
+                return (rows, name[at:]) if count == 1 or name.startswith('hydro', i) else None
             end = i + len(unit)
         rows += [(loc, unit) for loc in locants]
         at = end + 1 if name.startswith('-', end) else end
@@ -336,8 +337,10 @@ def merge_prefixes(name, extra):
 
 def _copy_with_acid(mol, Chem, sites, *, amide=False):
     """The skeleton with every site turned into COOH (or C(O)NRR')."""
+    from .analogue_configuration import mark_origins, with_original_descriptors
     from .branch_rules import collect_subtree
     copy, removed = Chem.RWMol(mol), set()
+    mark_origins(copy)
     for site in sites:
         keep_nitrogen = amide and site.arms
         for atom in site.atoms - {site.center}:
@@ -370,7 +373,7 @@ def _copy_with_acid(mol, Chem, sites, *, amide=False):
     out = copy.GetMol()
     if Chem.SanitizeMol(out, catchErrors=True):
         return None
-    return out
+    return with_original_descriptors(mol, out, Chem)
 
 
 def related_name(mol, Chem, sites):

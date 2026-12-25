@@ -142,6 +142,14 @@ def _name(mol, Chem, links):
             if mark and (not text.isalpha() or _is_composite_substituent_name(text)):
                 text = text if text.startswith('(') else enclose_name_unit(text)
             rows.append((mark, text))
+        if len({text for _, text in rows}) > 1 and not locant:
+            from .mixed_ester_names import group_locants
+            places = group_locants(mol, Chem, atoms, [x for x, _ in bonds])
+            if places is None:
+                return None
+            if places:
+                return ' '.join([*ester_words([(places[x], text) for (x, _), (_, text) in zip(bonds, rows)],
+                                              False), word])
         return ' '.join([*ester_words(rows, not locant), word])
     if len(organyls) != 1 or any(len(bonds) != 1 for bonds in acids.values()):
         return None

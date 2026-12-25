@@ -84,6 +84,11 @@ def _name(mol, Chem, root, host, depth):
         if text:
             return text
     text, owned = '', frozenset(collect_subtree(mol, root, host))
+    if atom.GetAtomicNum() == 6 and mol.GetAtomWithIdx(host).GetAtomicNum() == 7:
+        from .modified_acid_prefixes import modified_acid_prefix
+        row = modified_acid_prefix(mol, Chem, root, host)
+        if row and row[1] == owned and row[0].endswith(('hydrazonoyl', 'carboximidoyl')):
+            return row[0]
     if atom.GetAtomicNum() == 6 and not atom.IsInRing() and not any(
             mol.GetAtomWithIdx(i).GetIsotope() or int(mol.GetAtomWithIdx(i).GetChiralTag())
             or any(int(b.GetStereo()) for b in mol.GetAtomWithIdx(i).GetBonds()) for i in owned):
@@ -241,6 +246,55 @@ def preferred_hydride_prefix(mol, Chem, root, host):
     return row[0] if row else ''
 
 
+def hydride_run_prefix(mol, Chem, root, host):
+    """P-68.4.1.1, P-63.3.1, P-14.1: trisulfanyl, methyldisulfanyl, methylperoxy, 1lambda4-disulfan-1-yl.
+
+    Atoms of one chalcogen, or of phosphorus with a lambda valence, that follow
+    each other from ``root`` are one hydride chain, never links cited one by one."""
+    first = mol.GetAtomWithIdx(root)
+    number = first.GetAtomicNum()
+    standard = 3 if number == 15 else 2
+    if _order(mol, root, host) != 1 or mol.GetAtomWithIdx(host).GetAtomicNum() == number:
+        return ''
+    path, last = [root], host
+    while True:
+        here = mol.GetAtomWithIdx(path[-1])
+        if (here.IsInRing() or here.GetFormalCharge() or here.GetIsotope() or int(here.GetChiralTag())
+                or here.GetNumRadicalElectrons()
+                or any(b.GetBondTypeAsDouble() != 1 for b in here.GetBonds())):
+            return ''
+        onward = [n.GetIdx() for n in here.GetNeighbors()
+                  if n.GetAtomicNum() == number and n.GetIdx() != last]
+        if len(onward) > 1:
+            return ''
+        if not onward:
+            break
+        last = path[-1]
+        path.append(onward[0])
+    valences = [mol.GetAtomWithIdx(i).GetTotalValence() for i in path]
+    size, plain = len(path), all(v == standard for v in valences)
+    if size < 2 or size > 9 or plain and number == 15:
+        return ''
+    from .component_mapping import mapped_branch
+    rows = []
+    for k, i in enumerate(path, 1):
+        for n in mol.GetAtomWithIdx(i).GetNeighbors():
+            if n.GetIdx() in path or n.GetIdx() == host or n.GetAtomicNum() == 1 and not n.GetIsotope():
+                continue
+            text = mapped_branch(mol, Chem, n.GetIdx(), i)[0]
+            if not text or ' ' in text or text == 'cyano':
+                return ''
+            rows.append((str(k), text))
+    if number == 8:                          # hydroperoxy has its own writers
+        return enclosed(rows[0][1]) + 'peroxy' if size == 2 and plain and rows else ''
+    stem = 'phosphan' if number == 15 else _CHALCOGEN[number]
+    if plain:
+        return (enclosed(rows[0][1]) if rows else '') + MULT[size] + stem + 'yl'
+    marks = ','.join(f'{k}lambda{v}' for k, v in enumerate(valences, 1) if v != standard)
+    prefix = format_prefixes(rows, hierarchical_enclosures=True) if rows else ''
+    return f'{prefix}{"-" if prefix else ""}{marks}-{MULT[size]}{stem}an-1-yl'.replace('anan-', 'an-')
+
+
 def is_nitro(mol, atom):
     """A terminal nitro or nitroso group, which is not a chain atom."""
     return atom.GetAtomicNum() == 7 and atom.GetDegree() > 1 and sum(
@@ -343,6 +397,14 @@ def _hydride(mol, Chem, atom, kids, order, name):
             k.GetAtomicNum() == 8 and k.GetDegree() == 1 for k in singles):
         return 'borono'
     if number in _ACYL and bonding == 5 and len(doubles) == 1 and order == 1:
+        if number == 15 and any(k.GetAtomicNum() == 8 and any(
+                n.GetAtomicNum() == 15 and n.GetIdx() != root for n in k.GetNeighbors()) for k in singles):
+            from .branch.functional_groups import _phosphoxanyl
+            inside = {k.GetIdx() for k in kids}
+            host = next(n.GetIdx() for n in atom.GetNeighbors() if n.GetIdx() not in inside)
+            text = _phosphoxanyl(mol, atom, host)
+            if text:
+                return text
         return _acyl(mol, atom, doubles[0], singles, name)
     if any(k.GetAtomicNum() == number for k in kids):
         return None                          # part of a longer hydride chain

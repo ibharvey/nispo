@@ -14,6 +14,7 @@ else:
 
 from ..molecule_iteration import iter_atoms, iter_bonds
 from ..branch import BranchRuleSet, BranchRuleSpec
+from ..configured_parent_choice import _citation_key
 from ..constants import HALO, MULT, ROOTS
 from ..formatting import OXO_COMPOUND_PREFIXES, format_prefixes as _format_prefixes
 from ..molecule_cache import mol_cache_dict
@@ -634,13 +635,13 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
                 root_locant,
                 _substituent_path_locant_key(mol, path, atoms, parent_idx),
                 len(name),
-                name,
+                _citation_key(name),
             )
         )
     if not candidates:
         return ""
     candidates.sort()
-    return candidates[0][-1]
+    return candidates[0][-1][-1]
 
 
 def _terminal_locanted_acyclic_substituent_chain_prefix(
@@ -720,13 +721,13 @@ def _terminal_locanted_acyclic_substituent_chain_prefix(
                 unsaturation,
                 _substituent_path_locant_key(mol, path, atoms, parent_idx),
                 len(name),
-                name,
+                _citation_key(name),
             )
         )
     if not candidates:
         return ""
     candidates.sort()
-    return candidates[0][-1]
+    return candidates[0][-1][-1]
 
 
 def _longest_carbon_paths_through_attachment(
@@ -898,7 +899,7 @@ def _locanted_substituent_path_stereo_prefix(
             continue
         if atom_idx not in locants:
             return None
-    for atom_idx, descriptor in assigned_atom_stereochemistry(mol, Chem, atom_order="idx"):
+    for atom_idx, descriptor in assigned_atom_stereochemistry(mol, Chem, atom_order="idx", include_pseudo=True):
         if atom_idx not in atoms:
             continue
         locant = locants.get(atom_idx)
@@ -1146,6 +1147,10 @@ def _heteroatom_methyl_prefix(mol, hetero_idx: int, methylene_idx: int) -> str:
                 return f"({nitrogen_prefix})methyl"
             return nitrogen_prefix + "methyl"
         if nitrogen_prefix.endswith("amido"):
+            from ..formatting import _prefix_needs_parentheses
+            if nitrogen_prefix.isalpha() and not _prefix_needs_parentheses(nitrogen_prefix):
+                # P-16.5.1.1: acetamidomethyl
+                return nitrogen_prefix + "methyl"
             return f"({nitrogen_prefix})methyl"
     return ""
 
@@ -1394,12 +1399,18 @@ def _functionalized_alkyl_name(root: str, group_terms: Sequence[tuple[int, str]]
         locant, term = group_terms[0]
         from ..component_vocabulary import preferred_component
         term = preferred_component(term)
+        if term == "carbamoyl" and terminal_locant + 1 in ROOTS:
+            # P-65.1.7.2/P-66.1.1.4: the longest chain, as in 2-amino-2-oxoethyl.
+            end = terminal_locant + 1
+            return f"{end}-amino-{end}-oxo{ROOTS[end]}yl"
         # P-16.5.1.1: phosphonooxy and its analogues are compound prefixes.
         from ..formatting import _prefix_needs_parentheses
 
         if (term in OXO_COMPOUND_PREFIXES or term == "acetyloxy" or term.startswith("carboxymeth")
                 or _prefix_needs_parentheses(term)):
             term = f"({term})"
+        if terminal_locant == 1:
+            return f"{term}methyl"          # P-14.3.4.1
         return f"{locant}-{term}{root}yl"
     terms = {term for _, term in group_terms}
     if terms != {"hydroxy"}:

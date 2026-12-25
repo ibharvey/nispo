@@ -222,6 +222,8 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
             if not ring:
                 return ""
             suffix = _sulfur_oxo_substituent_suffix(double_o)
+            if not double_o:
+                ring = _enclosed_ligand(ring)
             return _apply_sulfinyl_stereo(mol, idx, double_o, ring + suffix) if suffix else ""
         if mol.GetAtomWithIdx(heavy[0]).GetSymbol() == "N" and double_o == 2:
             host = mol.GetAtomWithIdx(parent_idx)
@@ -664,6 +666,79 @@ def _phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
 _HYDROXYPHOSPHONOYL = True
 
 
+def _phosphorohalidoyl(mol, atom, parent_idx):
+    """P-67.1.4.1.1.4: Cl2P(O)- is phosphorodichloridoyl, H2N-P(O)Cl- phosphoramidochloridoyl."""
+    infixes, oxo = [], 0
+    for neighbor in atom.GetNeighbors():
+        if neighbor.GetIdx() == parent_idx:
+            continue
+        order = mol.GetBondBetweenAtoms(atom.GetIdx(), neighbor.GetIdx()).GetBondTypeAsDouble()
+        if neighbor.GetDegree() != 1 or neighbor.GetFormalCharge() or neighbor.GetIsotope():
+            return ''
+        if neighbor.GetAtomicNum() == 8 and order == 2:
+            oxo += 1
+        elif order == 1 and neighbor.GetAtomicNum() in {7, 9, 17, 35, 53}:
+            infixes.append({7: 'amid', 9: 'fluorid', 17: 'chlorid', 35: 'bromid', 53: 'iodid'}[
+                neighbor.GetAtomicNum()])
+        else:
+            return ''
+    if oxo != 1 or len(infixes) != 2 or infixes == ['amid', 'amid']:
+        return ''
+    from ..noncarbon_acids import join_infixes
+    return join_infixes('phosphor', infixes) + 'oyl'
+
+
+def _phosphoxanyl(mol, atom, parent_idx):
+    """P-67.2.6: a diphosphoric acid residue is a prefix of diphosphoxane, numbered from its free valence."""
+    if atom.GetTotalValence() != 5:
+        return ''
+    path, rows, host = [atom.GetIdx()], [], parent_idx
+    while True:
+        center, onward = mol.GetAtomWithIdx(path[-1]), None
+        locant = 2 * len(path) - 1
+        oxo = 0
+        for neighbor in center.GetNeighbors():
+            index = neighbor.GetIdx()
+            if index == host:
+                continue
+            order = mol.GetBondBetweenAtoms(center.GetIdx(), index).GetBondTypeAsDouble()
+            if neighbor.GetFormalCharge() or neighbor.GetIsotope() or neighbor.IsInRing():
+                return ''
+            if order == 2 and neighbor.GetAtomicNum() == 8:
+                oxo += 1
+                rows.append((str(locant), 'oxo'))
+                continue
+            beyond = [n for n in neighbor.GetNeighbors() if n.GetIdx() != center.GetIdx()]
+            if order != 1 or neighbor.GetAtomicNum() not in {8, 9, 17, 35, 53}:
+                return ''
+            if beyond and beyond[0].GetAtomicNum() == 15:
+                if onward is not None:
+                    return ''
+                onward, host_next = beyond[0], index
+                continue
+            if beyond and beyond[0].GetAtomicNum() != 6:
+                return ''
+            text = branch_prefix(mol, index, center.GetIdx())
+            if not text or ' ' in text:
+                return ''
+            rows.append((str(locant), text))
+        if oxo != 1 or center.GetTotalNumHs() or center.GetDegree() != 4 or center.GetFormalCharge():
+            return ''
+        if onward is None:
+            break
+        if onward.GetIdx() in path or onward.IsInRing() or onward.GetTotalValence() != 5 or len(path) > 8 or (
+                onward.GetIsotope() or onward.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED):
+            return ''
+        path.append(onward.GetIdx())
+        host = host_next
+    if len(path) < 2:
+        return ''
+    from ..constants import MULT
+    from ..formatting import format_prefixes
+    lambdas = ','.join(f'{2 * k + 1}\u03bb5' for k in range(len(path)))
+    return f"{format_prefixes(rows, hierarchical_enclosures=True)}-{lambdas}-{MULT[len(path)]}phosphoxan-1-yl"
+
+
 def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
     """Keep two proved neutral P(III/V) ligands inside one P component.
 
@@ -695,6 +770,12 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
             or atom.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED
             or bond is None or bond.GetBondTypeAsDouble() != 1):
         return ''
+    acyl = _phosphorohalidoyl(mol, atom, parent_idx)
+    if acyl:
+        return acyl
+    chain = _phosphoxanyl(mol, atom, parent_idx)
+    if chain:
+        return '(' + chain + ')'
     from ..organyl_prefix_components import organyl_prefix_nature
     from ..prefix_sequences import PrefixUnit, mononuclear_prefix_sequence
     units = []
@@ -995,6 +1076,13 @@ def _selenium_prefix(mol, idx: int, parent_idx: int) -> str:
         return ""
     ligand_text = _substituent_ligand_text(mol, heavy, idx)
     return ligand_text + words[1] if ligand_text else ""
+
+
+def _enclosed_ligand(text: str) -> str:
+    """P-16.5.1.1: (pyridin-3-yl)sulfanyl, but phenylsulfanyl."""
+    from ..formatting import _prefix_needs_parentheses, enclose_name_unit
+
+    return enclose_name_unit(text) if text and _prefix_needs_parentheses(text) else text
 
 
 def _substituted_hydride_prefix(mol, ligand_indices: Sequence[int], center_idx: int, suffix: str) -> str:
@@ -2230,6 +2318,8 @@ def _retained_aminoacyl_prefix(
     sidechain = ""
     if sidechains:
         sidechain = branch_prefix(mol, sidechains[0], alpha_idx) or substituent_from_root(mol, sidechains[0], alpha_idx)
+        if not sidechain:
+            return ""  # an unnamed side chain is not the hydrogen of glycine
     from ..component_vocabulary import with_preferred_keys
     prefix = with_preferred_keys(_AMINOACYL_BY_SIDECHAIN).get(sidechain, "")
     if not prefix:

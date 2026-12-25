@@ -147,7 +147,12 @@ def _nested(text, words):
 
 def marker_left(name, words):
     """A marker is an element the molecule lacks, so its word may never be returned."""
-    return any(word in name for word in words)
+    return any(word in name for word in words) or fused_marker(name, words)
+
+
+def fused_marker(name, words):
+    """A marker inside a class word, as in carbonobromidoyl, cannot be exchanged."""
+    return any(word[:-1] + 'id' in name for word in words if word in {'bromo', 'chloro', 'fluoro', 'iodo'})
 
 
 def nitrile_oxide_prefix_decision(mol, Chem):

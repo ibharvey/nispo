@@ -492,7 +492,11 @@ def _related_name_routes(mol, Chem, numbers):
     """Names derived from a related compound; the most specific class first."""
     if any(a.GetIsotope() for a in iter_atoms(mol)) or any(int(b.GetStereo()) > 1 for b in mol.GetBonds()):
         # The other routes do not carry nuclides and double bond descriptors over.
-        return _acid_class(mol, Chem, numbers)
+        decision = _acid_class(mol, Chem, numbers)
+        if decision is None and numbers[7] and any(numbers[x] for x in (9, 17, 35, 53)):
+            from .stand_in_names import stand_in_decision
+            decision = stand_in_decision(mol, Chem, numbers)    # the halogen imines alone
+        return decision
     if numbers[7] and numbers[8] >= 3 and any(a.GetFormalCharge() == 1 and a.GetDegree() == 2 for a in iter_atoms(mol)):
         from .amine_oxide_names import nitrile_oxide_prefix_decision
         decision = nitrile_oxide_prefix_decision(mol, Chem)
@@ -531,6 +535,16 @@ def _related_name_routes(mol, Chem, numbers):
     if numbers[8] >= 9 and set(numbers) <= {1, 6, 8}:
         from .oxa_chain_diesters import oxa_chain_diester_decision
         decision = oxa_chain_diester_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 6 and numbers[8] >= 4 and mol.GetRingInfo().NumRings():
+        from .mixed_ester_names import mixed_ring_ester_decision
+        decision = mixed_ring_ester_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[7] and numbers[8] >= 2 and numbers[6] >= 2:
+        from .mixed_ester_names import carbamic_decision
+        decision = carbamic_decision(mol, Chem)
         if decision is not None:
             return decision
     if numbers[6] >= 4 and numbers[8] >= 4:

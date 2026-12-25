@@ -421,9 +421,38 @@ def ring_unit(mol, core):
     return replaced_fused_unit(core) or von_baeyer_unit(core)
 
 
+def unnumbered_fused_unit(mol, core):
+    """The fusion name of a mancude system whose orientation is not settled.
+
+    Without hydrogenation, substituents or suffixes the name cites no peripheral
+    locant, so it holds for every numbering.
+    """
+    if nonstandard(core) or not ortho_fused(core):
+        return None
+    degree = Counter(i for edge in core.edges for i in edge)
+    pi = ring_pi_atoms(mol, core)
+    if pi < {i for i in core.atoms if core.bonding[i] > degree[i]}:
+        return None
+    # A ring of alternating bonds without aromaticity has two forms, and the name
+    # does not say which one is meant.
+    if any(pi.issuperset(ring) and len(ring) % 2 == 0
+           and not all(mol.GetAtomWithIdx(i).GetIsAromatic() for i in ring) for ring in _small_rings(core)):
+        return None
+    if set(core.numbers.values()) == {6}:
+        from rdkit import Chem
+        from .polynaphthylenes import polynaphthylene_decision
+        if polynaphthylene_decision(mol, Chem, mol.GetRingInfo().AtomRings()):
+            return None
+    name = _fusion_name(core)
+    if not name:
+        return None
+    row = tuple((i, str(k + 1)) for k, i in enumerate(core.atoms))
+    return Unit(name, True, (row,), False, 'fused', len(core.edges) - len(core.atoms) + 1, vague=frozenset(core.atoms))
+
+
 def replaced_fused_unit(core):
     """P-25.5.1: a fused carbocycle with 'a' prefixes when no fusion name of the heterocycle exists."""
-    if all(number == 6 for number in core.numbers.values()) or _has_fusion_name(core):
+    if all(number == 6 for number in core.numbers.values()) or _fusion_name(core):
         return None
     unit = fused_unit(CoreGraph(core.atoms, dict.fromkeys(core.atoms, 6), dict.fromkeys(core.atoms, 4), core.edges))
     if unit is None:
@@ -438,15 +467,16 @@ def replaced_fused_unit(core):
                    marks=tuple(nonstandard(core)))
 
 
-def _has_fusion_name(core):
-    """Whether the heterocycle has a fusion name, numbered here or not."""
+def _fusion_name(core):
+    """The fusion name of a system, numbered here or not, or ''."""
     from .fusion_names import fusion_name
 
     position = {i: k for k, i in enumerate(core.atoms)}
     faces = tuple(frozenset(position[i] for i in ring) for ring in _small_rings(core))
     edges = tuple((position[a], position[b]) for a, b in core.edges)
-    return len(faces) == len(edges) - len(position) + 1 and bool(
-        fusion_name(tuple(core.numbers[i] for i in core.atoms), edges, faces))
+    if len(faces) != len(edges) - len(position) + 1:
+        return ''
+    return fusion_name(tuple(core.numbers[i] for i in core.atoms), edges, faces)
 
 
 def ortho_fused(core):

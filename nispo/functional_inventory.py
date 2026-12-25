@@ -946,6 +946,10 @@ def _inventory_build(mol, *, extended=False, subordinate_thioxo=()):
                                     for n in single_n))):
                     return FunctionalInventory(tuple(groups), False)
                 kind = "urea"
+                if all(n.IsInRing() for n in single_n):
+                    # P-64.3.2: with both nitrogens in rings no urea remains; the
+                    # carbonyl is a pseudoketone between two ring substituents.
+                    kind, owner = "pseudoketone", single_n[1].GetIdx()
             elif len(single_n) == 1:
                 if nitrogen.IsInRing():
                     kind = "pseudoketone"

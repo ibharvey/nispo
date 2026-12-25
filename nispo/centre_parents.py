@@ -247,12 +247,30 @@ def _neutral_charge_groups(mol):
     return out
 
 
+def _configuration(mol, Chem):
+    """{atoms of the unit: descriptor}, assigned on the whole graph."""
+    from .stereochemistry import assigned_atom_stereochemistry, assigned_bond_stereochemistry
+    tagged = [a.GetIdx() for a in mol.GetAtoms() if int(a.GetChiralTag())]
+    double = [b for b in mol.GetBonds() if int(b.GetStereo()) > 1]
+    if not tagged and not double:
+        return {}
+    labels = {frozenset((i,)): label for i, label in assigned_atom_stereochemistry(
+        mol, Chem, include_pseudo=True)}
+    labels.update((frozenset((a, b)), label)
+                  for a, b, label in assigned_bond_stereochemistry(mol, Chem))
+    if len(labels) != len(tagged) + len(double):
+        raise Declined
+    return labels
+
+
 # ---------------------------------------------------------------- the engine
 
 
 class Namer:
-    def __init__(self, mol, Chem, exchanged=()):
+    def __init__(self, mol, Chem, exchanged=(), labels=None):
         self.mol, self.Chem = mol, Chem
+        # CIP descriptors of the whole ion: single atoms, and double bonds.
+        self.labels = _configuration(mol, Chem) if labels is None else labels
         self.kek = Chem.Mol(mol)
         Chem.Kekulize(self.kek, clearAromaticFlags=True)
         self.neighbours = {a.GetIdx(): tuple(n.GetIdx() for n in a.GetNeighbors())
@@ -302,7 +320,7 @@ class Namer:
                 mol = copy.GetMol()
                 try:
                     Chem.SanitizeMol(mol)
-                    out.append((key, Namer(mol, Chem, (*exchanged, key))))
+                    out.append((key, Namer(mol, Chem, (*exchanged, key), self.labels)))
                 except (Declined, ValueError, RuntimeError):
                     continue
         return out
@@ -415,6 +433,8 @@ class Namer:
     def name(self):
         scope = frozenset(range(self.mol.GetNumAtoms()))
         kinds = {c.kind for c in self.centres.values()}
+        if self.labels:
+            return self._configured_name(scope, kinds)
         principal = ('radical' if 'radical' in kinds else
                      'anion' if 'anion' in kinds else 'cation')
         if principal != 'radical':
@@ -451,6 +471,47 @@ class Namer:
             if ring <= group[0].atoms:
                 rows += other._rows(scope, None, frozenset(group[0].atoms), len(group[0].suffixes))
         return min(rows)[1]
+
+    def _configured_name(self, scope, kinds):
+        """The name of one parent with its CIP descriptors."""
+        if 'radical' in kinds:
+            raise Declined
+        principal = 'anion' if 'anion' in kinds else 'cation'
+        self._decline_functional_class_dipoles()
+        rows = []
+        for candidate in self.candidates(scope):
+            key = self.seniority(candidate, principal)
+            if key is not None:
+                rows.append((key, candidate))
+        if not rows:
+            raise Declined
+        best = min(key for key, _ in rows)
+        group = [c for key, c in rows if key == best]
+        cores = {c.owned for c in group}
+        if len(cores) > 1 and any(not any(c & other for other in cores if other != c)
+                                  for c in cores):
+            raise Declined      # a multiplied parent needs one descriptor set per unit
+        rows = [self.render(c, None) for c in group]
+        for ring, other in self.alternatives:
+            if ring <= group[0].atoms:
+                rows += other._rows(scope, None, frozenset(group[0].atoms), len(group[0].suffixes))
+        return min(rows)[1]
+
+    def _descriptors(self, atoms, locants, blocked):
+        """[(locant, descriptor)] of the configured units of one parent; a
+        double bond to a substituent belongs to the parent atom."""
+        found = []
+        for unit, label in self.labels.items():
+            inside = [i for i in unit if i in atoms]
+            if not inside or len(unit) == 2 and blocked in unit:
+                continue
+            if any(i not in locants for i in inside):
+                raise Declined
+            found.append((min((locants[i] for i in inside), key=_loc_key), label))
+        return sorted(found, key=lambda pair: _loc_key(pair[0]))
+
+    def _configured(self, scope):
+        return any(unit <= scope for unit in self.labels)
 
     def _hydrazidium(self):
         """P-73.1.2.1: a cation centred on the terminal nitrogen atom of an
@@ -1090,11 +1151,12 @@ class Namer:
             return 2 * _matching(rest) == len(rest)
         sites = {i for i in demanding if self._loses_hydrogen(i, root)}
         if indicated == 1:
-            # The indicated hydrogen goes to the atom losing hydrogen, or else
-            # to the lowest locant; the other atoms are cited as hydro pairs.
+            # P-31.1.4.2.4: indicated hydrogen has the lowest locant, also where
+            # another saturated atom loses hydrogen: 2,3-dihydro-1H-inden-2-ide.
+            # The other atoms are cited as hydro pairs.
             if len(sites) > 1:
                 return
-            for place in sites or free:
+            for place in free:
                 if complete({place}):
                     yield Skeleton(**base, indicated=(loc(place),),
                                    hydro=_loc_list(map(loc, free - {place})))
@@ -1102,6 +1164,10 @@ class Namer:
         if indicated:
             return
         if len(sites) == 1:
+            if any(i in self.centres for i in free - sites):
+                # Added hydrogen serves one ending only, not -1-ium-4-ide.
+                yield Skeleton(**base, hydro=_loc_list(map(loc, free)))
+                return
             site = next(iter(sites))
             for partner in sorted(free - {site}):
                 if complete({site, partner}):
@@ -1447,6 +1513,18 @@ class Namer:
                 prefixes.append((where, self.prefix(n, i)))
         text = self._assemble(skeleton, ops, orders, candidate.suffixes, suffix_locants,
                               prefixes, atoms, root, link is not None)
+        configuration = []
+        if self.labels:
+            if any(unit & owned - set(atoms) for unit in self.labels):
+                raise Declined      # configured nitrogen or acid suffixes
+            configuration = self._descriptors(atoms, locants, blocked)
+            if configuration:
+                if skeleton.kind == 'mono' or not skeleton.numbered:
+                    if len(configuration) > 1:
+                        raise Declined
+                    text = f'({configuration[0][1]})-{text}'
+                else:
+                    text = '(' + ','.join(w + d for w, d in configuration) + ')-' + text
         centres = [l for k in ops for l in ops[k]]
         key = (_set_key(skeleton.indicated), _set_key(centres), _set_key(ops['yl']),
                _set_key(ops['ide'] + ops['uide']), _set_key(ops['ide']), _set_key(ops['ylium']),
@@ -1456,12 +1534,14 @@ class Namer:
                -len(prefixes), _set_key(w for w, _ in prefixes),
                tuple(_loc_key(w) for w, _ in sorted(
                    prefixes, key=lambda p: (prefix_alphabetization_key(p[1]), _loc_key(p[0])))),
+               # P-31.1.4.3.4: lowest locants for R, r and Z.
+               _set_key(w for w, d in configuration if d in 'RrZ'),
                text)
         if root is not None:
             # P-29.3.2: a substituent chain is first the longest one.
             key = (skeleton.seniority, _set_key(ops['yl'])) + key
         if link is not None:
-            return key[:-4] + (_loc_key(locants[link[0]]),) + key[-4:], text, locants[link[0]]
+            return key[:-5] + (_loc_key(locants[link[0]]),) + key[-5:], text, locants[link[0]]
         return key, text
 
     def _assemble(self, skeleton, ops, orders, suffixes, suffix_locants, prefixes, atoms, root,
@@ -1621,6 +1701,8 @@ class Namer:
         scope = self.side(start, parent)
         order = self.order(start, parent)
         inside = {i for i in scope if i in self.centres}
+        if self.labels and self._configured(scope):
+            return self._configured_prefix(scope, start, parent, order, inside)
         if not inside:
             return self._neutral_prefix(scope, start, parent)
         self.depth += 1
@@ -1630,6 +1712,69 @@ class Namer:
             return self._ionic_prefix(scope, start, parent, order, inside)
         finally:
             self.depth -= 1
+
+    def _configured_prefix(self, scope, start, parent, order, inside):
+        """A branch with stereogenic units, all of them cited."""
+        root = (start, order, parent)
+        rows = []
+        if inside:
+            if self.centres.get(start) is not None and self.z(start) == 7:
+                raise Declined
+            if (self.centres.get(start) is None and self.z(start) in (8, 16)
+                    and start not in self.ring_atoms):
+                return self._ionic_prefix(scope, start, parent, order, inside)   # P-63.2.2: oxy
+            for candidate in self.candidates(scope, root):
+                rows.append(self.render(candidate, root))
+        elif self.z(start) == 6 and start not in self.ring_atoms and not self._acyl_carbon(start):
+            rows = [self.render(c, root) for c in self.chain_candidates(scope, root)]
+        if rows:
+            return min(rows)[1]
+        if inside:
+            raise Declined
+        acyl = self._configured_acyl(scope, start, parent, order)
+        if acyl:
+            return _preferred_prefix(acyl)
+        from .component_mapping import _general_branch_stereo_is_cited, mapped_branch
+        text, atoms = mapped_branch(self.mol, self.Chem, start, parent)
+        if (not text or atoms != scope or _REPLACEMENT.search(text)
+                or not _general_branch_stereo_is_cited(self.mol, self.Chem, atoms, text)):
+            raise Declined
+        return _preferred_prefix(text)
+
+    def _configured_acyl(self, scope, start, parent, order):
+        """P-65.1.7: a configured acyl group, by the name of its acid."""
+        from .centre_operations import _ACID_TO_ACYL, _engine_name
+        if order != 1 or start in self.ring_atoms or not self._acyl_carbon(start) or any(
+                self.z(n) in (7, 8) and self.order(start, n) == 1 for n in self.neighbours[start]
+                if n != parent):
+            return ''
+        Chem = self.Chem
+        graph = Chem.RWMol(self.mol)
+        cap = Chem.Atom(8)
+        cap.SetNumExplicitHs(1)
+        cap.SetNoImplicit(True)
+        graph.ReplaceAtom(parent, cap)
+        index = {}
+        for i in sorted(set(range(self.mol.GetNumAtoms())) - scope - {parent}, reverse=True):
+            graph.RemoveAtom(i)
+        for new, old in enumerate(sorted(scope | {parent})):
+            index[new] = old
+        acid = graph.GetMol()
+        try:
+            Chem.SanitizeMol(acid)
+            labels = _configuration(acid, Chem)
+        except (Declined, ValueError, RuntimeError):
+            return ''
+        # The hydroxy group must not change the descriptors of the ion.
+        if {frozenset(index[i] for i in unit): label for unit, label in labels.items()} != {
+                unit: label for unit, label in self.labels.items() if unit <= scope}:
+            return ''
+        name = _engine_name(acid)
+        for ending, acyl in _ACID_TO_ACYL:
+            if name.endswith(ending):
+                stem = name[:-len(ending)]
+                return '' if stem.endswith(('di', 'tri', 'tetra')) else stem + acyl
+        return ''
 
     def _neutral_prefix(self, scope, start, parent):
         from .component_mapping import mapped_branch

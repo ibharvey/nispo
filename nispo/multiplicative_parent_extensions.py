@@ -114,6 +114,16 @@ def unit(mol, Chem, atoms, root):
     rows = list(assembly_unit_skeletons(fragment, Chem, rings))
     if not rows or len({r[0] for r in rows}) != 1:
         return None
+    if not rows[0][5] and any(not a.GetIsAromatic() or a.GetAtomicNum() != 6 and a.GetTotalNumHs()
+                              for a in fragment.GetAtoms()):
+        # The row holds the bare mancude word, which must not hide hydro prefixes,
+        # endings or indicated hydrogen.
+        from .centre_operations import _engine_name
+        if _engine_name(fragment) != rows[0][0]:
+            from .multiplicative_units import _unit_name
+            # A ring nitrogen has no sulfonic acid to number from; a halogen marks the joint.
+            named = _unit_name(mol, Chem, atoms, root, mol.GetAtomWithIdx(root).GetAtomicNum() == 7)
+            return _RingUnit(identity, named[0], named[1]) if named else None
     locants = [dict(zip(r[1],r[2]))[local] for r in rows]
     if not all(s.isdigit() for s in locants):
         return None
@@ -135,7 +145,7 @@ def _assembly_name(parent, locant, bridge, count=2, *, mononuclear=False, stereo
         complex_parent = True
     if parent.endswith(('silane','phosphane','azane','sulfane','oxidane','hydroxylamine')):
         complex_parent = True
-    enclosed = complex_parent or numeral_stem or any(c.isdigit() or c in '()[]' for c in parent)
+    enclosed = complex_parent or numeral_stem or re.match(r'cyclo.*carboxamide$', parent) or any(c.isdigit() or c in '()[]' for c in parent)
     multiplier = {2:'bis', 3:'tris', 4:'tetrakis'}[count] if complex_parent else MULT[count]
     suffix = multiplier + (enclose_name_unit(parent) if enclosed else parent)
     simple = {'methylene', 'carbonyl', 'carbonothioyl', 'carbonoselenoyl',

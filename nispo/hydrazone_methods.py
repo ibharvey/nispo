@@ -276,6 +276,7 @@ def _linear_ylidene(mol, Chem, site):
     edge = isotope_graph.GetBondBetweenAtoms(c, site.imine_nitrogen)
     if edge is not None:
         edge.SetStereo(Chem.BondStereo.STEREONONE)
+        edge.ClearProp('_NispoShape')
         edge.SetBondDir(Chem.BondDir.NONE)
     component = MappedComponent(ylidene, tuple(mapping.items()), frozenset(mapping),
                                 systematic_parent=True)
@@ -423,6 +424,7 @@ def _azine_decision(mol, Chem, sites):
         edge = parent_graph.GetBondBetweenAtoms(item[4].carbon, item[4].imine_nitrogen)
         if edge is not None:
             edge.SetStereo(Chem.BondStereo.STEREONONE)
+            edge.ClearProp('_NispoShape')
             edge.SetBondDir(Chem.BondDir.NONE)
     original_cip = dict(assigned_atom_stereochemistry(
         mol, Chem, atom_order="idx", include_pseudo=True))
@@ -717,6 +719,10 @@ def hydrazone_decision(mol, Chem, *, sites=None):
             site.terminal_nitrogen: "2" if yloc_parent == "1" else "1",
             site.imine_nitrogen: yloc_parent,
         })
+        if len(branch_names) == 1 and not any(mol.GetAtomWithIdx(i).GetIsotope() for i in nmap):
+            # P-14.3.4: the ylidene group fills one nitrogen atom, so that the
+            # other prefix has one place only.
+            prefixes = [("", text) for _loc, text in prefixes]
     else:
         branch_roles = []
         # P-14.3.4.4: the two hydrazine sites are equivalent for a sole
@@ -738,6 +744,7 @@ def hydrazone_decision(mol, Chem, *, sites=None):
     edge = parent_graph.GetBondBetweenAtoms(site.carbon, site.imine_nitrogen)
     if edge is not None:
         edge.SetStereo(Chem.BondStereo.STEREONONE)
+        edge.ClearProp('_NispoShape')
         edge.SetBondDir(Chem.BondDir.NONE)
     from .stereochemistry import assigned_atom_stereochemistry
     original_cip = dict(assigned_atom_stereochemistry(

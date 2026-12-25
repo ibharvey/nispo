@@ -14,9 +14,9 @@ from itertools import combinations
 from .bluebook_ionic_acid_methods import _out, _plain
 from .branch_rules import collect_subtree
 from .constants import MULT, ROOTS
-from .formatting import enclose_name_unit, format_prefixes
+from .formatting import enclose_name_unit, format_prefixes, prefix_alphabetization_key
 from .heteroatom_hydrides import (
-    ACID, ALDEHYDE, AMIDE, AMINE, HYDRAZIDE, KETONE, NITRILE, OL, SULFINIC, _ALLOWED,
+    ACID, ALDEHYDE, AMIDE, AMINE, HYDRAZIDE, KETONE, NITRILE, OL, SULFINIC, SULFONIC, _ALLOWED,
     _CHALCOGENS, _ORDER, _STEM, _VALENCE, Group, _all_groups, _carbonyls, _foreign_acid, _order,
     _parent_word,
 )
@@ -67,6 +67,18 @@ def multiplicative_decision(mol, Chem):
         return None
 
 
+def linked_oxyamine_decision(mol, Chem):
+    """P-62.2.4, P-68.3.1.1: R2N-O-B...B-O-NR2 has two amines, which an 'a' chain would hide."""
+    if not _plain(mol, Chem, _ALLOWED):
+        return None
+    try:
+        cores = _oxyamine_units(mol, _all_groups(mol))
+        unit = _amine_unit_name(mol, Chem, cores[0][0]) if cores else ''
+        return _join(mol, Chem, cores, unit, 'N') if unit else None
+    except (_Declined, KeyError, IndexError):
+        return None
+
+
 # ---------------------------------------------------------------- parents
 
 
@@ -79,6 +91,9 @@ def _acid_units(mol, groups):
         if atom.GetAtomicNum() not in (5, 15, 33, 51) or atom.IsInRing():
             continue
         ends = [n for n in atom.GetNeighbors() if n.GetDegree() == 1]
+        if atom.GetTotalValence() == 3 and all(
+                n.GetAtomicNum() == 6 for n in atom.GetNeighbors()):
+            continue                    # a linking phosphanetriyl or boranetriyl group
         free = [n for n in ends if n.GetAtomicNum() == 8 and n.GetTotalNumHs()]
         if len(ends) != atom.GetDegree() - 1 or not free or any(
                 n.GetAtomicNum() != 8 for n in ends):
@@ -108,11 +123,36 @@ def _acid_unit_name(mol, Chem, core, _groups):
     return name if name.endswith(' acid') else ''
 
 
+def _oxyamine_units(mol, groups):
+    """Equal R2N- groups on the oxygen atoms of one linker, with no other amine or senior group."""
+    if len(groups) < 2 or any(g.rank[0] != AMINE for g in groups):
+        return None
+    nitrogens = {i for g in groups for i in g.nitrogens}
+    cores = []
+    for i in sorted(nitrogens):
+        atom = mol.GetAtomWithIdx(i)
+        oxygens = [n.GetIdx() for n in atom.GetNeighbors() if n.GetAtomicNum() == 8]
+        if len(oxygens) != 1 or atom.IsInRing() or any(
+                n.GetAtomicNum() not in (6, 8) for n in atom.GetNeighbors()):
+            return None
+        core = frozenset(collect_subtree(mol, i, oxygens[0]))
+        if len(core & nitrogens) != 1 or core == {i}:
+            return None
+        cores.append((core, []))
+    return cores if len(cores) > 1 else None
+
+
+def _amine_unit_name(mol, Chem, core):
+    from .modified_acid_prefixes import _named
+    name = _named(Chem.MolFragmentToSmiles(mol, sorted(core)))
+    return name if name.endswith(('amine', 'aniline')) and 'diamine' not in name else ''
+
+
 def _suffix_units(mol, groups):
     """[(core atoms, suffix groups)] of the parents that carry the senior class."""
     top = min(g.rank for g in groups)
     senior = [g for g in groups if g.rank == top]
-    if len(senior) < 2 or top[0] not in (ACID, AMIDE, HYDRAZIDE, NITRILE, ALDEHYDE, KETONE, OL, AMINE) or (
+    if len(senior) < 2 or top[0] not in (ACID, SULFONIC, AMIDE, HYDRAZIDE, NITRILE, ALDEHYDE, KETONE, OL, AMINE) or (
             top[0] == KETONE and _carbonyls(mol, {i for g in groups for i in (g.site, *g.atoms)})):
         return None
     if not _supported(mol, senior, top):
@@ -250,6 +290,13 @@ def _on_amide(mol, group):
             if n.GetIdx() not in group.atoms and n.GetIdx() != group.site and n.GetAtomicNum() > 1]
 
 
+def _joined_nitrogen(mol, group):
+    """An acyclic amide nitrogen atom next to a rarer element."""
+    return any(not mol.GetAtomWithIdx(i).IsInRing()
+               and mol.GetAtomWithIdx(j).GetAtomicNum() not in (6, 7, 8, 16)
+               for i, j in _on_amide(mol, group))
+
+
 def _supported(mol, senior, top, lone=False):
     if any(not g.word or mol.GetAtomWithIdx(g.site).GetAtomicNum() != 6 for g in senior):
         return False
@@ -261,6 +308,8 @@ def _supported(mol, senior, top, lone=False):
             mol.GetAtomWithIdx(j).GetAtomicNum() not in (6, 7, 8, 16)
             for _, j in _on_amide(mol, senior[0])):
         return True                 # N-(trimethylsilyl)acetamide
+    if not lone and top[0] == AMIDE and all(_joined_nitrogen(mol, g) for g in senior):
+        return True                 # N,N'-(dimethylsilanediyl)diacetamide
     return top[0] not in (AMIDE, HYDRAZIDE, AMINE) or not any(
         n.GetIdx() not in g.atoms and n.GetIdx() != g.site and n.GetAtomicNum() > 1
         for g in senior for i in g.nitrogens for n in mol.GetAtomWithIdx(i).GetNeighbors())
@@ -317,7 +366,7 @@ def _hydride_units(mol, ranks):
 # ---------------------------------------------------------------- joining
 
 
-def _join(mol, Chem, cores, acid=''):
+def _join(mol, Chem, cores, acid='', site=''):
     everything = {a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1}
     owned = {i: k for k, (core, _) in enumerate(cores) for i in core}
     rows, inside, links = [], set(), []
@@ -326,7 +375,7 @@ def _join(mol, Chem, cores, acid=''):
         for g in groups:
             own |= g.atoms
         link, pendants = None, []
-        for i in core:
+        for i in [*core, *(k for g in groups if len(groups) == 1 and _joined_nitrogen(mol, g) for k in g.nitrogens)]:
             for n in mol.GetAtomWithIdx(i).GetNeighbors():
                 j = n.GetIdx()
                 if j in own or n.GetAtomicNum() == 1:
@@ -346,14 +395,16 @@ def _join(mol, Chem, cores, acid=''):
         inside |= own
         links.append(link)
         rows.append((core, groups, link, pendants))
-    spelled = {('', acid, False, False) if acid else _unit_name(mol, Chem, *row) for row in rows}
+    plain_amine = bool(site and re.fullmatch(
+        rf"aniline|(?:cyclo)?(?:{'|'.join(ROOTS.values())})an(?:-\d+-)?amine", acid))
+    spelled = {(site, acid, False, plain_amine) if acid else _unit_name(mol, Chem, *row) for row in rows}
     if len(spelled) != 1:
         raise _Declined
     locant, unit, substituted, basic = spelled.pop()
     linker = everything - inside
     if any(j not in linker for _, j in links):
         raise _Declined
-    text, plain = _linker(mol, Chem, linker, links, not cores[0][1])
+    text, plain = _linker(mol, Chem, linker, links, not site and not cores[0][1])
     count = len(rows)
     multiplier = MULT[count] if basic and not substituted else _BIS[count]
     if multiplier in _BIS.values():
@@ -383,9 +434,9 @@ def _unit_name(mol, Chem, core, groups, link, pendants):
             if row is None:
                 raise _Declined
             prefixes.append((locants.get(i, 'N'), row[0]))
-        site = [int(locants[link[0]])] if link else []
+        site = [_place(locants.get(link[0], 'N'))] if link else []
         numbers = sorted(site + [_place(w) for w, _ in prefixes])
-        key = (sites, numbers, site, sorted((t, _place(w)) for w, t in prefixes))
+        key = (sites, numbers, site, sorted((prefix_alphabetization_key(t), _place(w)) for w, t in prefixes))
         if best is None or key < best[0]:
             best = key, locants, name, prefixes, basic
     if best is None:
@@ -394,16 +445,19 @@ def _unit_name(mol, Chem, core, groups, link, pendants):
     single = len(core) == 1 and all(w != 'N' for w, _ in prefixes)
     if link is None and not single:
         single = _one_place(mol, core, groups, name) and all(w != 'N' for w, _ in prefixes)
+    # P-31.1.4.3.4: one group in every free position of a hydride unit needs no locants.
+    full = (link is not None and not groups and len(core) > 1 and len({t for _, t in prefixes}) == 1
+            and len(prefixes) > 1 and not any(mol.GetAtomWithIdx(i).GetTotalNumHs() for i in core))
     text = ''
     if prefixes:
-        text = format_prefixes(prefixes, omit_locants=single, separate_unlocanted=single,
+        text = format_prefixes(prefixes, omit_locants=single or full, separate_unlocanted=single,
                                hierarchical_enclosures=True)
         text += '-' if name[0].isdigit() else ''
     if link is None:
         if not prefixes and len(groups) == 1 and (first.IsInRing() or len(core) < 3):
             name = name.replace('-1-', '')      # P-31.1.4.3.4
         return '', text + name, bool(prefixes), basic
-    return '' if single and not groups else locants[link[0]], text + name, bool(prefixes), basic
+    return '' if single and not groups else locants.get(link[0], 'N'), text + name, bool(prefixes), basic
 
 
 def _place(locant):

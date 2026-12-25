@@ -124,6 +124,21 @@ COMMON_MONATOMIC_CATIONS = {
     "Ag": "silver",
 }
 
+# Cations whose one usual charge is not cited; another charge is.
+_USUAL_CHARGE = {("Sb", 3), ("Bi", 3)}
+_NONMETALS = frozenset({1, 2, 5, 6, 7, 8, 9, 10, 14, 15, 16, 17, 18, 32, 33, 34, 35, 36, 52, 53, 54, 85, 86})
+
+
+def monatomic_metal_cation(atom) -> bool:
+    """A metal ion on its own. Its d or lone-pair electrons, which RDKit counts
+    as radical electrons, are not cited in the name of a salt."""
+    return atom.GetFormalCharge() > 0 and not atom.GetDegree() and atom.GetAtomicNum() not in _NONMETALS
+
+
+def has_radical_centre(mol) -> bool:
+    return any(a.GetNumRadicalElectrons() and not monatomic_metal_cation(a) for a in mol.GetAtoms())
+
+
 COMMON_SINGLE_ATOM_CATIONS = {
     ("N", 1, 4): "ammonium",
     ("O", 1, 3): "hydronium",
@@ -264,7 +279,28 @@ def common_single_atom_anion_name(mol) -> str | None:
         return "borohydride"
     if atom.GetSymbol() == "O" and atom.GetFormalCharge() < 0 and atom.GetTotalNumHs() > 0:
         return "hydroxide"
+    if atom.GetFormalCharge() == -1 and atom.GetTotalNumHs() == 1 and not atom.GetNumRadicalElectrons():
+        return {"S": "sulfanide", "Se": "selanide", "Te": "tellanide"}.get(atom.GetSymbol())
     return None
+
+
+# Metals with a Pauling electronegativity below 1.75, whose oxides and sulfides are salts.
+_ELECTROPOSITIVE = frozenset({3, 4, 11, 12, 13, 19, 20, 21, 22, 23, 24, 25, 30, 37, 38, 39, 40, 41, 48, 55, 56,
+                              *range(57, 73), 87, 88, *range(89, 104)})
+
+
+def chalcogenide_name(mol, partners=()) -> str | None:
+    """The dianion of a binary salt: sodium sulfide, calcium oxide.
+
+    Beside a more electronegative metal such as nickel the word oxide or sulfide
+    means a compound with M=O or M=S bonds, so the ion keeps its charge number.
+    """
+    if any(a.GetFormalCharge() > 0 and a.GetAtomicNum() not in _ELECTROPOSITIVE
+           for partner in partners for a in partner.GetAtoms()):
+        return None
+    if mol.GetNumAtoms() != 1 or mol.GetAtomWithIdx(0).GetFormalCharge() != -2:
+        return None
+    return {"O": "oxide", "S": "sulfide", "Se": "selenide", "Te": "telluride"}.get(mol.GetAtomWithIdx(0).GetSymbol())
 
 
 def single_atom_cation_name(mol, Chem) -> str | None:
@@ -283,6 +319,8 @@ def single_atom_cation_name(mol, Chem) -> str | None:
     if symbol in COMMON_MONATOMIC_CATIONS:
         return COMMON_MONATOMIC_CATIONS[symbol]
     element_name = Chem.GetPeriodicTable().GetElementName(atom.GetAtomicNum()).lower()
+    if (symbol, atom.GetFormalCharge()) in _USUAL_CHARGE:
+        return element_name
     return NameParts(parent=element_name, charge=f"({atom.GetFormalCharge()}+)").render()
 
 

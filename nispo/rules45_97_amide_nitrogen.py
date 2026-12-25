@@ -470,8 +470,55 @@ def isocyanato_nitramide(mol,Chem):
                 if atoms is None or atoms!=owned or not text:return None
             prefixes.append(('N',text));core.update(scope)
         if isocyanates and core==set(range(mol.GetNumAtoms())):
-            return _out(mol,format_prefixes(prefixes,hierarchical_enclosures=True)+'nitramide',(n.GetIdx(),),'P-58.3.2/P-67.1.4')
+            return _out(mol,format_prefixes(prefixes,hierarchical_enclosures=True,omit_locants=True,separate_unlocanted=True)+'nitramide',(n.GetIdx(),),'P-58.3.2/P-67.1.4')
     return None
+
+
+def pseudohalogen_polyazane(mol, Chem):
+    """Isocyanates are prefixes on hydrazine, triazane ... (P-61.8, P-68.3.1.4)."""
+    if not _ordinary_scope(mol, range(mol.GetNumAtoms())) or mol.GetRingInfo().NumRings() > 2:
+        return None
+    from .acyclic_parent_scope import citation_key
+    from .component_mapping import mapped_branch
+    groups = {row[0]: ({8: 'isocyanato', 16: 'isothiocyanato'}[mol.GetAtomWithIdx(row[2]).GetAtomicNum()], set(row))
+              for row in mol.GetSubstructMatches(Chem.MolFromSmarts('[NX2;$(N[NX3])]=C=[O,SX1]'))}
+    chain = {a.GetIdx() for a in iter_atoms(mol) if a.GetAtomicNum() == 7} - groups.keys()
+    if not groups or len(chain) < 2 or len(chain) not in ROOTS or any(
+            mol.GetAtomWithIdx(i).IsInRing() or mol.GetAtomWithIdx(i).GetTotalValence() != 3 for i in chain):
+        return None
+    inside = {i: [n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.GetIdx() in chain] for i in chain}
+    ends = [i for i in chain if len(inside[i]) == 1]
+    if len(ends) != 2 or any(len(row) > 2 or any(_order(mol, i, j) != 1 for j in row) for i, row in inside.items()):
+        return None
+    path = [ends[0]]
+    while len(path) < len(chain):
+        following = [i for i in inside[path[-1]] if i not in path]
+        if not following:
+            return None
+        path.append(following[0])
+    options, owned = [], set(chain)
+    prefixes = []
+    for place, i in enumerate(path, 1):
+        for atom in mol.GetAtomWithIdx(i).GetNeighbors():
+            j = atom.GetIdx()
+            if j in chain:
+                continue
+            text, scope = groups.get(j) or mapped_branch(mol, Chem, j, i)
+            if not text or owned & set(scope) or j not in groups and any(
+                    mol.GetAtomWithIdx(k).GetAtomicNum() not in {6, 9, 17, 35, 53} for k in scope):
+                return None
+            owned |= set(scope)
+            prefixes.append((place, text))
+    if owned != set(range(mol.GetNumAtoms())):
+        return None
+    for turn in (False, True):
+        rows = [(str(len(path) + 1 - place if turn else place), text) for place, text in prefixes]
+        options.append((sorted(int(place) for place, _text in rows), citation_key(rows), rows))
+    rows = min(options)[2]
+    lone = len(path) == 2 and len(rows) == 1
+    parent = 'hydrazine' if len(path) == 2 else MULT[len(path)] + 'zane' if len(path) > 3 else 'triazane'
+    return _out(mol, format_prefixes(rows, hierarchical_enclosures=True, omit_locants=lone) + parent,
+                tuple(path), 'P-61.8/P-68.3.1.4.1')
 
 
 def imido_polycarbonic_acid(mol,Chem):
@@ -736,6 +783,7 @@ def select(mol,Chem,numbers):
     if not numbers[7]:return None
     producers=[]
     if numbers[7]>=3 and numbers[8]>=3:producers.append(isocyanato_nitramide)
+    if numbers[7]>=3 and (numbers[8] or numbers[16]):producers.append(pseudohalogen_polyazane)
     if numbers[7] and numbers[8]>=2 and numbers[6]>=2:producers.append(imido_polycarbonic_acid)
     if numbers[7]>=3 and numbers[16]:producers.append(sulfinohydrazonamide)
     if numbers[7]>=4 and numbers[8]>=1:producers.extend((carbamimidoyl_urea,equivalent_amide_assembly))

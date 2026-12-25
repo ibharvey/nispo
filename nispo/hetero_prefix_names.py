@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from .amine_oxide_names import _nested, _run, marker_left
+from .amine_oxide_names import _nested, _run, fused_marker, marker_left
 from .formatting import format_prefixes
 from .modified_acid_names import arm_text, order, split_prefixes
 from .naming_methods import MethodDecision
@@ -265,6 +265,8 @@ def _marked_name(mol, Chem, found, acids):
         return ''
     lead = name.split(' ', 1)[0] + ' ' if name.endswith('ate') and ' ' in name else ''
     back = {word: text for text, (_number, word) in words.items()}
+    if fused_marker(name, back):
+        return ''
     if any(word in lead or word in split[1] for word in back) and split[0]:
         return ''
     if not split[0]:

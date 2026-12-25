@@ -961,7 +961,8 @@ def heteropolycyclic_hydride(mol,Chem):
     substituents, then P-44 compares the distinct physical parents. Alternative
     fused vocabulary never competes against retained vocabulary by name score.
     """
-    if mol.GetStereoGroups() or any(a.GetFormalCharge() or a.GetNumRadicalElectrons()
+    from .ring_parents import nitro_charge
+    if mol.GetStereoGroups() or any(a.GetFormalCharge() and not nitro_charge(a) or a.GetNumRadicalElectrons()
             or int(a.GetChiralTag()) and a.GetAtomicNum()!=6 for a in iter_atoms(mol)):return None
     systems=ring_systems(mol)
     if not systems:return None

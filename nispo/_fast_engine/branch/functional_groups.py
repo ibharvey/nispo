@@ -1607,6 +1607,8 @@ def _retained_aminoacyl_prefix(
     sidechain = ""
     if sidechains:
         sidechain = branch_prefix(mol, sidechains[0], alpha_idx) or substituent_from_root(mol, sidechains[0], alpha_idx)
+        if not sidechain:
+            return ""  # an unnamed side chain is not the hydrogen of glycine
     if sidechain in {"t-butyl", "tert-butyl"} and not upstream and alpha.GetTotalNumHs() == 1:
         # This amino acid uses its systematic acyl parent (P-103.1.1.3).
         if alpha.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED:

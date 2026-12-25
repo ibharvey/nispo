@@ -5,6 +5,7 @@ locant.  This module proves that condition from the mapped two-carbon acid
 component; it does not infer it from the rendered parent text alone.
 """
 
+import re
 from dataclasses import dataclass, replace
 
 
@@ -300,6 +301,12 @@ def _retained_prefix_nature(mol, Chem, root, atoms, text, host, inventory,
 
     atom = mol.GetAtomWithIdx(root)
     element = atom.GetAtomicNum()
+    if element in {8, 15, 16, 34, 52} and any(
+            n.GetAtomicNum() == element for n in atom.GetNeighbors()):
+        from .heteroatom_prefixes import hydride_run_prefix
+        if hydride_run_prefix(mol, Chem, root, host) == text:
+            simple = re.fullmatch('(?:di|tri|tetra|penta|hexa|hepta|octa|nona)(?:sulfan|selan|tellan)yl', text)
+            return ('simple' if simple else 'compound'), ('P-68.4.1.1', 'P-16.5.1.3.2'), text
     if element == 6:
         nitriles = [group for group in inventory.groups
                     if group.kind == 'nitrile' and group.center == root

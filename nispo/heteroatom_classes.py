@@ -16,6 +16,12 @@ def select(mol, Chem):
     numbers = Counter(a.GetAtomicNum() for a in iter_atoms(mol))
     if not numbers.keys() - {1, 6}:
         return None
+    if numbers[7] > 1 and numbers[8] > 1 and any(numbers[z] for z in (5, 14, 32)) and not (
+            numbers.keys() - {1, 5, 6, 7, 8, 14, 32}):
+        from .heteroatom_multiplicative import linked_oxyamine_decision
+        decision = linked_oxyamine_decision(mol, Chem)
+        if decision is not None:
+            return decision
     from .heterochain_parents import may_apply as may_be_chain
     if may_be_chain(mol):
         from .heterochain_parents import heterochain_decision
@@ -23,6 +29,11 @@ def select(mol, Chem):
         if decision is not None:
             return decision
     from .heteroatom_multiplicative import may_apply as may_multiply
+    if numbers[7] >= 5:
+        from .carbonic_nitrogen_names import hydrazidine_decision
+        decision = hydrazidine_decision(mol, Chem)
+        if decision is not None:
+            return decision
     if may_multiply(mol, numbers):
         from .heteroatom_multiplicative import multiplicative_decision
         decision = multiplicative_decision(mol, Chem)
@@ -51,8 +62,9 @@ def select(mol, Chem):
             if decision is not None:
                 return decision
     if _may_be_hydride(mol, numbers):
-        from .heteroatom_hydrides import hydride_decision, hydride_suffix_decision
-        decision = hydride_suffix_decision(mol, Chem) or hydride_decision(mol, Chem)
+        from .heteroatom_hydrides import hydrazine_decision, hydride_decision, hydride_suffix_decision
+        decision = (hydride_suffix_decision(mol, Chem) or hydride_decision(mol, Chem)
+                    or hydrazine_decision(mol, Chem))
         if decision is not None:
             return decision
     if numbers.keys() - {1, 6, 7, 8, 9, 16, 17, 35, 53} or (

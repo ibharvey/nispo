@@ -75,13 +75,11 @@ def _scope_is_admitted(mol, root, attachment, atoms):
                 if n.GetIdx() in carbon_scope and idx < n.GetIdx())
     if edges != len(carbon_scope) - 1:
         return None
-    # Only specified tetrahedral carbon configurations are in scope. In
-    # particular, do not turn an unspecified potentially stereogenic center
-    # into an assumed S/non-R descriptor.
+    # Only tetrahedral carbon configurations are in scope.
     for feature in Chem.FindPotentialStereo(mol):
         if feature.type == Chem.StereoType.Atom_Tetrahedral and feature.centeredOn in carbon_scope:
-            atom = mol.GetAtomWithIdx(feature.centeredOn)
-            if atom.GetAtomicNum() != 6 or atom.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED:
+            # An unspecified centre stays implicit and has no part in the ranking.
+            if mol.GetAtomWithIdx(feature.centeredOn).GetAtomicNum() != 6:
                 return None
         elif feature.type == Chem.StereoType.Bond_Double:
             bond = mol.GetBondWithIdx(feature.centeredOn)
@@ -176,7 +174,7 @@ def _candidate(mol, path, scope, carbon_scope, method, assigned):
         method, path, locants, len(modified), tuple(sorted(path_profile.items(), reverse=True)),
         modified_side_groups, tuple(sorted(side_profile.items(), reverse=True)),
         sum(d == "R" for d in descriptors.values()),
-        isotope_locants, tuple(sorted(isotope_labels)), stereo_numbering)
+        isotope_locants, isotope_seniority, stereo_numbering)
 
 
 def _rank(candidates):

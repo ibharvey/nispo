@@ -205,6 +205,31 @@ def _organogermane(mol, Chem, numbers):
     return name.removesuffix('silane') + word if name.endswith('silane') and name.count('sil') == 1 else ''
 
 
+def _halogen_imine(mol, Chem, numbers):
+    """P-62.3.1.3, P-62.6: an N-halogen imine and its N-oxide.
+
+    The halogen takes the place of the hydroxy group of an N-hydroxy imine."""
+    sites = mol.GetSubstructMatches(Chem.MolFromSmarts('[#6]=[N;!R;D2,$([N+]-[O-;D1])]-[F,Cl,Br,I]'))
+    charges = sum(bool(a.GetFormalCharge()) for a in mol.GetAtoms())
+    if len(sites) != 1:
+        return ''
+    _carbon, nitrogen, halogen = sites[0]
+    word = {9: 'fluoro', 17: 'chloro', 35: 'bromo', 53: 'iodo'}[mol.GetAtomWithIdx(halogen).GetAtomicNum()]
+    copy, oxide = Chem.RWMol(mol), mol.GetAtomWithIdx(nitrogen).GetFormalCharge() == 1
+    if charges != 2 * oxide:
+        return ''
+    copy.GetAtomWithIdx(halogen).SetAtomicNum(8)
+    if oxide:
+        copy.GetAtomWithIdx(nitrogen).SetFormalCharge(0)
+        _without(copy, [n.GetIdx() for n in mol.GetAtomWithIdx(nitrogen).GetNeighbors() if n.GetFormalCharge()])
+    name = _related_name(copy, Chem)
+    if not name.endswith('imine') or ' ' in name or name.count('N-hydroxy') != 1 or name.count('hydroxy') != 1:
+        return ''
+    geometry = re.match(r'(?:\([\dEZ,]+\)-)?', name)[0]
+    name = _swap_word(name[len(geometry):], 'hydroxy', word)
+    return geometry + name + (' N-oxide' if oxide else '') if name else ''
+
+
 _ROUTES = (
     (lambda n: n[7] and n[6] + n[14], _pseudohalide, 'P-61.8/P-61.9'),
     (lambda n: n[34] + n[52] == 1 and n[8] >= 2, _chalcogen_acid, 'P-65.3.1'),
@@ -214,6 +239,7 @@ _ROUTES = (
     (lambda n: n[8] + n[16] and n[7] + n[8] + n[16] > 1, _diaryl_ketone, 'P-64.2.2.1/P-64.3'),
     (lambda n: n[16] and not n[8], _thioketone, 'P-64.3'),
     (lambda n: n[32] + n[50] + n[82] == 1, _organogermane, 'P-68.2'),
+    (lambda n: n[7] and n[9] + n[17] + n[35] + n[53], _halogen_imine, 'P-62.3.1.3/P-62.6'),
 )
 
 
@@ -221,10 +247,14 @@ def stand_in_decision(mol, Chem, numbers):
     routes = [row for row in _ROUTES if row[0](numbers)]
     if (not routes or mol.GetNumHeavyAtoms() > 70 or mol.GetStereoGroups()
             or any(a.GetNumRadicalElectrons() or a.GetIsotope() or int(a.GetChiralTag()) for a in mol.GetAtoms())
-            or any(int(b.GetStereo()) > 1 for b in mol.GetBonds()) or len(Chem.GetMolFrags(mol)) != 1):
+            or len(Chem.GetMolFrags(mol)) != 1):
         return None
+    if any(int(b.GetStereo()) > 1 for b in mol.GetBonds()):
+        # A halogen and a hydroxy group both rank above the lone pair of the imine.
+        routes = [] if any(a.GetFormalCharge() for a in mol.GetAtoms()) else [
+            row for row in routes if row[1] is _halogen_imine]
     if any(a.GetFormalCharge() for a in mol.GetAtoms()):
-        routes = [row for row in routes if row[1] is _pseudohalide]
+        routes = [row for row in routes if row[1] in (_pseudohalide, _halogen_imine)]
     for _gate, route, rule in routes:
         name = route(mol, Chem, numbers)
         if name:

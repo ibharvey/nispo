@@ -48,7 +48,8 @@ def binary_ionic_assembly(fragments,Chem,engine,*,source_atom_maps=None,
     fragments=tuple(fragments)
     charges=[sum(a.GetFormalCharge() for a in f.GetAtoms()) for f in fragments]
     if not charges or any(not charge for charge in charges) or sum(charges)!=0:return None
-    if any(a.GetNumRadicalElectrons() for f in fragments for a in f.GetAtoms()):return None
+    from .fragment_rules import has_radical_centre
+    if any(has_radical_centre(f) for f in fragments):return None
     scoped_local_ids=source_atom_maps is None
     if scoped_local_ids:
         # Direct component callers do not have a source-molecule map. Keep
@@ -78,7 +79,7 @@ def binary_ionic_assembly(fragments,Chem,engine,*,source_atom_maps=None,
         expected_source_atom_ids=frozenset().union(*source_atom_sets)
     else:
         expected_source_atom_ids=frozenset(expected_source_atom_ids)
-    from .fragment_rules import (single_atom_cation_name,single_atom_halide_anion_name,
+    from .fragment_rules import (chalcogenide_name,single_atom_cation_name,single_atom_halide_anion_name,
         common_single_atom_anion_name,common_polyatomic_fragment_name,simple_fragment_name)
     components=[]
     evidence=[]
@@ -179,7 +180,7 @@ def binary_ionic_assembly(fragments,Chem,engine,*,source_atom_maps=None,
             name=(typed.name if typed is not None else '') or (labelled_formate.name if labelled_formate else '') or (
                   hydride_anion.name if hydride_anion is not None else '') or (
                   partial_carboxylate_name(fragment,Chem) or single_atom_halide_anion_name(fragment)
-                  or common_single_atom_anion_name(fragment) or common_polyatomic_fragment_name(fragment,Chem))
+                  or common_single_atom_anion_name(fragment) or chalcogenide_name(fragment,fragments) or common_polyatomic_fragment_name(fragment,Chem))
         name=name or engine.name(fragment)
         if not name:return None
         identity_graph=Chem.Mol(fragment)

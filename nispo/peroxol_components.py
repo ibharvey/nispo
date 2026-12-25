@@ -84,6 +84,7 @@ def recognize_peroxols(mol):
                 or not _ordinary_chalcogen(proximal, x)
                 or not _ordinary_chalcogen(terminal, y)
                 or terminal.GetDegree() != 1
+                or proximal.GetTotalValence() != 2 or terminal.GetTotalValence() != 2
                 or not _single(mol, h, p) or not _single(mol, p, t)
                 or terminal.GetTotalNumHs(includeNeighbors=True) != 1
                 or host.GetFormalCharge() or host.GetNumRadicalElectrons()):
@@ -335,10 +336,10 @@ def peroxol_ending(mol, Chem, parent, groups, locants, *, parent_atoms=(),
         return "", frozenset()
     omit_single_locant = (
         len(groups) == 1 and len(locants) == 1
-        and peroxol_locant_omission_proven(
+        and (len(parent_atoms) == 1 and not force_locants or peroxol_locant_omission_proven(
             mol, Chem, groups, parent_atoms, allow_ring=allow_ring_omission,
             force_locants=force_locants,
-        )
+        ))
     )
     site_type = next(iter(site_types))
     if site_type == "OOH":
@@ -542,6 +543,8 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                 local_isotope_atoms=suffix_owned,
                 prefix_branch_ownership=ylidene_ownership(
                     mol, Chem, carbon_mapping, prefixes, mapped_branch),
+                # P-14.3.4.1: every prefix is on the single carbon atom.
+                prefix_mode='unlocanted' if len(seq) == 1 else 'locanted',
             ))
             if not name or len(name) > 260:
                 continue

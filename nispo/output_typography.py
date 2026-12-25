@@ -105,6 +105,8 @@ def _unwrap_first_simple_prefixes(name):
     def keep_or_drop(match):
         if match[1] not in _SIMPLE or not _FIRST_POSITION.search(name[:match.start()]):
             return match[0]
+        if match[1] == "hydroperoxy" and not match.start():
+            return match[0]     # P-16.5.1.1: hydro and peroxy, with no locant to set them off
         return match[1]
 
     new = _ENCLOSED_SIMPLE.sub(keep_or_drop, enclosed) if "(" in enclosed else enclosed

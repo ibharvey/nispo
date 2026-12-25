@@ -213,6 +213,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
                 bond = decoration_mol.GetBondBetweenAtoms(center, site["nitrogen"])
                 if bond is not None:
                     bond.SetStereo(Chem.BondStereo.STEREONONE)
+                    bond.ClearProp('_NispoShape')
             original_stereo = dict(assigned_atom_stereochemistry(
                 mol, Chem, atom_order="idx", include_pseudo=True,
             ))

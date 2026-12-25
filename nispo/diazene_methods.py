@@ -228,6 +228,7 @@ def diazene_decision(mol, Chem):
     copy = Chem.Mol(mol)
     copied_bond = copy.GetBondBetweenAtoms(n1, n2)
     copied_bond.SetStereo(Chem.BondStereo.STEREONONE)
+    copied_bond.ClearProp('_NispoShape')
     copied_bond.SetBondDir(Chem.BondDir.NONE)
     core_text = decorate_component(copy, Chem, component)
     if not core_text:

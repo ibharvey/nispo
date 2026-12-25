@@ -330,40 +330,6 @@ def mapped_carbamoyl_linker(mol, Chem, root, host, names):
     return text, scope
 
 
-def mapped_carbamoylmethoxy(mol, Chem, root, host, scope):
-    """Bind a carbamoyl group through a source O–CH2 cut."""
-    oxygen = mol.GetAtomWithIdx(root)
-    if (oxygen.GetDegree() != 2 or oxygen.IsInRing() or oxygen.GetFormalCharge()
-            or oxygen.GetIsotope() or oxygen.GetNumRadicalElectrons()
-            or any(b.GetBondTypeAsDouble() != 1 for b in oxygen.GetBonds())):
-        return None
-    methylene = next(a for a in oxygen.GetNeighbors() if a.GetIdx() != host)
-    if (methylene.GetAtomicNum() != 6 or methylene.GetDegree() != 2 or methylene.IsInRing()
-            or methylene.GetTotalNumHs() != 2 or methylene.GetIsotope()
-            or methylene.GetFormalCharge()):
-        return None
-    linker = methylene.GetIdx()
-    acyl = next(a for a in methylene.GetNeighbors() if a.GetIdx() != root)
-    if acyl.GetAtomicNum() != 6 or acyl.IsInRing() or acyl.GetDegree() != 3:
-        return None
-    nitrogen = [a.GetIdx() for a in acyl.GetNeighbors() if a.GetAtomicNum() == 7]
-    if len(nitrogen) != 1:
-        return None
-    child = acyl.GetIdx()
-    mapped = mapped_n_substituted_carbamoyl(mol, Chem, child, linker, nitrogen[0])
-    if mapped is None or mapped[1] != scope - {root, linker}:
-        return None
-    from .component_mapping import mapped_branch_ring_atoms
-    from .formatting import enclose_name_unit
-
-    carbamoyl, atoms = mapped
-    prefix = carbamoyl if carbamoyl == 'carbamoyl' else enclose_name_unit(carbamoyl)
-    text = prefix + 'methoxy'
-    rings = mapped_branch_ring_atoms(mol, Chem, child, linker, carbamoyl, atoms)
-    _record_carbamoyl_construction(mol, Chem, root, host, text, scope, rings)
-    return text, scope
-
-
 def preferred_carbamoyl_prefix(mol, root, host, emitted, owned):
     """Qualify a legacy branch token with its exact original neutral graph.
 

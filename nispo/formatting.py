@@ -169,8 +169,9 @@ def alkyl_to_alkoxy(name: str) -> str:
         return retained[name]
     if name in {"nitroso", "nitro", "cyano"}:
         return name + "oxy"  # simple prefixes: nitrosooxy, nitrooxy, cyanooxy
-    if re.fullmatch(r"[1-4](?:,[1-4])*-.*[a-z)\]}](?<!cyclo)(?<!iso)(?<!neo)(?<!a)(?<!tert)(?<!sec)-?(?:prop|but)yl", name):
-        return re.sub("-(?=(?:prop|but)yl$)", "", name)[:-2] + "oxy"  # P-63.2.2.2: propoxy and butoxy are retained with full substitution.
+    if re.fullmatch(r"[1-4](?:,[1-4])*-.*[a-z)\]}](?<!cyclo)(?<!iso)(?<!neo)(?<!a)(?<!tert)(?<!sec)-?"
+                    r"(?:(?<!m)eth|prop|but)yl", name):
+        return re.sub("-(?=(?:eth|prop|but)yl$)", "", name)[:-2] + "oxy"  # P-63.2.2.2: ethoxy, propoxy and butoxy are retained with full substitution.
     for suffix, oxy_suffix in (("methyl", "methoxy"), ("ethyl", "ethoxy")):
         if name.endswith(suffix) and _safe_substituted_alkoxy_stem(name[: -len(suffix)]):
             return name[: -len(suffix)] + oxy_suffix
@@ -382,7 +383,8 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
             else:
                 parts.append(f"{locator}{name}")
         elif (omit_locants and name.endswith(("amino", "sulfanyl", "selanyl", "tellanyl"))
-              and name not in {"amino", "sulfanyl", "selanyl", "tellanyl"}):
+              and name not in {"amino", "sulfanyl", "selanyl", "tellanyl"}
+              and not _HYDRIDE_RUN.fullmatch(name)):
             # Without explicit locants, dimethylamino and dimethylsulfanyl
             # describe substitution at N/S rather than two complete groups.
             parts.append(f"{MULT.get(len(locs), '')}({name})")
@@ -427,6 +429,16 @@ def multiply_component(name: str, count: int, *, nature: str | None = None) -> s
     return format_prefixes([("", name)] * count, omit_locants=True)
 
 
+_BRACKETED_NUCLIDE = re.compile(r"\[\d+[A-Z][a-z]?\d*\](?=[a-z])")
+_OXOSULFUR_LIGAND = re.compile(r"(?<![a-z])(" + "|".join(sorted(ROOTS.values(), key=len, reverse=True))
+                               + r"|phen)yl(?=sulf[io]nyl)")
+
+
+def _oxosulfur_hydride(match):
+    """P-65.3.2.2.2: methylsulfinyl is cited as methanesulfinyl, and sorted so."""
+    return "benzene" if match[1] == "phen" else match[1] + "ane"
+
+
 @lru_cache(maxsize=32768)
 def prefix_alphabetization_key(name: str) -> tuple:
     """Order prefix units by P-14.5, before inserting outer multipliers.
@@ -436,7 +448,8 @@ def prefix_alphabetization_key(name: str) -> tuple:
     italic structural terms only break a tie between the Roman letters.
     """
     text = _ISOTOPE_DESCRIPTOR.sub('', name)
-    text = re.sub(r"\((?:\d*[RSZErs](?:\*)?)(?:,\d*[RSZErs](?:\*)?)*\)-?", "", text)
+    text = _BRACKETED_NUCLIDE.sub('', _OXOSULFUR_LIGAND.sub(_oxosulfur_hydride, text))
+    text = _STEREO_DESCRIPTORS.sub("", text)
     text = re.sub(r"\((?:\d+-)?\d+[A-Z][a-z]?\d*\)-?", "", text)
     text = re.sub(r"(?:lambda|delta)\d+", "", text)
     # Indicated hydrogen in e.g. 1H-1,2,3-triazol is italic (P-16.6.3).
@@ -450,14 +463,21 @@ def prefix_alphabetization_key(name: str) -> tuple:
     text = re.sub(r"(?<![a-z])(?:tert|sec|t|as|s)-", "", text)
     letters = re.sub(r"[^a-zA-Z]", "", text).lower()
     locants = tuple(int(loc) for loc in re.findall(r"\d+", text))
-    return letters, italic, locants, _configuration_order(name)
+    # P-14.5.2: amino(methyl)silyl goes before (aminomethyl)silyl.
+    order = _configuration_order(name)
+    return letters, italic, locants, "~" + order if re.match(r"[(\[{]+[a-z]", name) else order
 
 
+_STEREO_DESCRIPTORS = re.compile(
+    r"\((?:\d*(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))(?:,\d*(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))*\)-?")
 _CONFIGURATION_ORDER = str.maketrans("ZE", "EZ")
 
 
 def _configuration_order(name: str) -> str:
-    """Let Z sort before E where only the configuration differs (P-31.1.4.3.4)."""
+    """Let Z sort before E, and r before s, where only the configuration differs
+    (P-31.1.4.3.4). The ring atoms of a trans unit are r and those of a cis unit s."""
+    if "(cis)-" in name or "(trans)-" in name:
+        name = name.replace("(cis)-", "(s)-").replace("(trans)-", "(r)-")
     if "E" not in name and "Z" not in name:
         return name
     return re.sub(r"(?<=[(,])\d*[EZ](?=[,)])",
@@ -888,7 +908,8 @@ def _simple_hydride_oxosulfur_prefix(name: str) -> bool:
 @lru_cache(maxsize=1024)
 def _hydride_sulfonamido_prefix(name: str) -> bool:
     """P-66.1.1.4.3: enclose a complete hydride-derived amido prefix."""
-    suffix = next((ending for ending in ('sulfonamido', 'sulfinamido')
+    suffix = next((ending for ending in (
+        'sulfonamido', 'sulfinamido', 'sulfonimidamido', 'sulfinimidamido', 'sulfonodiimidamido')
                    if name.endswith(ending)), None)
     return suffix is not None and _simple_sulfur_hydride_parent(name[:-len(suffix)])
 
@@ -972,6 +993,8 @@ def _is_composite_substituent_name(name: str) -> bool:
     # boundary, a multiplier/halogen can be read as modifying the host parent.
     if name.endswith('acetamido') and name != 'acetamido':
         return True
+    if name.endswith('nitramido') and name != 'nitramido':
+        return True
     if _is_systematic_organyloxy_compound(name):
         return True
     # These complete bounded component grammars describe a substituted
@@ -988,7 +1011,7 @@ def _is_composite_substituent_name(name: str) -> bool:
     # methoxy/ethoxy/phenoxy units themselves are simple prefixes.
     if name.endswith("methoxy") and _halogenated_methyl_component(name[:-3] + "yl"):
         return True
-    if name == "benzyloxy":
+    if name == "benzyloxy" or name.endswith("amidomethoxy"):
         return True
     if re.search(r"[a-z](?:meth|eth|prop|but)oxy$", name) and name not in {
             "isopropoxy", "isobutoxy"} and _is_composite_substituent_name(name[:-3] + "yl"):
@@ -1014,7 +1037,7 @@ def _is_composite_substituent_name(name: str) -> bool:
     if name.endswith("methylidene") and name != "methylidene":
         return True
     if name.endswith("methyl") and name[:-6].endswith(
-            ("yl", "oxy", "ylidene", "imino", "amino", "diazo", "azido", "nitroso", "cyanato", "nitro", "cyano")):
+            ("yl", "oxy", "ylidene", "imino", "amino", "diazo", "azido", "nitroso", "cyanato", "nitro", "cyano", "amido")):
         # P-16.5.1.1: a methyl group carrying a prefix is a compound prefix.
         return True
     # P-63.3.1: the complete additive peroxide/disulfide unit is enclosed as
@@ -1084,6 +1107,10 @@ _NUMERAL_STEM_ALKYL = re.compile(
     r"(?:hen|un|do|tri|tetra|penta|hexa|hepta|octa|nona)?(?:dec|icos|cos|triacont|tetracont)yl")
 
 
+# Unsubstituted trisulfanyl or diphosphanyl: a further di- would join its numeral.
+_HYDRIDE_RUN = re.compile("(?:di|tri|tetra|penta|hexa)(?:sulf|sel|tell|phosph|ars|stib)anyl")
+
+
 @lru_cache(maxsize=32768)
 def _multiplied_prefix_needs_parentheses(name: str) -> bool:
     if name in {"methoxy", "ethoxy", "propoxy", "butoxy", "phenoxy", "tert-butoxy"}:
@@ -1097,6 +1124,8 @@ def _multiplied_prefix_needs_parentheses(name: str) -> bool:
     # The internal di- belongs to a complete disulfanyl substituent. An
     # additional di- can otherwise be read as substitution on the S-S unit.
     if name.endswith('disulfanyl') and name!='disulfanyl':
+        return True
+    if _HYDRIDE_RUN.fullmatch(name):
         return True
     if name.startswith("hydroxy") and name.endswith("yl"):
         return True

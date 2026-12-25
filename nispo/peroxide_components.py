@@ -58,6 +58,7 @@ def mapped_peroxide_prefix(mol, Chem, root, blocked, atoms):
         return "", frozenset()
     element, distal = bridge
     from .component_mapping import mapped_branch
+    from .formatting import _prefix_needs_parentheses
 
     bridge_atom = next(n.GetIdx() for n in mol.GetAtomWithIdx(root).GetNeighbors()
                        if n.GetIdx() != blocked and n.GetAtomicNum() == element)
@@ -70,5 +71,6 @@ def mapped_peroxide_prefix(mol, Chem, root, blocked, atoms):
     term = "peroxy" if element == 8 else "disulfanyl"
     # P-63.3.1 compounds the distal substituent name additively with the
     # bridge term. A complex substituent remains an inner enclosed unit.
-    compound = f"({text}){term}" if any(mark in text for mark in "-()[]{} ") else f"{text}{term}"
+    compound = f"({text}){term}" if (
+        _prefix_needs_parentheses(text) or any(mark in text for mark in "-()[]{} ")) else f"{text}{term}"
     return compound, frozenset(expected)

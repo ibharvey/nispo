@@ -368,11 +368,19 @@ class PrincipalSelectionPipeline:
                     # fallback is blocked at the naming-method boundary.
                     if kind == 'halogen-acid-amide' and constraint.status in {'pending', 'preselected-parent'}:
                         continue
+                    if (kind == 'nitrous-amide' and stage == 'heteroatom-class-method' and not senior_centers
+                            and decision.direct_route == 'heteroatom_class:P-41/P-44.1.1/P-68'
+                            and decision.output_name.endswith((' acid', 'carboxamide', 'carboximidamide'))):
+                        continue    # a carbon acid or its amide on a chain of nitrogen atoms is senior
                     if (decision.output_name or decision.prepared is not None):
                         # The projected group inventory identifies possible
                         # senior centers only. Require a route on the original
                         # graph that actually selects every senior center.
-                        if not senior_centers <= set(decision.requirement.atoms) or not senior_centers:
+                        chosen = set(decision.requirement.atoms)
+                        # Senior groups on different parents: the mapped route
+                        # has compared how many of them each parent holds.
+                        partial = stage == 'mapped-principal-general' and chosen and chosen < senior_centers
+                        if not partial and not senior_centers <= chosen or not senior_centers:
                             allowed = False
                             break
                     elif (constraint.status == 'higher-class-route'

@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 _DESCRIPTORS = re.compile(
-    r"\((?:\d*[a-z]?'*(?:RS|SR|[RSrsEZ]|Ξ)(?:,|(?=\))))+\)-")
+    r"\((?:\d*[a-z]?'*(?:RS|SR|cis|trans|seqCis|seqTrans|[RSrsEZMPmp]|Ξ)(?:,|(?=\))))+\)-")
 
 
 _REPEATED = re.compile(r"(?<![\w,'])(\d+)-([(\[{][^ ]+?[)\]}])-(\d+)-\2(?=[-a-z])")
@@ -35,10 +35,15 @@ def _multiplied(match):
 
 
 def _citation_key(name):
-    """Z before E and R before S in the order of citation (P-45.6)."""
-    ranks = {"Z": 0, "E": 1, "R": 0, "r": 1, "S": 2, "s": 3}
+    """Z before E and R before S in the order of citation (P-45.6).
+
+    ``trans`` and ``cis`` stand for the r and s atoms of a ring prefix until
+    the finished name gets those labels.
+    """
+    ranks = {"Z": 0, "seqCis": 0, "E": 1, "seqTrans": 1,
+             "R": 0, "M": 0, "r": 1, "m": 1, "trans": 1, "S": 2, "P": 2, "s": 3, "p": 3, "cis": 3}
     return tuple(ranks.get(label, 4) for group in _DESCRIPTORS.findall(name)
-                 for label in re.findall(r"[RSrsEZΞ]", group)), name
+                 for label in re.findall(r"cis|trans|seqCis|seqTrans|[RSrsEZMPmpΞ]", group)), name
 
 
 def configuration_twin_key(name):

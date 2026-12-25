@@ -56,13 +56,14 @@ def _engine_name(mol):
         return ''
 
 
-def _plain(mol):
-    if mol.GetNumAtoms() > 96 or mol.GetStereoGroups():
-        return False
-    for atom in mol.GetAtoms():
-        if atom.GetAtomicNum() == 1 or atom.GetIsotope() or int(atom.GetChiralTag()):
-            return False
-    return not any(int(b.GetStereo()) for b in mol.GetBonds())
+def _supported(mol):
+    return (mol.GetNumAtoms() <= 96 and not mol.GetStereoGroups()
+            and not any(a.GetAtomicNum() == 1 or a.GetIsotope() for a in mol.GetAtoms()))
+
+
+def _configured(mol):
+    return (any(int(a.GetChiralTag()) for a in mol.GetAtoms())
+            or any(int(b.GetStereo()) for b in mol.GetBonds()))
 
 
 def _ylium(mol, Chem):
@@ -987,8 +988,10 @@ def _onium_suffix(mol, Chem):
 
 def centre_operation_name(mol, Chem):
     """Return a :class:`CentreName` for a supported ion or radical."""
-    if mol is None or len(Chem.GetMolFrags(mol)) != 1 or not _plain(mol):
+    if mol is None or len(Chem.GetMolFrags(mol)) != 1 or not _supported(mol):
         return None
+    if _configured(mol):
+        return _configured_ion(mol, Chem)
     if any(a.GetFormalCharge() for a in mol.GetAtoms()):
         if all(a.GetFormalCharge() <= 0 for a in mol.GetAtoms()):
             found = _anion(mol, Chem)
@@ -999,6 +1002,22 @@ def centre_operation_name(mol, Chem):
     else:
         found = _n_radical(mol, Chem) or _acyl_radical(mol, Chem)
     return found or _multiplied(mol, Chem) or _cumulative(mol, Chem)
+
+
+def _configured_ion(mol, Chem):
+    """P-91.3: the parent of the constitution, with its CIP descriptors."""
+    if not any(a.GetFormalCharge() for a in mol.GetAtoms()) or any(
+            b.GetStereo() > Chem.BondStereo.STEREOTRANS for b in mol.GetBonds()):
+        return None
+    flat = Chem.Mol(mol)
+    Chem.RemoveStereochemistry(flat)
+    plain = centre_operation_name(flat, Chem)
+    if plain is None:
+        return None
+    cumulative = _cumulative(flat, Chem)
+    if cumulative is None or cumulative.name != plain.name:
+        return None
+    return _cumulative(mol, Chem)
 
 
 def _cumulative(mol, Chem):

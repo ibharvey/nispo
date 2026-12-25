@@ -331,10 +331,11 @@ def _multivalent_prefix(mol, Chem, cuts):
         return ''
     name, count = _engine_name(unit), len(cuts)
     ending = MULT.get(count, '') + 'sulfonic acid'
-    match = re.search(r'-?([\d,]*)-?' + ending + '$', name)
+    locant = r"\d+[a-z]?['\u2032]*"
+    match = re.search(rf"(?:-({locant}(?:,{locant})*)-|-?)" + ending + '$', name)
     if match is None or _SULFONIC_PREFIX.search(name[:match.start()]):
         return ''
-    stem, locants = name[:match.start()], match.group(1)
+    stem, locants = name[:match.start()], match.group(1) or ''
     if stem.endswith('methane') and count == 2:
         return stem[:-len('methane')] + 'methylene'
     if not locants or len(locants.split(',')) != count:

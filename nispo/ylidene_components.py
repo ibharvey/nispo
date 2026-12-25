@@ -16,6 +16,7 @@ def carbon_ylidene(mol, Chem, carbon, nitrogen, scope, *, terminal_contraction=F
         return None
     graph = Chem.Mol(mol)
     graph.GetBondBetweenAtoms(carbon, nitrogen).SetStereo(Chem.BondStereo.STEREONONE)
+    graph.GetBondBetweenAtoms(carbon, nitrogen).ClearProp('_NispoShape')
     if mol.GetAtomWithIdx(carbon).IsInRing():
         from .constants import ROOTS
         from .mapped_ring_parents import records

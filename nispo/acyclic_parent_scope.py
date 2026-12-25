@@ -13,6 +13,8 @@ molecules to their own rules.
 """
 from __future__ import annotations
 
+import re
+
 from .constants import ROOTS
 from .formatting import prefix_alphabetization_key
 from .heterane_parent_hydrides import _ALTERNATION_ORDER, _A_TERM, _HYDRIDE, _NUMERAL, _elide
@@ -20,6 +22,7 @@ from .molecule_cache import mol_cache_get, mol_cache_set
 
 REPLACEMENT_THRESHOLD = 4
 MAX_PATHS = 32
+_NUCLIDE = re.compile(r"[(\[](?:[\d,]+-)?\d+[A-Z]|\d[A-Z][a-z]?\d*[)\]]")
 # P-51.4.1.4: an 'a' chain ends in carbon or in a Group 13 to 15 atom other than N.
 _TERMINAL = frozenset({5, 6, 13, 14, 15, 31, 32, 33, 49, 50, 51, 81, 82, 83})
 # P-44.1.2 classes that precede carbon and that are not cited as amines.
@@ -205,7 +208,8 @@ def has_suffix_group(mol, ignored=None):
             continue
         number = atom.GetAtomicNum()
         if number in _CHALCOGENS:
-            found = atom.GetDegree() < 3 and bool(atom.GetTotalNumHs(includeNeighbors=True))
+            found = (atom.GetDegree() < 3 and bool(atom.GetTotalNumHs(includeNeighbors=True))
+                     and not _ends_chalcogen_run(atom))
         elif number == 7 and not atom.GetFormalCharge() and not atom.IsInRing():
             found = all(b.GetBondTypeAsDouble() == 1 for b in atom.GetBonds())
         elif number == 6:
@@ -217,6 +221,18 @@ def has_suffix_group(mol, ignored=None):
         if found:
             break
     return mol_cache_set(mol, key, found)
+
+
+def _ends_chalcogen_run(atom):
+    """The SH of -SSSH, which is a trisulfanyl group and not a peroxol (P-63.4.2)."""
+    before, run = None, atom
+    for _ in range(2):
+        ahead = [n for n in run.GetNeighbors() if n.GetAtomicNum() == atom.GetAtomicNum()
+                 and n.GetIdx() != before]
+        if len(ahead) != 1:
+            return False
+        before, run = run.GetIdx(), ahead[0]
+    return True
 
 
 def _ring_bond(mol, first, second):
@@ -273,13 +289,19 @@ def carbon_parent_key(mol, path, attachment_locants):
 
 
 def citation_key(prefixes):
-    """P-45.2.3 then P-45.5: locants in order of citation, then the prefixes themselves."""
+    """P-45.2.3 then P-45.5: locants in order of citation, then the prefixes themselves.
+
+    Prefixes that differ only in a nuclide tie in P-45.5; the parent whose
+    first cited prefix is unmodified comes first (P-45.4).
+    """
     rows = {}
     for locant, text in prefixes:
         rows.setdefault(text, []).append(int(locant))
     ordered = sorted(rows, key=lambda text: (prefix_alphabetization_key(text), text))
     return (tuple(locant for text in ordered for locant in sorted(rows[text])),
-            tuple(prefix_alphabetization_key(text) for text in ordered))
+            tuple(prefix_alphabetization_key(text)[:3] for text in ordered),
+            tuple((_NUCLIDE.search(text) is not None, prefix_alphabetization_key(text)[3])
+                  for text in ordered))
 
 
 def fully_and_evenly_substituted(mol, path, prefixes):
@@ -300,7 +322,10 @@ def render_hydride(mol, path, prefixes):
     from .formatting import format_prefixes, join_prefix_parent
 
     mononuclear = len(path) == 1
-    omit = mononuclear or fully_and_evenly_substituted(mol, path, prefixes)
+    # Both ends of methyldisilane and methyldisiloxane are the same position.
+    one_way = len(prefixes) == 1 and (len(path) == 2 or len(path) == 3 and mol.GetAtomWithIdx(
+        path[1]).GetAtomicNum() in _CHALCOGENS)
+    omit = mononuclear or one_way or fully_and_evenly_substituted(mol, path, prefixes)
     return join_prefix_parent(format_prefixes(
         list(prefixes), omit_locants=omit, separate_unlocanted=mononuclear,
         hierarchical_enclosures=True), parent)
@@ -370,6 +395,12 @@ def _rooted_tree_paths(mol, root, allowed):
         yield tuple(reversed(path))
 
 
+def _lambda_chalcogen(atom):
+    """A sulfane, selane or tellane with more than two single bonds."""
+    return (atom.GetAtomicNum() in (16, 34, 52) and not atom.GetFormalCharge() and atom.GetTotalValence() > 2
+            and all(b.GetBondTypeAsDouble() == 1 for b in atom.GetBonds()))
+
+
 def substituent_chain_paths(mol, root, atoms, allowed):
     """Senior chains of a carbon-rooted prefix (P-46.1), or None out of scope.
 
@@ -402,7 +433,10 @@ def substituent_chain_paths(mol, root, atoms, allowed):
             if units >= REPLACEMENT_THRESHOLD:
                 numbers = [mol.GetAtomWithIdx(i).GetAtomicNum() for i in path]
                 order = tuple(-numbers.count(z) for z in _SENIORITY)
-                ranked.setdefault((-units, -len(path), order), set()).add(path)
+                # P-44.4.1.4: the chain with the higher bonding numbers.
+                bonding = tuple(sorted((-mol.GetAtomWithIdx(i).GetTotalValence() for i in path
+                                        if _lambda_chalcogen(mol.GetAtomWithIdx(i)))))
+                ranked.setdefault((-units, -len(path), order, bonding or (0,)), set()).add(path)
         if ranked:
             return sorted(ranked[min(ranked)])
     carbon = {i for i in allowed if mol.GetAtomWithIdx(i).GetAtomicNum() == 6}

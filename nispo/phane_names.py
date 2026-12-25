@@ -857,6 +857,9 @@ def _linear_gate(graph, path, Chem):
     unit_nodes = [n for n in path if graph.nodes[n][0] == "unit"]
     if len(unit_nodes) < 4:
         return False
+    # P-52.2.5.1: a phane has at least one mancude ring.
+    if not any(graph.units[graph.nodes[n][1]].mancude for n in unit_nodes):
+        return False
     if any(not _skeleton_node_ok(graph, n, Chem) for n in path):
         return False
     if not _skeleton_bonds_single(graph, path, False):

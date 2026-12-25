@@ -273,7 +273,7 @@ def _options(mol, core, gone, part, unit):
 def replaced_bridged_unit(mol, core):
     """P-25.5.1.2: a bridged carbocycle with 'a' prefixes when its fused heterocycle has no fusion name."""
     from .ring_frames import locant_key
-    from .ring_units import _has_fusion_name, hetero_key
+    from .ring_units import _fusion_name, hetero_key
 
     if set(core.numbers.values()) == {6} or nonstandard(core):
         return None
@@ -291,7 +291,7 @@ def replaced_bridged_unit(mol, core):
         # The search for a fusion name is complete only up to three rings, where no
         # second-order component can occur; beyond that a missing name proves nothing.
         if (all(core.numbers[i] == 6 for i in fused) or len(part.edges) - len(fused) + 1 > 3
-                or _has_fusion_name(part)):
+                or _fusion_name(part)):
             return None
 
     def order(row):

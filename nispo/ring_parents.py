@@ -16,7 +16,7 @@ import re
 from .functional_inventory import CharacteristicGroup
 from .ring_frames import Frame, Skeleton, locant_key, ranked_name, suffix_site
 from .shape_stereochemistry import has_shape
-from .ring_units import HETERO, RING_ION, as_component, core_graph, nonstandard, ortho_fused, ring_unit
+from .ring_units import HETERO, RING_ION, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
 
 _MAX_ATOMS = 120
@@ -92,6 +92,8 @@ def ring_system(mol, atoms, blocks):
         return None
     cores = tuple(core_graph(mol, block) for block in blocks)
     units = tuple(ring_unit(mol, part) for part in cores)
+    if len(units) == 1 and (units[0] is None or units[0].kind == 'von-baeyer') and mol.GetNumHeavyAtoms() == len(atoms):
+        units = (unnumbered_fused_unit(mol, core) or units[0],)
     if len(units) > 1:
         units = tuple(unit and as_component(part, unit) for unit, part in zip(units, cores))
     if len(units) > 1 and all(len(part.edges) == len(part.atoms) for part in cores):
@@ -132,7 +134,8 @@ def skeleton_of(mol, systems, links=(), joined=()):
                     frozenset(links) | frozenset((b, a) for a, b in links),
                     frozenset(i for system in systems for unit in system.units for i in unit.bridge),
                     frozenset(i for system in systems for unit in system.units for i in unit.spent),
-                    frozenset(i for system in systems for unit in system.units for i in unit.vague))
+                    frozenset(i for system in systems for unit in system.units for i in unit.vague),
+                    any(_ring_alkyne(mol, system.core) for system in systems))
 
 
 def single_frames(system):
@@ -276,6 +279,33 @@ def _seniority(skeleton, rings, kind, extra=()):
             -len(marks), tuple(sorted(-mark for mark in marks)))
 
 
+def _reduced_polyphenyls(mol, systems):
+    """P-31.1.4.2.4: terphenyls and longer chains with some cyclohexene or cyclohexadiene rings.
+
+    One ring at least is benzene; a cyclohexane ring is no hydrogenated phenyl group.
+    """
+    benzene, reduced = None, set()
+    for k, system in enumerate(systems):
+        if system is None or len(system.core.atoms) != 6 or set(system.core.numbers.values()) != {6} or len(
+                system.core.edges) != 6:
+            continue
+        if system.units[0].mancude:
+            benzene = system.units[0]
+        elif any(mol.GetBondBetweenAtoms(*edge).GetBondTypeAsDouble() == 2 for edge in system.core.edges):
+            reduced.add(k)
+    if benzene is None or not reduced or len(systems) < 3:
+        return ()
+    systems = tuple(replace(system, units=(_monocycle(system.core, True),)) if k in reduced else system
+                    for k, system in enumerate(systems))
+    rows = []
+    for path, links in _assemblies(mol, systems):
+        if (2 < len(path) <= 6 and set(path) & reduced and not set(path) <= reduced
+                and systems[path[0]].units[0].name == 'benzene'
+                and all(mol.GetBondBetweenAtoms(*link).GetBondTypeAsDouble() == 1 for link in links)):
+            rows.append((tuple(systems[k] for k in path), links))
+    return rows
+
+
 def _alike(mol, parts, link):
     """Two cycloalkane rings of an assembly: equal states, or one saturated ring.
 
@@ -300,7 +330,7 @@ def _systems(mol, components):
                  for phane, (atoms, blocks) in zip(phanes, components)), phanes
 
 
-def candidates(mol, systems, phanes, components):
+def candidates(mol, systems, phanes, components, *, hydride=False):
     rows = []
     systems = tuple(systems)
     readings = [system if k == 0 else replace(system, units=(system.units[0].alternatives[k - 1],))
@@ -334,12 +364,15 @@ def candidates(mol, systems, phanes, components):
         rings = sum(unit.rings for part in parts for unit in part.units)
         rows.append((skeleton, rings, 'assembly',
                      lambda parts=parts, links=links: assembly_frames(mol, parts, links), ()))
+    for parts, links in _reduced_polyphenyls(mol, systems) if hydride else ():
+        rows.append((skeleton_of(mol, parts, links, links), len(parts), 'assembly',
+                     lambda parts=parts, links=links: assembly_frames(mol, parts, links), ()))
     return [(_seniority(skeleton, rings, kind, extra), skeleton, kind, frames)
             for skeleton, rings, kind, frames, extra in rows]
 
 
-def _nitro_charge(atom):
-    """A formal charge that only spells a nitro group on carbon."""
+def nitro_charge(atom):
+    """An atom of a nitro group on carbon, whose formal charges are only spelling."""
     nitrogen = atom if atom.GetAtomicNum() == 7 else next(iter(atom.GetNeighbors()), None)
     if nitrogen is None or nitrogen.GetAtomicNum() != 7 or nitrogen.GetFormalCharge() != 1:
         return False
@@ -363,7 +396,7 @@ def _azide_atom(atom):
 
 def _supported(mol):
     for atom in mol.GetAtoms():
-        if (atom.GetFormalCharge() and not atom.HasProp(RING_ION) and not _nitro_charge(atom) and not _azide_atom(atom)
+        if (atom.GetFormalCharge() and not atom.HasProp(RING_ION) and not nitro_charge(atom) and not _azide_atom(atom)
                 or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}):
             return False
     return mol.GetNumAtoms() <= _MAX_ATOMS
@@ -472,6 +505,28 @@ def _in_hydrazine(mol, center, ring_atoms):
                for n in mol.GetAtomWithIdx(center).GetNeighbors())
 
 
+def _without_hydroxy_on_heterone(mol, doubled):
+    """A copy with halogen for the OH on a ring sulfur atom that has the -one suffix, or None.
+
+    P-41: a hydroxy group is a prefix beside the pseudoketone S=O.
+    """
+    from rdkit import Chem
+
+    sites = {group.center for group in doubled}
+    found = [n.GetIdx() for i in sites if mol.GetAtomWithIdx(i).GetAtomicNum() in {16, 34, 52}
+             for n in mol.GetAtomWithIdx(i).GetNeighbors()
+             if n.GetAtomicNum() == 8 and n.GetDegree() == 1 and n.GetTotalNumHs() == 1]
+    if not found:
+        return None
+    copy = Chem.RWMol(mol)
+    for i in found:
+        copy.GetAtomWithIdx(i).SetAtomicNum(9)
+        copy.GetAtomWithIdx(i).SetNoImplicit(True)
+        copy.GetAtomWithIdx(i).SetNumExplicitHs(0)
+    copy = copy.GetMol()
+    return None if Chem.SanitizeMol(copy, catchErrors=True) else copy
+
+
 def principal_groups(mol, ring_atoms):
     """Principal characteristic groups, or None when they are not settled."""
     from .extended_inventory import selection_inventory
@@ -486,6 +541,8 @@ def principal_groups(mol, ring_atoms):
                                        for group in inventory.principal):
             return ()
         return inventory.principal
+    if doubled and (plain := _without_hydroxy_on_heterone(mol, doubled)) is not None:
+        return principal_groups(plain, ring_atoms)
     thioxo = _ring_thioxo_atoms(mol, ring_atoms)
     if thioxo and not doubled and (plain := _as_carbon(mol, thioxo)) is not None:
         # P-41: =S on the ring is a prefix beside any suffix class down to the ketones.
@@ -499,7 +556,7 @@ def principal_groups(mol, ring_atoms):
         i, number = atom.GetIdx(), atom.GetAtomicNum()
         if i in ring_atoms or i in outer or number in {1, 6, 9, 17, 35, 53}:
             continue
-        if number == 7 and _azide_atom(atom):
+        if number == 7 and _azide_atom(atom) or number in {7, 8} and nitro_charge(atom):
             continue
         if number in _HYDRIDE_ATOMS and all(b.GetBondTypeAsDouble() == 1 for b in atom.GetBonds()):
             continue
@@ -535,7 +592,7 @@ def marked_ring_ions(mol):
     sites, info = [], mol.GetRingInfo()
     for atom in mol.GetAtoms():
         charge = atom.GetFormalCharge()
-        if not charge or _nitro_charge(atom):
+        if not charge or nitro_charge(atom):
             continue
         number = atom.GetAtomicNum()
         inside = all(info.NumBondRings(bond.GetIdx()) for bond in atom.GetBonds())
@@ -560,7 +617,8 @@ def _chain_is_senior(mol, ring_atoms, skeleton, groups):
     hetero = 0
     for atom in mol.GetAtoms():
         i, number = atom.GetIdx(), atom.GetAtomicNum()
-        if i in ring_atoms or i in grouped or number in {1, 6, 9, 17, 35, 53} or number == 7 and _azide_atom(atom):
+        if (i in ring_atoms or i in skeleton.atoms or i in grouped or number in {1, 6, 9, 17, 35, 53}
+                or number == 7 and _azide_atom(atom) or number in {7, 8} and nitro_charge(atom)):
             continue
         hetero += 1
         if number in _HYDRIDE_ATOMS and _SENIOR[number] < best and not groups:
@@ -571,6 +629,12 @@ def _chain_is_senior(mol, ring_atoms, skeleton, groups):
     return hetero >= 4 and not groups
 
 
+def _ring_alkyne(mol, core):
+    """A heteromonocycle of ten or fewer members with a triple bond (P-31.1.4.2.4: didehydro)."""
+    return (len(core.edges) == len(core.atoms) <= 10 and set(core.numbers.values()) != {6}
+            and any(mol.GetBondBetweenAtoms(*edge).GetBondTypeAsDouble() == 3 for edge in core.edges))
+
+
 def in_scope(skeleton, kind, count=0):
     """Parents that this module writes in preference to the older routes."""
     if kind in {'spiro', 'phane', 'linear-phane', 'von-baeyer', 'fused', 'bridged'}:
@@ -578,7 +642,7 @@ def in_scope(skeleton, kind, count=0):
     rare = any(z in _HYDRIDE_ATOMS or z != 6 and skeleton.bonding[i] != HETERO[z][1]
                for i, z in skeleton.numbers.items())
     if kind == 'monocycle':
-        return rare and len(skeleton.atoms) <= 10
+        return (rare or skeleton.alkyne) and len(skeleton.atoms) <= 10
     return kind == 'assembly' or rare
 
 
@@ -587,7 +651,9 @@ def _worth(mol, components):
     if any(len(blocks) > 1 for _, blocks in components) or len(components) > 3:
         return True
     owner = {i: k for k, (atoms, _) in enumerate(components) for i in atoms}
-    shapes = [Counter(mol.GetAtomWithIdx(i).GetAtomicNum() for i in atoms) for atoms, _ in components]
+    # Large heteromonocycles are cycloalkanes with 'a' prefixes, whatever these are (P-28.3).
+    shapes = [len(atoms) if len(atoms) > 10
+              else Counter(mol.GetAtomWithIdx(i).GetAtomicNum() for i in atoms) for atoms, _ in components]
     for bond in mol.GetBonds():
         a, b = owner.get(bond.GetBeginAtomIdx()), owner.get(bond.GetEndAtomIdx())
         if a is not None and b is not None and a != b and shapes[a] == shapes[b]:
@@ -597,7 +663,8 @@ def _worth(mol, components):
         if core is None:
             continue
         if len(core.edges) == len(core.atoms):
-            if len(core.atoms) <= 10 and any(z in _HYDRIDE_ATOMS for z in core.numbers.values()) or nonstandard(core):
+            if (len(core.atoms) <= 10 and any(z in _HYDRIDE_ATOMS for z in core.numbers.values()) or nonstandard(core)
+                    or _ring_alkyne(mol, core)):
                 return True
         elif not ortho_fused(core) or not any(mol.GetAtomWithIdx(i).GetIsotope() for i in core.atoms):
             return True
@@ -621,7 +688,7 @@ def ring_parent_name(mol, Chem, accept=in_scope):
     groups = _groups_beside_ring_ions(mol, ring_atoms) if ionic else principal_groups(mol, ring_atoms)
     if groups is None:
         return ''
-    rows = candidates(mol, systems, phanes, components)
+    rows = candidates(mol, systems, phanes, components, hydride=not groups and not ionic)
     counted = []
     for seniority, skeleton, kind, frames in rows:
         count = sum(suffix_site(mol, group, skeleton.atoms) is not None for group in groups)
@@ -756,7 +823,7 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope):
     from .branch_rules import collect_subtree
 
     atoms = frozenset(collect_subtree(mol, root, blocked))
-    if blocked in atoms or any(mol.GetAtomWithIdx(i).GetFormalCharge() and not _nitro_charge(mol.GetAtomWithIdx(i))
+    if blocked in atoms or any(mol.GetAtomWithIdx(i).GetFormalCharge() and not nitro_charge(mol.GetAtomWithIdx(i))
                                for i in atoms):
         return '', frozenset()
     components = tuple(row for row in ring_components(mol) if row[0] <= atoms)

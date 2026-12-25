@@ -12,9 +12,10 @@ import re
 from collections import Counter
 from functools import lru_cache
 
-from .amine_oxide_names import _nested, _run, marker_left
+from .amine_oxide_names import _nested, _run, fused_marker, marker_left
 from .formatting import format_prefixes
 from .hetero_prefix_names import prefix_text
+from . import nitrogen_acid_followups as nitrogen_acids
 from . import oxy_class_followups as more
 from .ion_followups import CHARGED, LABELLED
 from .modified_acid_names import arm_text, merge_prefixes, order, split_prefixes
@@ -79,6 +80,8 @@ def exchange(name, back):
     """``name`` with every marker word exchanged for its prefix, or ''."""
     from .prefix_presentation import normalize_enclosing_marks
     lead = ''
+    if fused_marker(name, back):
+        return ''
     if ' ' in name and not re.search(r' (?:[A-Z][A-Za-z]*-)?(?:acid|oxide)$', name):
         lead, name = name.rsplit(' ', 1)
         lead += ' '
@@ -303,15 +306,23 @@ def _fused_hydrazides(mol, Chem, n):
             x.parent is None or not mol.GetAtomWithIdx(x.parent).IsInRing() for x in sites):
         return ''
     rings = mol.GetRingInfo()
-    if not any(rings.NumAtomRings(i) > 1 for x in sites for ring in rings.AtomRings() if x.parent in ring
-               for i in ring) or _competes(mol, sites, set().union(*(x.atoms for x in sites)), 3):
+    gem = len({x.parent for x in sites}) < len(sites)
+    substituted = any(x.arms for x in sites)
+    if gem and len(sites) != 2 or not (
+            gem and substituted or ('NN', 'NN') in kinds and len(sites) > 1 and substituted
+            or any(rings.NumAtomRings(i) > 1 for x in sites for ring in rings.AtomRings() if x.parent in ring
+                   for i in ring)) or _competes(mol, sites, set().union(*(x.atoms for x in sites)), 3):
         return ''
-    if any(_side(mol, root, blocked) & {y.center for y in sites} for x in sites for _s, root, blocked in x.arms) or _matches(mol, 'C1CCC1') + _matches(mol, 'C1CCCC1') + _matches(
-                mol, 'C1CCCCCC1'):
+    if any(_side(mol, root, blocked) & {y.center for y in sites} for x in sites for _s, root, blocked in x.arms):
         return ''
-    marks = {4: 'cyclobutyl', 5: 'cyclopentyl', 7: 'cycloheptyl'}
+    present = {len(ring) for ring in rings.AtomRings()}
+    marks = {size: word for size, word in ((4, 'cyclobutyl'), (5, 'cyclopentyl'), (7, 'cycloheptyl'),
+                                           (8, 'cyclooctyl'), (3, 'cyclopropyl')) if size not in present}
+    if len(marks) < len(sites):
+        return ''
     found = []
-    for sizes in permutations(list(marks)[:len(sites)]):
+    sizes_in_order = list(marks)[:len(sites)]
+    for sizes in permutations(sizes_in_order):
         copy, gone = Chem.RWMol(mol), set()
         for x, size in zip(sites, sizes):
             gone |= x.atoms - {x.center}
@@ -330,19 +341,51 @@ def _fused_hydrazides(mol, Chem, n):
         rows, ok = [row for row in split[0] if row[1] not in marks.values()], True
         for x, size in zip(sites, sizes):
             where = [loc for loc, text in split[0] if text == marks[size]]
-            if len(where) != 1 or not re.fullmatch(r'N(\^\d+)?', where[0]):
+            if len(where) != 1 or not re.fullmatch(r"N[′']?(\^\d+)?" if gem else r'N(\^\d+)?', where[0]):
                 return ''
+            # Two groups on one atom: the nitrogen atoms of the second follow those of the first.
+            place = "'" * ((4 if x.double == 'NN' else 2) * (gem and size != sizes_in_order[0])) + (
+                where[0].removeprefix('N').lstrip("′'"))
             for slot, root, blocked in x.arms:
                 text = arm_text(mol, Chem, root, blocked)
                 if not text:
                     return ''
-                rows.append((_arm_locants(x)[slot] + where[0][1:], text))
-        key = sorted((int(loc.partition('^')[2] or 0), loc.count('′'), text) for loc, text in rows if loc[0] == 'N')
+                rows.append((_arm_locants(x)[slot] + place, text))
+        key = sorted((int(loc.partition('^')[2] or 0), loc.count('′') + loc.count("'"), text) for loc, text in rows if loc[0] == 'N')
         suffix = 'carbohydrazide' if ('O', 'NN') in kinds else 'carbohydrazonohydrazide'
         name = format_prefixes(rows, hierarchical_enclosures=True)
         parent = split[1].removesuffix('carboxamide') + suffix
         found.append((key, name + ('-' if name and parent[:1].isdigit() else '') + parent))
     return min(found)[1]
+
+
+def _hydrazide_beside_analogue(mol, Chem, n):
+    """P-41, P-66.3.3: a hydrazide beside thio-, imido- or hydrazonohydrazides.
+
+    The hydrazide is replaced by an N-cyclobutyl amide, which ranks above the
+    same groups and is numbered in the same way."""
+    rows = _matches(mol, '[OX1]=[CX3;!R]([#6])[NX3H1][NX3H2]')
+    if (len(rows) != 1 or not _matches(mol, '[#7][NX3][CX3;!R](=[SX1,N])[#6]') or _matches(mol, 'C1CCC1')
+            or len(_matches(mol, '[CX3](=[OX1])[NX3,OX2,OX1-]')) != 1):
+        return ''
+    _oxygen, _carbon, _host, first, second = rows[0]
+    copy = Chem.RWMol(mol)
+    ring = [_bond(copy, first, 6, Chem.BondType.SINGLE)]
+    for _k in range(3):
+        ring.append(_bond(copy, ring[-1], 6, Chem.BondType.SINGLE))
+    copy.AddBond(ring[0], ring[-1], Chem.BondType.SINGLE)
+    split = split_prefixes(_name(copy, Chem, {second}))
+    if split is None or split[0].count(('N', 'cyclobutyl')) != 1:
+        return ''
+    kept = [row for row in split[0] if row[1] != 'cyclobutyl']
+    parent = split[1]
+    for amide, hydrazide in (('benzamide', 'benzohydrazide'), ('acetamide', 'acetohydrazide'),
+                             ('formamide', 'formohydrazide'), ('carboxamide', 'carbohydrazide'),
+                             ('anamide', 'anehydrazide'), ('enamide', 'enehydrazide')):
+        if parent.endswith(amide):
+            return format_prefixes(kept, hierarchical_enclosures=True) + (
+                '-' if kept and parent[:1].isdigit() else '') + parent.removesuffix(amide) + hydrazide
+    return ''
 
 
 def _thioacyl_hydrazide(mol, Chem, n):
@@ -599,7 +642,8 @@ _ROUTES = (
     (lambda n: n[16] == 2 and n[7] and not n[8], _acyclic_thioimide, 'P-66.1.4/P-66.2'),
     (lambda n: n[6] <= 2 and n[9] + n[17] + n[35] + n[53] == 1, _carbonic_halide, 'P-65.5/P-65.2.1.5'),
     (lambda n: n[8] >= 2, _ring_ketone_with_acyl, 'P-44.1.2.2/P-64.5'),
-    (lambda n: n[7] >= 2 and n[8] + n[7] >= 3 and n[6] >= 9, _fused_hydrazides, 'P-66.3.1.2'),
+    (lambda n: n[7] >= 2 and n[8] + n[7] >= 3 and n[6] >= 6, _fused_hydrazides, 'P-66.3.1.2'),
+    (lambda n: n[7] >= 4 and n[8] and n[7] + n[16] >= 5, _hydrazide_beside_analogue, 'P-66.3.3'),
     (lambda n: n[7] >= 4 and n[16] == 1, _thioacyl_hydrazide, 'P-66.3.3'),
     (lambda n: n[7] == 1 and n[6] >= 8, _equal_arm_amine, 'P-62.2.1.1/P-51.3.1'),
     (lambda n: 4 <= n[7] <= 5 and n[8], _nitro_guanidine, 'P-61.5.3/P-66.4.1.2.1'),
@@ -617,7 +661,7 @@ def followup_decision(mol, Chem):
     if not numbers.keys() - {1, 6}:
         return None
     labelled = any(a.GetIsotope() for a in mol.GetAtoms())
-    rows = _ROUTES + more.ROUTES
+    rows = _ROUTES + more.ROUTES + nitrogen_acids.ROUTES
     if labelled:
         rows = LABELLED
     elif any(a.GetFormalCharge() for a in mol.GetAtoms()):

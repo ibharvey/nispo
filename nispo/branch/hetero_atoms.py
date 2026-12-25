@@ -1070,6 +1070,17 @@ def _terminal_chain_hydrazinyl(mol, idx: int, parent_idx: int) -> str:
     return f"{','.join(locants)}-{MULT.get(len(locants), '')}methylhydrazin-1-yl"
 
 
+def _hydride_ylidene(mol, idx: int, parent_idx: int) -> str:
+    """P-68.2.2: silylidene and phosphanylidene, not 1-silamethylidene."""
+    if (mol.GetAtomWithIdx(idx).GetAtomicNum() not in (5, 14, 15, 32, 33, 50, 51, 82, 83)
+            or mol.GetBondBetweenAtoms(idx, parent_idx).GetBondTypeAsDouble() != 2):
+        return ""
+    from ..heteroatom_prefixes import branch_prefix as hydride_prefix
+
+    row = hydride_prefix(mol, Chem, idx, parent_idx)
+    return row[0] if row else ""
+
+
 def _nitrogen_ligand_prefix(mol, idx: int, parent_idx: int) -> str:
     atom = mol.GetAtomWithIdx(idx)
     symbol = atom.GetSymbol()
@@ -1101,6 +1112,7 @@ def _nitrogen_ligand_prefix(mol, idx: int, parent_idx: int) -> str:
         else _functional_carbon_substituent_name(mol, idx, parent_idx)
         or _carbonyl_substituent_prefix(mol, idx, parent_idx)
         or branch_prefix(mol, idx, parent_idx)
+        or _hydride_ylidene(mol, idx, parent_idx)
         or substituent_from_root(mol, idx, parent_idx)
     )
     # A descriptor inside a child branch does not describe this ligand's root.
@@ -1159,6 +1171,9 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
     carbamoylamino = mapped_carbamoyl_linker(mol, Chem, amino_idx, parent_idx, names)
     if carbamoylamino is not None:
         return carbamoylamino[0]
+    if names == ("nitro",) or names == ["nitro"]:
+        if mol.GetAtomWithIdx(parent_idx).GetAtomicNum() == 6:
+            return "nitramido"
     if len(names) == 1:
         # P-67.1.4.1.1.5: the complete acid-derived P acyl component is
         # one ligand of amino. Its internal parentheses do not introduce
@@ -1180,12 +1195,18 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
         if has_ligand_marks(names[0]):
             return enclose_complete_name_unit(names[0]) + "amino"
         from ..formatting import _substituted_heteroatom_prefix
-        if _substituted_heteroatom_prefix(names[0]) or names[0] == "benzyloxy":
+        if (_substituted_heteroatom_prefix(names[0]) or names[0] == "benzyloxy"
+                or names[0].endswith("ylideneamino")):
             # P-16.5.1.1: a compound ligand (selanylsulfanyl) is enclosed.
             return enclose_complete_name_unit(names[0]) + "amino"
         return names[0] + "amino"
     names = tuple(_multiligand_amino_safe_name(name) for name in names)
     counts = Counter(names)
+    if len(names) == 2 and "nitro" in counts and counts["nitro"] == 1:
+        # P-67.1.2.6.3: the prefix of a nitramide, (hydroxymethyl)nitramido.
+        other = next(name for name in names if name != "nitro")
+        from ..formatting import _prefix_needs_parentheses
+        return (enclose_complete_name_unit(other) if _prefix_needs_parentheses(other) else other) + "nitramido"
     if len(counts) > 1 and all(count == 1 for count in counts.values()) and any(
         _needs_explicit_n_ligand_name(name) for name in counts
     ):
@@ -1194,7 +1215,9 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
         not has_ligand_marks(name) for name in counts
     ):
         ordered = sorted(counts, key=prefix_alphabetization_key)
-        return ordered[0] + "".join(enclose_complete_name_unit(name) for name in ordered[1:]) + "amino"
+        from ..formatting import _is_composite_substituent_name
+        first = enclose_complete_name_unit(ordered[0]) if _is_composite_substituent_name(ordered[0]) else ordered[0]
+        return first + "".join(enclose_complete_name_unit(name) for name in ordered[1:]) + "amino"
     if all(count == 1 for count in counts.values()):
         return _unlocanted_run(counts) + "amino"
     parts = []

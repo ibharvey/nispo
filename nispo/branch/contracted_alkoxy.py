@@ -99,6 +99,8 @@ def mapped_contracted_alkoxy(mol, Chem, oxygen_idx, parent_idx):
     if not name.endswith(stem):
         return None
     from ..formatting import _organyl_to_oxy
+    if name[: -len(stem)].endswith("-") and name[-len(stem) - 2].isalpha():
+        name = name[: -len(stem) - 1] + stem        # 1-cyclopropylethyl
     result = _organyl_to_oxy(name, parent_chain_length=len(carbon))
     if not result:
         return None

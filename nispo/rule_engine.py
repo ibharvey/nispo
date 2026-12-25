@@ -36,6 +36,7 @@ from .engine_flags import (
 from .fragment_rules import (
     FragmentAssemblyRule,
     common_polyatomic_fragment_name,
+    has_radical_centre,
     simple_fragment_name,
     standalone_polyatomic_fragment_name,
 )
@@ -574,6 +575,13 @@ class NamingEngine:
             if is_carbon_monoxide(mol):
                 return 'carbon monoxide'
             if not mol.NeedsUpdatePropertyCache():
+                from .metallocene_names import RULE, metallocene_name
+                metallocene = metallocene_name(mol, self._Chem)
+                if metallocene:
+                    _record_general_construction(
+                        result_state, 'retained:metallocene', 'retained-name', RULE,
+                        'The complex is named on its retained parent.')
+                    return metallocene
                 adduct = adduct_name(mol, self._Chem, self.name)
                 if adduct:
                     _record_general_construction(
@@ -764,6 +772,15 @@ class NamingEngine:
                     _record_general_construction(
                         result_state, 'general:senior-acid-class', 'functional-class', 'P-41/P-65.6.3.3.1',
                         'The senior acid or ester group is cited as the suffix of its own parent.')
+                    return repaired
+                from .senior_class_repairs import equal_ester_name, fused_ring_name, senior_class_name
+                repaired = (fused_ring_name(recovery_graph, self._Chem, name)
+                            or senior_class_name(recovery_graph, self._Chem, name)
+                            or equal_ester_name(recovery_graph, self._Chem, name))
+                if repaired:
+                    _record_general_construction(
+                        result_state, 'general:senior-class', 'functional-class', 'P-41',
+                        'The senior class is cited as the suffix and every other group as a prefix.')
                     return repaired
             if name or depth:
                 return name
@@ -998,7 +1015,8 @@ class NamingEngine:
             if ring:
                 _record_direct_route(telemetry, "heteromonocycle_parent")
                 return _finalize_direct_name(mol, self._Chem, ring)
-        if any(atom.GetNumRadicalElectrons() for atom in iter_atoms(mol)):
+        if any(atom.GetNumRadicalElectrons() for atom in iter_atoms(mol)) and (
+                atom_count == 1 or has_radical_centre(mol)):
             # Resolve P-70/P-71 before closed-shell single-atom, fragment,
             # and retained-hydride shortcuts can discard a radical center.
             ctx = MoleculeContext(mol, self._Chem, telemetry=telemetry)
@@ -2572,6 +2590,32 @@ def _preferred_configured_twin(prepared, selected):
     return best
 
 
+def _preferred_citation_twin(prepared, selected):
+    """P-45.5: equal parents whose names hold the same parts in another order.
+
+    1-chloro-4-{[(4-chlorophenyl)selanyl]sulfanyl}benzene precedes the name with
+    sulfanyl inside selanyl; the choice may not rest on the input atom order."""
+    if ")" not in selected.name and "]" not in selected.name:
+        return selected
+    from .formatting import prefix_alphabetization_key
+
+    def parts(name):
+        letters = re.sub("[^a-z]", "", name)            # phenoxy is phenyl and oxy
+        return re.findall(r"\d+", name), sorted(re.sub("(?<!yl)oxy", "yloxy", letters))
+
+    wanted, best = None, selected
+    for item in prepared:
+        if (item is selected or item.candidate.family != selected.candidate.family
+                or item.candidate.priority != selected.candidate.priority
+                or len(item.candidate.parent_atoms) != len(selected.candidate.parent_atoms)
+                or item.name == selected.name or candidate_safety_reasons(item.candidate)):
+            continue
+        wanted = wanted or parts(selected.name)
+        if parts(item.name) == wanted and prefix_alphabetization_key(item.name) < prefix_alphabetization_key(best.name):
+            best = item
+    return best
+
+
 def _select_best_prepared_candidate_item(prepared: list[_PreparedCandidate]) -> _PreparedCandidate | None:
     if not prepared:
         return None
@@ -2614,6 +2658,7 @@ def _select_best_prepared_candidate_item(prepared: list[_PreparedCandidate]) -> 
     if selected is None:
         return None
     selected = _preferred_configured_twin(prepared, selected)
+    selected = _preferred_citation_twin(prepared, selected)
     # Heuristic ranking chooses an available GENERAL rendering only. It
     # cannot settle an unknown source comparison, even on the same parent.
     return replace(selected, parent_comparison=comparison,
@@ -9498,13 +9543,17 @@ def _candidate_selection_surface_name(
     *,
     max_length: int,
 ) -> str:
+    # P-16.5.1.1 encloses the ligand in (indol-1-yl)sulfanyl. The marks belong to
+    # the output; ranking compares the ligands themselves.
+    output_name = re.sub(r"\(([^()]*-yl)\)(?=(?:di)?sulfanyl)", r"\1", output_name)
     if (
         candidate.family not in {"single-ring-parent", "positive-single-ring-parent"}
         or not candidate.stereo_locants
     ):
         return output_name
     selection_candidate = replace(candidate, stereo_locants=())
-    return _finalize_candidate_name(mol, Chem, selection_candidate, max_length=max_length) or output_name
+    name = _finalize_candidate_name(mol, Chem, selection_candidate, max_length=max_length)
+    return re.sub(r"\(([^()]*-yl)\)(?=(?:di)?sulfanyl)", r"\1", name) or output_name
 
 
 def _candidate_has_structured_facts(candidate: NameCandidate) -> bool:

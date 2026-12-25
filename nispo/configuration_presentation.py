@@ -70,7 +70,7 @@ def _component_text(name, start, spaces=False):
 
 _SOLE_CENTRE = re.compile(r"(?:(?<=[(\[{ ])|^)\((?P<locant>[12])(?P<label>[RSrs])\)-")
 _SOLE_CENTRE_PARENT = {
-    "1": re.compile(r"[^0-9]*meth(?:yl|ane|anol|anethiol|aneselenol)"),
+    "1": re.compile(r"[^0-9]*meth(?:yl|ane|anol|anethiol|aneselenol|ane(?:dithio|diseleno)?peroxol)"),
     "2": re.compile(r"[^0-9]*acet(?:ic acid|ate|aldehyde|onitrile|yl)"),
 }
 
