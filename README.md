@@ -37,7 +37,8 @@ cases. Each measured change adds a point to the chart.
   runs only within the same suite.
 - `suite-corrected-before` is again the same code, scored after 28 faulty suite cases were
   corrected (6,042 exact, 94.6%). `classes-ions-bridged-rings` is the naming change that
-  follows (6,160 exact, 96.4%).
+  follows (6,160 exact, 96.4%). `suite-corrected-names` is that same code after 41 more
+  suite names were corrected (6,196 of 6,386 exact, 97.0%), so its rise is not a naming gain.
 - Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
   code unchanged; later files are this fork's changes, each with its change from the run before).
 - History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv).
@@ -60,7 +61,7 @@ These are Blue Book preferred-name forms that OPSIN 2.9.0 cannot turn back into 
 structure, even from the suite's own preferred name. This fork writes them anyway, so a correct
 name here lowers the round-trip count and lands in the chart's shaded band. They are problems
 for OPSIN, not for the names. Counts are from the earlier 2,636-case suite; "named" is how many
-of those this fork named exactly. On the 6,387-case suite 553 names fall in this group.
+of those this fork named exactly. On the 6,386-case suite 553 names fall in this group.
 
 | Name form | Blue Book sections | Cases | Named |
 |---|---|---|---|
