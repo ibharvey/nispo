@@ -636,7 +636,11 @@ def _ligand_text(ligands: Sequence[str]) -> str:
     for ligand in sorted(counts, key=_phosphoryl_ligand_sort_key):
         count = counts[ligand]
         unit = _phosphoryl_ligand_unit(ligand)
-        if count == 1:
+        if parts and unit == ligand:
+            # P-16.5.1.3: a simple prefix after another one is enclosed.
+            multiple = COMPLEX_MULT if is_compound_prefix(ligand) else MULT
+            parts.append(f"{multiple.get(count, '') if count > 1 else ''}({ligand})")
+        elif count == 1:
             parts.append(unit)
         elif _needs_complex_phosphoryl_ligand(ligand):
             parts.append(f"{MULT.get(count, '')}({unit})")
