@@ -20,9 +20,17 @@ chapter and per Blue Book section number, plus the round-trip share and timings 
 cases. Each measured change adds a point to the chart.
 
 <p align="center">
-  <img src="benchmarks/bluebook/progress.svg" alt="Over time, for each measured version of this fork: share of Blue Book test suite cases named exactly (overall and by chapter), share of names OPSIN parses back to the same structure with a band for cases whose standard name OPSIN cannot read, and naming time per molecule" width="800">
+  <img src="benchmarks/bluebook/progress.svg" alt="Over time, for each measured version of this fork: share of Blue Book test suite cases named exactly (overall and by chapter), share of names OPSIN 2.9 parses back to the same structure with a band for cases whose standard name it cannot read, the same share with the updated OPSIN, and naming time per molecule" width="800">
 </p>
 
+- The round-trip panel has two lines for the same names. **OPSIN 2.9** is the released version.
+  **Updated OPSIN** is the unreleased [ibharvey/opsin](https://github.com/ibharvey/opsin/tree/claude/confident-bell-33ch8m)
+  (commit `6bd2e5b4`), run with radicals allowed (`-r`): 6,362 of 6,376 names (99.8%) come back on
+  the latest run, against 5,818 (91.2%) with OPSIN 2.9. Allowing radicals gives 5,945 (93.2%) with
+  2.9, and 6,219 (97.5%) come back with the updated OPSIN without it. The gain includes
+  OPSIN's own unreleased changes since 2.9, and the updated OPSIN was developed against this
+  suite, so it is a best case. Every run was renamed at its own commit for this line except
+  `ion-radical-fix`, whose commit is no longer in the repository; it has no point.
 - The shaded band on the round-trip panel counts cases where OPSIN 2.9 cannot get the
   structure back from the suite's own preferred IUPAC name, so no correctly named case there can
   complete the round trip with this OPSIN (examples: phane names, P-26; radicals such as
@@ -43,13 +51,15 @@ cases. Each measured change adds a point to the chart.
   `remaining-names` follows it (6,280 exact, 98.3%).
 - Scores for each run: [`benchmarks/bluebook/`](benchmarks/bluebook/) (`baseline.md` is oxpig's
   code unchanged; later files are this fork's changes, each with its change from the run before).
-- History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv).
+- History behind the chart: [`benchmarks/bluebook/history.csv`](benchmarks/bluebook/history.csv), and
+  [`updated-opsin.csv`](benchmarks/bluebook/updated-opsin.csv) for the updated OPSIN.
 - Before merging a change: `python tools/release_check.py --suite PATH --opsin OPSIN_JAR`
   (needs read access to the private suite and an OPSIN 2.9.0 jar). It runs the fork's tests
   in full and fast mode, scores `origin/main` and the working tree side by side on the same
   machine, and fails if a previously passing case is lost, the round trip drops (outside the
   band), or naming is slower in every paired timing run. It prints only counts.
-- To add a run: `python tools/bluebook_baseline.py --suite PATH --label NAME --opsin OPSIN_JAR`,
+- To add a run: `python tools/bluebook_baseline.py --suite PATH --label NAME --opsin OPSIN_JAR
+  --updated-opsin UPDATED_JAR --updated-opsin-version COMMIT` (the last two are optional),
   then `python tools/bluebook_progress.py add NAME --note "..." --fork-checks PASSED/TOTAL`,
   which appends to the history and redraws the chart. Timings are only comparable between
   runs on the same machine with the same `--jobs`.

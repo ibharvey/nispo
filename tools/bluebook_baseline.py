@@ -142,18 +142,18 @@ def _canonical(smiles: str):
     return Chem.MolToSmiles(mol) if mol is not None else None
 
 
-def _opsin_parse(jar_path: Path, names: list[str]) -> list[str]:
+def _opsin_parse(jar_path: Path, names: list[str], options: tuple[str, ...] = ()) -> list[str]:
     with tempfile.TemporaryDirectory(prefix="nispo-opsin-") as tmp:
         src, dst = Path(tmp) / "names.txt", Path(tmp) / "smiles.txt"
         src.write_text("\n".join(n.replace("\n", " ") for n in names) + "\n", encoding="utf-8")
-        subprocess.run(["java", "-jar", str(jar_path), "-osmi", str(src), str(dst)],
+        subprocess.run(["java", "-jar", str(jar_path), *options, "-osmi", str(src), str(dst)],
                        check=True, capture_output=True)
         parsed = dst.read_text(encoding="utf-8").split("\n")[:len(names)]
     return parsed + [""] * (len(names) - len(parsed))
 
 
 def opsin_roundtrip(jar: str, inputs: list[str], names: list[str],
-                    preferred: list[str] | None = None) -> dict:
+                    preferred: list[str] | None = None, options: tuple[str, ...] = ()) -> dict:
     """Parse every returned name with OPSIN and count those that give the input structure.
 
     Structures are compared as RDKit canonical isomeric SMILES (stereo, isotopes and
@@ -173,7 +173,7 @@ def opsin_roundtrip(jar: str, inputs: list[str], names: list[str],
     if not jar_path.exists():
         fail(f"OPSIN jar not found: {jar_path}")
     named = [i for i, n in enumerate(names) if n and not n.startswith("\x00ERR:")]
-    parsed = _opsin_parse(jar_path, [names[i] for i in named])
+    parsed = _opsin_parse(jar_path, [names[i] for i in named], options)
     canon_in = {i: _canonical(inputs[i]) for i in named}
     back = [bool(smi) and _canonical(smi) is not None and _canonical(smi) == canon_in[i]
             for i, smi in zip(named, parsed)]
@@ -188,7 +188,7 @@ def opsin_roundtrip(jar: str, inputs: list[str], names: list[str],
     out["_per_case"] = per_case
     if preferred is not None:
         missed = [(i, smi) for i, smi, ok in zip(named, parsed, back) if not ok]
-        standard = _opsin_parse(jar_path, [preferred[i] for i, _ in missed])
+        standard = _opsin_parse(jar_path, [preferred[i] for i, _ in missed], options)
         unreadable = breaks = unparsed = 0
         for (i, smi), std in zip(missed, standard):
             if not (std and _canonical(std) == canon_in[i]):
@@ -220,6 +220,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--opsin", help="path to an OPSIN jar (or set NISPO_OPSIN_JAR); also scores "
                     "how many of NISPO's names OPSIN parses back to the input structure")
+    ap.add_argument("--updated-opsin", help="path to a jar of the updated OPSIN (ibharvey/opsin); "
+                    "scores the round trip a second time with it, with radicals allowed (-r)")
+    ap.add_argument("--updated-opsin-version", default="", help="its commit, kept with the score")
     ap.add_argument("--fork", type=Path, default=REPO_ROOT,
                     help="checkout of this fork whose nispo/ is scored (default: this one); "
                     "used by tools/release_check.py to score the old main from a worktree")
@@ -276,6 +279,12 @@ def main(argv=None) -> int:
     roundtrip = opsin_roundtrip(opsin_jar, [c.smiles for c in cases], got,
                                 [c.name for c in cases]) if opsin_jar else None
     per_case_rt = roundtrip.pop("_per_case") if roundtrip else {}
+    updated = None
+    if args.updated_opsin:
+        updated = opsin_roundtrip(args.updated_opsin, [c.smiles for c in cases], got,
+                                  [c.name for c in cases], ("-r",))
+        updated.pop("_per_case")
+        updated.update(version=args.updated_opsin_version, options="-r")
     if args.cases_out is not None:
         args.cases_out.parent.mkdir(parents=True, exist_ok=True)
         args.cases_out.write_text(json.dumps([
@@ -333,6 +342,7 @@ def main(argv=None) -> int:
             "errors": errors,
         },
         "opsin_roundtrip": roundtrip,
+        **({"updated_opsin_roundtrip": updated} if updated else {}),
         "speed": speed,
         "chapters": {ch: dict(per_chapter[ch]) for ch in sorted(per_chapter, key=lambda s: int(s[2:]))},
         "sections_summary": dict(total_sections),
@@ -396,6 +406,14 @@ def render_md(out: dict) -> str:
                 f"preferred name.",
                 "",
             ]
+    up = out.get("updated_opsin_roundtrip")
+    if up:
+        lines += [
+            f"**Updated OPSIN (radicals allowed): {up['same_structure']} of {up['named']} "
+            f"({pct(up['same_structure'], up['named'])}) parse back to the input structure**; "
+            f"{up['true_breaks']} true breaks.",
+            "",
+        ]
     sp = out.get("speed")
     if sp and sp.get("full"):
         f, q = sp["full"], sp.get("fast") or {}

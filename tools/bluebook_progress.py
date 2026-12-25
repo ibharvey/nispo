@@ -15,6 +15,7 @@ commit progress.svg as generated. A conflict in progress.svg is resolved the sam
 
 Files:
     benchmarks/bluebook/history.csv     one row per measured run
+    benchmarks/bluebook/updated-opsin.csv  round trip of those runs with the updated OPSIN
     benchmarks/bluebook/progress.svg    the chart (no plotting library needed)
 """
 
@@ -32,6 +33,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 BENCH = REPO_ROOT / "benchmarks" / "bluebook"
 HISTORY = BENCH / "history.csv"
 CHART = BENCH / "progress.svg"
+UPDATED = BENCH / "updated-opsin.csv"  # apart from history.csv, whose rows merge line by line
+UPDATED_FIELDS = ["label", "opsin_version", "same_structure", "named", "standard_unreadable",
+                  "true_breaks", "name_unparsed"]
 FIELDS = ["date_utc", "label", "fork_commit", "suite_commit", "cases", "exact",
           "typography_tolerant", "no_name", "chapters", "opsin_same_structure", "opsin_named",
           "opsin_standard_unreadable", "opsin_true_breaks", "opsin_name_unparsed",
@@ -71,6 +75,21 @@ def write_history(rows: list[dict]) -> None:
         w = csv.DictWriter(fh, fieldnames=FIELDS, lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
+
+
+def read_updated() -> dict[str, dict]:
+    """Round trip with the updated OPSIN by run label (the last row wins after a merge)."""
+    if not UPDATED.exists():
+        return {}
+    with UPDATED.open(newline="", encoding="utf-8") as fh:
+        return {r["label"]: r for r in csv.DictReader(fh) if r.get("label") and r["label"] != "label"}
+
+
+def write_updated(rows: dict[str, dict]) -> None:
+    with UPDATED.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=UPDATED_FIELDS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows.values())
 
 
 def chapters_field(run: dict) -> str:
@@ -113,6 +132,15 @@ def cmd_add(args) -> None:
             rows[-1][f"{mode}_mean_ms"] = sp[mode]["mean_ms"]
     rows.sort(key=lambda r: r["date_utc"])
     write_history(rows)
+    up = run.get("updated_opsin_roundtrip")
+    if up:
+        updated = read_updated()
+        updated[args.label] = {
+            "label": args.label, "opsin_version": up.get("version", ""),
+            "same_structure": up["same_structure"], "named": up["named"],
+            "standard_unreadable": up["standard_name_unreadable"],
+            "true_breaks": up["true_breaks"], "name_unparsed": up["name_unparsed"]}
+        write_updated(updated)
     print(f"history: {len(rows)} run(s); added {args.label}", file=sys.stderr)
     cmd_chart(args)
 
@@ -133,7 +161,8 @@ def cmd_chart(args=None) -> None:
     """Three stacked panels sharing one x axis (one column per run):
     1. exact preferred names, overall and by chapter;
     2. OPSIN round trip on the same cases (names that parse back to the input), with a band
-       for cases whose standard IUPAC name OPSIN cannot read;
+       for cases whose standard IUPAC name OPSIN 2.9 cannot read, and the round trip of the
+       same names with the updated OPSIN;
     3. naming speed, median and mean milliseconds per molecule in full and fast mode.
     """
     rows = read_history()
@@ -235,7 +264,7 @@ def cmd_chart(args=None) -> None:
     lo2 = max(0, (min(known) if known else 80) - 5)
     lo2 = 5 * int(lo2 // 5)
     y2 = panel(top2, ph2, "OPSIN round trip on the same cases",
-               "Names OPSIN parses back to the input (should not fall); shaded: standard name OPSIN can't read",
+               "Names parsed back to the input; updated OPSIN allows radicals; shaded: standard name 2.9 can't read",
                lo2, 100, range(lo2, 101, 5), lambda t: f"{t:g}%")
     legend_rows.append([])
     stacked = [(x, v, b) for (x, v), (_, b) in zip(rt, band) if v is not None and b is not None]
@@ -250,14 +279,17 @@ def cmd_chart(args=None) -> None:
             x, v, b = stacked[0]
             svg_body.append(f'<rect x="{x - 6:.1f}" y="{y2(min(100, v + b)):.1f}" width="12" '
                             f'height="{y2(v) - y2(min(100, v + b)):.1f}" fill="{band_colour}"/>')
-    series(y2, rt, "#0072B2", 3, "Round trip", 4, pct_fmt)
+    updated = read_updated()
+    series(y2, [(xs[i], 100 * int(u["same_structure"]) / int(u["named"])) for i, r in enumerate(rows)
+                if (u := updated.get(r["label"]))], "#D55E00", 3, "Updated OPSIN", 4, pct_fmt)
+    series(y2, rt, "#0072B2", 3, "OPSIN 2.9", 4, pct_fmt)
     if stacked:
-        legend_rows[-1].append(("OPSIN can't read", band_colour, 1, "box", ""))
+        legend_rows[-1].append(("OPSIN 2.9 can't read", band_colour, 1, "box", ""))
         legend_rows[-1].append(("the standard name", band_colour, 0, "",
                                 f"+{stacked[-1][2]:.1f}%"))
         breaks = _num(rows[-1].get("opsin_true_breaks"))
         if breaks is not None:
-            legend_rows[-1].append((f"True breaks: {int(breaks)}", band_colour, 0, "", ""))
+            legend_rows[-1].append((f"True breaks (2.9): {int(breaks)}", band_colour, 0, "", ""))
     legend(top2)
 
     # Panel 3: speed.

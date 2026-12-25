@@ -348,7 +348,7 @@
 <line x1="622" x2="642" y1="244" y2="244" stroke="#666666" stroke-width="1.5"/>
 <text x="648" y="248" fill="#222">P-10 100.0%</text>
 <text x="60" y="353" font-size="14" font-weight="bold" fill="#222">OPSIN round trip on the same cases</text>
-<text x="60" y="367" fill="#555">Names OPSIN parses back to the input (should not fall); shaded: standard name OPSIN can't read</text>
+<text x="60" y="367" fill="#555">Names parsed back to the input; updated OPSIN allows radicals; shaded: standard name 2.9 can't read</text>
 <line x1="60" x2="610" y1="515.0" y2="515.0" stroke="#e3e3e3"/>
 <text x="52" y="519.0" text-anchor="end" fill="#555">85%</text>
 <line x1="60" x2="610" y1="468.3" y2="468.3" stroke="#e3e3e3"/>
@@ -358,6 +358,34 @@
 <line x1="60" x2="610" y1="375.0" y2="375.0" stroke="#e3e3e3"/>
 <text x="52" y="379.0" text-anchor="end" fill="#555">100%</text>
 <polygon points="80.4,399.9 80.6,399.9 81.9,399.9 83.7,399.5 86.3,389.8 107.7,388.7 114.9,388.7 115.6,388.7 116.2,388.7 117.1,381.6 117.5,380.1 118.3,380.1 134.6,380.1 135.0,380.1 135.3,380.1 136.1,380.1 137.0,380.1 137.7,379.4 138.5,379.4 512.7,375.0 514.1,375.0 543.1,379.6 543.1,376.2 561.7,376.2 561.7,375.9 563.9,375.9 581.5,375.9 589.6,375.3 589.6,456.7 581.5,456.9 563.9,456.9 561.7,456.9 561.7,454.5 543.1,454.0 543.1,436.1 514.1,460.2 512.7,460.2 138.5,451.8 137.7,451.8 137.0,451.4 136.1,451.0 135.3,449.6 135.0,448.9 134.6,448.9 118.3,448.9 117.5,447.5 117.1,449.2 116.2,454.5 115.6,446.5 114.9,446.5 107.7,446.5 86.3,447.7 83.7,457.5 81.9,457.9 80.6,457.9 80.4,457.9" fill="#9ecae1" fill-opacity="0.75" stroke="none"/>
+<polyline points="80.4,393.9 80.6,393.9 81.9,393.9 83.7,393.6 86.3,385.0 107.7,383.9 114.9,383.9 115.6,383.9 116.2,383.9 117.5,382.0 118.3,381.9 134.6,381.9 135.0,381.9 135.3,381.9 136.1,381.9 137.0,381.9 137.7,381.2 138.5,381.2 512.7,376.4 514.1,376.4 543.1,381.2 543.1,377.4 561.7,377.4 561.7,377.3 563.9,377.3 581.5,377.3 589.6,377.0" fill="none" stroke="#D55E00" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="80.4" cy="393.9" r="4" fill="#D55E00"/>
+<circle cx="80.6" cy="393.9" r="4" fill="#D55E00"/>
+<circle cx="81.9" cy="393.9" r="4" fill="#D55E00"/>
+<circle cx="83.7" cy="393.6" r="4" fill="#D55E00"/>
+<circle cx="86.3" cy="385.0" r="4" fill="#D55E00"/>
+<circle cx="107.7" cy="383.9" r="4" fill="#D55E00"/>
+<circle cx="114.9" cy="383.9" r="4" fill="#D55E00"/>
+<circle cx="115.6" cy="383.9" r="4" fill="#D55E00"/>
+<circle cx="116.2" cy="383.9" r="4" fill="#D55E00"/>
+<circle cx="117.5" cy="382.0" r="4" fill="#D55E00"/>
+<circle cx="118.3" cy="381.9" r="4" fill="#D55E00"/>
+<circle cx="134.6" cy="381.9" r="4" fill="#D55E00"/>
+<circle cx="135.0" cy="381.9" r="4" fill="#D55E00"/>
+<circle cx="135.3" cy="381.9" r="4" fill="#D55E00"/>
+<circle cx="136.1" cy="381.9" r="4" fill="#D55E00"/>
+<circle cx="137.0" cy="381.9" r="4" fill="#D55E00"/>
+<circle cx="137.7" cy="381.2" r="4" fill="#D55E00"/>
+<circle cx="138.5" cy="381.2" r="4" fill="#D55E00"/>
+<circle cx="512.7" cy="376.4" r="4" fill="#D55E00"/>
+<circle cx="514.1" cy="376.4" r="4" fill="#D55E00"/>
+<circle cx="543.1" cy="381.2" r="4" fill="#D55E00"/>
+<circle cx="543.1" cy="377.4" r="4" fill="#D55E00"/>
+<circle cx="561.7" cy="377.4" r="4" fill="#D55E00"/>
+<circle cx="561.7" cy="377.3" r="4" fill="#D55E00"/>
+<circle cx="563.9" cy="377.3" r="4" fill="#D55E00"/>
+<circle cx="581.5" cy="377.3" r="4" fill="#D55E00"/>
+<circle cx="589.6" cy="377.0" r="4" fill="#D55E00"/>
 <polyline points="80.4,457.9 80.6,457.9 81.9,457.9 83.7,457.5 86.3,447.7 107.7,446.5 114.9,446.5 115.6,446.5 116.2,454.5 117.1,449.2 117.5,447.5 118.3,448.9 134.6,448.9 135.0,448.9 135.3,449.6 136.1,451.0 137.0,451.4 137.7,451.8 138.5,451.8 512.7,460.2 514.1,460.2 543.1,436.1 543.1,454.0 561.7,454.5 561.7,456.9 563.9,456.9 581.5,456.9 589.6,456.7" fill="none" stroke="#0072B2" stroke-width="3" stroke-linejoin="round"/>
 <circle cx="80.4" cy="457.9" r="4" fill="#0072B2"/>
 <circle cx="80.6" cy="457.9" r="4" fill="#0072B2"/>
@@ -387,12 +415,14 @@
 <circle cx="563.9" cy="456.9" r="4" fill="#0072B2"/>
 <circle cx="581.5" cy="456.9" r="4" fill="#0072B2"/>
 <circle cx="589.6" cy="456.7" r="4" fill="#0072B2"/>
-<line x1="622" x2="642" y1="379" y2="379" stroke="#0072B2" stroke-width="3"/>
-<text x="648" y="383" fill="#222">Round trip 91.2%</text>
-<rect x="622" y="390" width="20" height="12" fill="#9ecae1"/>
-<text x="648" y="400" fill="#222">OPSIN can't read</text>
-<text x="648" y="417" fill="#222">the standard name +8.7%</text>
-<text x="648" y="434" fill="#222">True breaks: 0</text>
+<line x1="622" x2="642" y1="379" y2="379" stroke="#D55E00" stroke-width="3"/>
+<text x="648" y="383" fill="#222">Updated OPSIN 99.8%</text>
+<line x1="622" x2="642" y1="396" y2="396" stroke="#0072B2" stroke-width="3"/>
+<text x="648" y="400" fill="#222">OPSIN 2.9 91.2%</text>
+<rect x="622" y="407" width="20" height="12" fill="#9ecae1"/>
+<text x="648" y="417" fill="#222">OPSIN 2.9 can't read</text>
+<text x="648" y="434" fill="#222">the standard name +8.7%</text>
+<text x="648" y="451" fill="#222">True breaks (2.9): 0</text>
 <text x="60" y="568" font-size="14" font-weight="bold" fill="#222">Naming speed on the same cases</text>
 <text x="60" y="582" fill="#555">Milliseconds per molecule (lower is better); compare only runs on the same machine (see each run's notes)</text>
 <line x1="60" x2="610" y1="710.0" y2="710.0" stroke="#e3e3e3"/>
