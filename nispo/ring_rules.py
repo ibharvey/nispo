@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .constants import MULT, REPLACEMENT, ROOTS, SKELETON_ATOMS
+from .constants import MULT, REPLACEMENT, ROOTS, SKELETON_ATOMS, replacement_citation_key
 from .formatting import join_locants as _join_locants, loc_unsat, restore_terminal_unsaturation_e
 from .molecule_cache import mol_cache_dict
 from .ring.atom_facts import ring_adjustment_atoms
@@ -409,9 +409,7 @@ def _ring_parent_candidates_uncached(mol, ordered: Sequence[int]) -> list[tuple[
         and any(sym != "C" for sym in symbols)
         and not all_single_bonds
     ):
-        for seq in _ring_numberings(ordered):
-            if mol.GetAtomWithIdx(seq[0]).GetSymbol() == "C":
-                continue
+        for seq in _lowest_heteroatom_numberings(mol, ordered):
             parent = _heterocycle_parent(mol, seq)
             if parent:
                 candidates.append((parent, seq))
@@ -436,9 +434,7 @@ def _ring_parent_candidates_uncached(mol, ordered: Sequence[int]) -> list[tuple[
         if candidates:
             return candidates
         if 3 <= n <= max(ROOTS) and all(sym in SKELETON_ATOMS for sym in symbols) and any(sym != "C" for sym in symbols):
-            for seq in _ring_numberings(ordered):
-                if mol.GetAtomWithIdx(seq[0]).GetSymbol() == "C":
-                    continue
+            for seq in _lowest_heteroatom_numberings(mol, ordered):
                 parent = _heterocycloalkane_parent(mol, seq)
                 if parent:
                     candidates.append((parent, seq))
@@ -1510,6 +1506,19 @@ def _aromatic_heterocycle_parent(mol, seq: Sequence[int]) -> str:
     return f"{replacement_prefix}{parent}" if replacement_prefix else ""
 
 
+def _lowest_heteroatom_numberings(mol, ordered: Sequence[int]) -> list[tuple[int, ...]]:
+    """P-31.1.4.2.4: low locants for all heteroatoms together, then by element seniority."""
+    ranks = {idx: replacement_citation_key(REPLACEMENT.get(symbol, "")) for idx in ordered
+             if (symbol := mol.GetAtomWithIdx(idx).GetSymbol()) != "C"}
+    keyed = []
+    for seq in _ring_numberings(ordered):
+        if seq[0] in ranks:
+            rows = [(ranks[idx], locant) for locant, idx in enumerate(seq, start=1) if idx in ranks]
+            keyed.append((([locant for _, locant in rows], sorted(rows)), seq))
+    lowest = min((key for key, _ in keyed), default=None)
+    return [seq for key, seq in keyed if key == lowest]
+
+
 def _heterocycle_parent(mol, seq: Sequence[int]) -> str:
     root = ROOTS.get(len(seq))
     if not root:
@@ -1534,7 +1543,7 @@ def _replacement_prefix(mol, seq: Sequence[int]) -> str:
     if not grouped:
         return ""
     parts = []
-    for term in sorted(grouped):
+    for term in sorted(grouped, key=replacement_citation_key):
         locants = grouped[term]
         if len(locants) == 1:
             parts.append(f"{locants[0]}-{term}")
@@ -1932,8 +1941,25 @@ def _lambda_ring_parent_name(mol, parent_name: str, seq: Sequence[int]) -> str:
             locants.append(f"{loc}lambda5")
     if not locants:
         return ""
+    parent = restore_terminal_unsaturation_e(parent_name)
+    replacement = _REPLACEMENT_RING_PREFIX.match(parent)
+    if replacement:
+        return _mark_replacement_locants(replacement[0], locants) + parent[replacement.end():]
     prefix = ",".join(locants)
-    return f"{prefix}-{restore_terminal_unsaturation_e(parent_name)}"
+    return f"{prefix}-{parent}"
+
+
+_REPLACEMENT_RING_PREFIX = re.compile(
+    r"(?:\d+(?:,\d+)*-(?:" + "|".join(sorted(MULT.values(), key=len, reverse=True)) + r")?(?:"
+    + "|".join(sorted(REPLACEMENT.values(), key=len, reverse=True)) + r")-?)+(?=cyclo)")
+
+
+def _mark_replacement_locants(prefix: str, marked: Sequence[str]) -> str:
+    """P-31.1.4.2.4: lambda follows the heteroatom's own 'a' locant, 1lambda6-thia-2-aza."""
+    for mark in marked:
+        locant, _, bonding = mark.partition("lambda")
+        prefix = re.sub(rf"(?<![\da]){locant}(?=[,-])", f"{locant}lambda{bonding}", prefix, count=1)
+    return prefix
 
 
 def _is_replacement_heterocycle_parent(parent_name: str, charged_symbol: str) -> bool:

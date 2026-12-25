@@ -2383,8 +2383,7 @@ def _poly_parent_with_unsaturation(
         return _poly_loc_unsat(base, sorted(ene_locs, key=_unsat_sort_key), "ene")
     if yne_locs and not ene_locs:
         return _poly_loc_unsat(base, sorted(yne_locs, key=_unsat_sort_key), "yne")
-    ene_root = base + 'a' if len(ene_locs)==1 and len(yne_locs)>1 else base
-    ene = _poly_loc_unsat(ene_root, sorted(ene_locs, key=_unsat_sort_key), "ene", terminal_e=False)
+    ene = _poly_loc_unsat(base, sorted(ene_locs, key=_unsat_sort_key), "ene", terminal_e=False)
     yne = _poly_loc_unsat("", sorted(yne_locs, key=_unsat_sort_key), "yne", terminal_e=True)
     return ene + "-" + yne
 

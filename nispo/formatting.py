@@ -55,10 +55,9 @@ def unsaturated_parent(root: str, ene_locs: list[int], yne_locs: list[int]) -> s
         if len(yne_locs) > 1:
             return _compact_polyunsaturated_parent(root, yne_locs, "diyn", "yne")
         return loc_unsat(root, yne_locs, "yne")
-    # P-31.1.1.2 keeps connecting a if either unsaturation suffix is
-    # multiplied, including an en-diyne with only one double bond.
-    ene_root = root + 'a' if len(ene_locs) == 1 and len(yne_locs) > 1 else root
-    ene = loc_unsat(ene_root, ene_locs, "ene", terminal_e=False)
+    # P-31.1.1.2: the connecting a stands only before a multiplied ene ending;
+    # oct-5-ene-1,3-diyne has none.
+    ene = loc_unsat(root, ene_locs, "ene", terminal_e=False)
     yne = loc_unsat("", yne_locs, "yne", terminal_e=True)
     return ene + "-" + yne
 
@@ -278,6 +277,9 @@ def _chalcogen_ylidene(name):
     return _CHALCOGEN_OXO.sub(lambda m: _CHALCOGEN_YLIDENE[m.group(1)], name)
 
 
+_LABELLED_METHYL = re.compile(r"\([^()]*\d+[A-Z][a-z]?\d*\)methyl")
+
+
 def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bool = False,
                     omit_locants: bool = False, hierarchical_enclosures: bool = False,
                     citation_order: Sequence[str] | None = None,
@@ -337,12 +339,24 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
     ordered_names = (list(ordered_override) if ordered_override is not None else
                      sorted(grouped) if legacy_complex_order else
                      sorted(grouped, key=prefix_alphabetization_key))
+    labelled = set()
+    if omit_locants and ordered_override is None and len(grouped) > 1:
+        # Without locants a leading nuclide descriptor would seem to cover the
+        # prefixes after it, so the labelled group is enclosed and follows its
+        # unlabelled form: trimethyl[(2H3)methyl]silane.
+        labelled = {name for name in grouped if _LABELLED_METHYL.fullmatch(name)}
+        if labelled:
+            ordered_names.sort(key=lambda name: (
+                prefix_alphabetization_key("methyl" if name in labelled else name), name in labelled, name))
     for name in ordered_names:
         locs = sorted(grouped[name], key=_locant_sort_key)
         locator = "" if omit_locants else f"{','.join(locs)}-"
         if len(locs) > 1 and (_simple_isotope_prefix(name)
                               or _simple_hydride_oxosulfur_prefix(name)):
             parts.append(locator + MULT.get(len(locs), '') + enclose_name_unit(name))
+            continue
+        if name in labelled:
+            parts.append(COMPLEX_MULT.get(len(locs), "") + enclose_name_unit(name))
             continue
         if _prefix_needs_parentheses(name):
             output_parts = complex_parts if legacy_complex_order else parts

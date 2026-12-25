@@ -262,10 +262,10 @@ def render_unsaturated_parent(
     if omit_single_locant and not (sole and multiple == (1,) and edges[0][1]-edges[0][0] == 1):
         raise ValueError('a locant may be omitted only for one ordinary bond at locant 1')
 
-    # P-31.1.1.2 inserts a connecting ``a`` before locants when a multiplying
-    # prefix for either unsaturation ending is present.
+    # P-31.1.1.2 inserts a connecting ``a`` before locants when the ending that
+    # follows the stem has a multiplying prefix.
     stem = parent_component[:-3]
-    if len(doubles) > 1 or len(triples) > 1:
+    if len(doubles or triples) > 1:
         stem += 'a'
 
     def locants(values):

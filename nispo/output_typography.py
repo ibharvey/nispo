@@ -27,6 +27,7 @@ import re
 import sys
 from dataclasses import replace
 
+from .constants import MULT
 from .unique_locants import omit_unique_locants
 
 _LAMBDA = re.compile(r"lambda(?=\d)")
@@ -278,6 +279,12 @@ def _raise_marks(before, text, after):
     return before + text + after
 
 
+# P-31.1.1.2/P-16.7: 'ene' loses its e before a vowel (en-5-yne) but keeps it
+# before a multiplying prefix (triene-3,9-diyne).
+_ENE_BEFORE_MULTIPLIED_YNE = re.compile(
+    rf"(?<=[a-z-])(en)(?=-[\d,()^']+-(?:{'|'.join(sorted((m for m in MULT.values() if m), key=len, reverse=True))})yn)")
+
+
 def present_name(name):
     """Return ``name`` with Blue Book typography; non-strings pass through."""
     if not isinstance(name, str) or not name:
@@ -285,6 +292,8 @@ def present_name(name):
     if "phenylmethylidene" in name:  # P-29.6.2.1
         name = re.sub(r"(?<=[(\[{])phenylmethylidene(?=[)\]}])", "benzylidene", name)
     name = _tidy(_unwrap_first_simple_prefixes(omit_unique_locants(name)))
+    if "yn" in name:
+        name = _ENE_BEFORE_MULTIPLIED_YNE.sub(r"\1e", name)
     if "lambda" in name:
         name = _LAMBDA.sub("λ", name)
     if "anylidene" in name:

@@ -17,7 +17,7 @@ from .branch_rendering import (
     render_branch_candidates,
     select_branch_prefix_text,
 )
-from .constants import HALO, MULT, REPLACEMENT, ROOTS, SKELETON_ATOMS
+from .constants import HALO, MULT, REPLACEMENT, ROOTS, SKELETON_ATOMS, replacement_citation_key
 from .formatting import (
     join_locants as _join_locants,
     substituent_parent_suffix as _substituent_parent_suffix,
@@ -70,7 +70,7 @@ def replacement_prefixes(mol, path: Sequence[int]) -> str:
         elif symbol in REPLACEMENT:
             grouped[REPLACEMENT[symbol]].append(pos)
     parts = []
-    for term in sorted(grouped):
+    for term in sorted(grouped, key=replacement_citation_key):
         locants = grouped[term]
         if len(locants) == 1:
             parts.append(f"{locants[0]}-{term}")

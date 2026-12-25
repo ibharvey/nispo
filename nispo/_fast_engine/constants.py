@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ..constants import replacement_citation_key  # noqa: F401
+
 ROOTS = {
     1: "meth",
     2: "eth",

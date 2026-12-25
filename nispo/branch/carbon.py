@@ -1881,17 +1881,15 @@ def _deuterated_methyl_prefix(mol, idx: int, parent_idx: int) -> str:
     if deuterium_count and tritium_count:
         return ""
     if deuterium_count:
-        return _isotopic_methyl_prefix(deuterium_count, "deuterio")
+        return _isotopic_methyl_prefix(deuterium_count, "2H")
     if tritium_count:
-        return _isotopic_methyl_prefix(tritium_count, "tritio")
+        return _isotopic_methyl_prefix(tritium_count, "3H")
     return ""
 
 
-def _isotopic_methyl_prefix(count: int, isotope_prefix: str) -> str:
-    if count == 1:
-        return isotope_prefix + "methyl"
-    multiplier = MULT.get(count)
-    return f"{multiplier}{isotope_prefix}methyl" if multiplier else ""
+def _isotopic_methyl_prefix(count: int, nuclide: str) -> str:
+    """P-82.2.1: the labelled methyl prefix carries its nuclide descriptor, (2H3)methyl."""
+    return f"({nuclide}{count})methyl"
 
 
 def _has_neighbor_bond(mol, idx: int, neighbors: Sequence[int], symbol: str, bond_type) -> bool:

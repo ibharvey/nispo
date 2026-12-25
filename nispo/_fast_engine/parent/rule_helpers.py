@@ -9,7 +9,7 @@ from heapq import nsmallest
 from itertools import combinations
 
 from ..branch_rules import branch_prefix
-from ..constants import HALO, MULT, ROOTS
+from ..constants import HALO, MULT, ROOTS, replacement_citation_key
 from ..cycle_utils import ordered_ring, ring_system_extends_core
 from ..formatting import format_prefixes as _format_prefixes
 from ..formatting import complete_ring_parent
@@ -471,7 +471,7 @@ def _skeletal_replacement_parent_name(mol, template: dict, match: Sequence[int])
     if not grouped:
         return ""
     parts = []
-    for replacement in sorted(grouped):
+    for replacement in sorted(grouped, key=replacement_citation_key):
         locants = sorted(grouped[replacement], key=_locant_sort_key)
         multiplier = MULT.get(len(locants), "")
         parts.append(f"{','.join(locants)}-{multiplier}{replacement}")
@@ -554,7 +554,7 @@ def _retained_topology_replacement_parent_name(
     if not grouped:
         return ""
     parts = []
-    for replacement in sorted(grouped):
+    for replacement in sorted(grouped, key=replacement_citation_key):
         replacement_locants = sorted(grouped[replacement], key=_locant_sort_key)
         multiplier = MULT.get(len(replacement_locants), "")
         parts.append(f"{','.join(replacement_locants)}-{multiplier}{replacement}")

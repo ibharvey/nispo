@@ -177,19 +177,17 @@ def _simple_isotopic_methyl_prefix(mol, idx: int, parent_idx: int, order: float)
     if deuterium_count and tritium_count:
         return None
     if deuterium_count:
-        text = _isotopic_methyl_text(deuterium_count, "deuterio")
+        text = _isotopic_methyl_text(deuterium_count, "2H")
     elif tritium_count:
-        text = _isotopic_methyl_text(tritium_count, "tritio")
+        text = _isotopic_methyl_text(tritium_count, "3H")
     else:
         return None
     return _prefix_candidate(text, {idx, *hydrogens}, idx, parent_idx, "isotopic-methyl")
 
 
-def _isotopic_methyl_text(count: int, isotope_prefix: str) -> str:
-    if count == 1:
-        return isotope_prefix + "methyl"
-    multiplier = MULT.get(count)
-    return f"{multiplier}{isotope_prefix}methyl" if multiplier else ""
+def _isotopic_methyl_text(count: int, nuclide: str) -> str:
+    """P-82.2.1: the labelled methyl prefix carries its nuclide descriptor, (2H3)methyl."""
+    return f"({nuclide}{count})methyl"
 
 
 def _simple_fluoromethyl_prefix(mol, idx: int, parent_idx: int, order: float) -> PrefixCandidate | None:

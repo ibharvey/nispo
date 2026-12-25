@@ -156,4 +156,16 @@ STANDARD_REPLACEMENTS = (
     (5, "bora", 3), (13, "alumina", 3), (31, "galla", 3),
     (49, "inda", 3), (81, "thalla", 3),
 )
+_REPLACEMENT_RANK = {term: rank for rank, (_, term, _) in enumerate(STANDARD_REPLACEMENTS)}
+
+
+def replacement_citation_key(term):
+    """Cite 'a' prefixes in element seniority, not alphabetically (P-15.4.1.2).
+
+    A cationic term such as azonia ranks with the element's own prefix.
+    """
+    base = {"azonia": "aza", "thionia": "thia"}.get(term, term)
+    return _REPLACEMENT_RANK.get(base, len(_REPLACEMENT_RANK)), term
+
+
 STANDARD_REPLACEMENT_VALENCE = {z: valence for z, _, valence in STANDARD_REPLACEMENTS} | {6: 4}

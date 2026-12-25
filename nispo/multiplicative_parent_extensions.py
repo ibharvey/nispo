@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 from .functional_parent_extensions import side, capped, order
 from .bluebook_lambda_amine_methods import _plain, _out
-from .constants import MULT, ROOTS
+from .constants import MULT, REPLACEMENT, ROOTS
 from .formatting import enclose_name_unit, format_prefixes
 
 
@@ -130,6 +130,9 @@ def _assembly_name(parent, locant, bridge, count=2, *, mononuclear=False, stereo
         r"(?:(?:hen|un|do|tri|tetra|penta|hexa|hepta|octa|nona)?(?:dec|icos|cos|triacont|tetracont)a"
         r"|penta|hexa|hepta|octa|nona)n", parent) is not None
     complex_parent = (substituted or parent.startswith(('di','tri')) or parent[0].isdigit()) and not numeral_stem
+    # P-16.3.6(c): 'di' before an 'a' prefix would name one ring with two heteroatoms.
+    if re.match(r'(?:' + '|'.join(REPLACEMENT.values()) + ')(?:cyclo|bicyclo|spiro)', parent):
+        complex_parent = True
     if parent.endswith(('silane','phosphane','azane','sulfane','oxidane','hydroxylamine')):
         complex_parent = True
     enclosed = complex_parent or numeral_stem or any(c.isdigit() or c in '()[]' for c in parent)

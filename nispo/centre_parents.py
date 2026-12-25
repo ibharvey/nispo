@@ -1831,8 +1831,6 @@ def _unsaturated(root, enes, ynes, implicit):
                           + _COUNT.get(len(where), '') + word, len(where)))
     if parts[0][1] > 1:
         out += 'a'
-    elif len(parts) > 1 and parts[1][1] > 1:
-        out += 'a'
     return out + ''.join(p for p, _ in parts) + 'e'
 
 

@@ -14,7 +14,7 @@ else:
 from ..molecule_iteration import iter_atoms, iter_bonds
 from ..constants import HALO, MULT, ROOT_LENGTHS, ROOTS
 from ..formatting import COMPLEX_MULT, alkyl_to_alkoxy as _alkyl_to_alkoxy
-from ..formatting import format_prefixes as _format_prefixes
+from ..formatting import _hydrogen_nuclide_descriptor, format_prefixes as _format_prefixes
 from ..molecule_cache import mol_cache_dict
 from ..stereochemistry import assigned_atom_stereochemistry
 from .functional_suffixes import suffix_prefix_term, suffix_supported_term
@@ -1691,6 +1691,11 @@ def _name_subtree_path(mol, path: Sequence[int], atoms: set[int], blocked_idx: i
         return _format_prefixes(prefixes, omit_locants=True, separate_unlocanted=True,
                                 hierarchical_enclosures=True) + parent
     prefix_text = _format_prefixes(prefixes)
+    if not repl and ("deuterio" in prefix_text or "tritio" in prefix_text):
+        # P-82.2.1: a label on the substituent chain is a nuclide descriptor of that chain.
+        prefix_text, labelled = _hydrogen_nuclide_descriptor(prefix_text, parent)
+        if labelled != parent:
+            return prefix_text + labelled
     if not repl and parent[0].isalpha() and any(
         name.endswith("ylidene") for _, name in prefixes
     ):
