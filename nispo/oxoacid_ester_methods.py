@@ -33,7 +33,7 @@ def oxoacid_ester_site(mol, atom):
     """Classify the original acid core independently of its arm vocabulary."""
     number = atom.GetAtomicNum()
     if (number not in {15, 16} or atom.IsInRing() or atom.GetFormalCharge()
-            or atom.GetIsotope() or atom.GetChiralTag() or atom.GetNumRadicalElectrons()
+            or atom.GetIsotope() or atom.GetNumRadicalElectrons()
             or atom.HasQuery()):
         return None
     center = atom.GetIdx()
@@ -141,6 +141,8 @@ def oxoacid_ester_decision(mol, Chem, *, amidoxime_arm_only=False):
     site = oxoacid_ester_site(mol, center)
     if site is None or any(mol.GetAtomWithIdx(root).GetAtomicNum() == 7 for _, root in site.esters):
         return None
+    if center.GetChiralTag():
+        return None  # The anion word has no place for the centre's own descriptor yet.
     if general_phosphoramidate and (site.anion != 'phosphoramidate'
             or site.anions or site.hydroxyls or len(site.esters) != 2):
         return None

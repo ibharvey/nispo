@@ -222,6 +222,13 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
             if not ring:
                 return ""
             suffix = _sulfur_oxo_substituent_suffix(double_o)
+            if double_o == 2 and mol.GetAtomWithIdx(heavy[0]).GetAtomicNum() == 7:
+                acyl = ring_acyl_spelling(ring, "sulfonyl")
+                if acyl:
+                    return acyl
+            if double_o == 2 and ring.endswith("phenyl") and ring[0] not in "([{":
+                # P-65.3.2.2.2: benzene needs its locant only when substituted.
+                return ring[:-6] + ("benzene-1-sulfonyl" if ring != "phenyl" else "benzenesulfonyl")
             if not double_o:
                 ring = _enclosed_ligand(ring)
             return _apply_sulfinyl_stereo(mol, idx, double_o, ring + suffix) if suffix else ""
@@ -1515,6 +1522,9 @@ def _carbamoyl_substituent_name(
         ring = _ring_substituent_prefix(mol, amine, cidx)
         if not ring:
             return ""
+        acyl = ring_acyl_spelling(ring, "carbonyl")
+        if acyl:
+            return acyl
         # P-16.5 encloses the compound ring substituent as one unit before
         # concatenating carbonyl. Identify substitution on the original
         # ring system rather than inferring it from the rendered spelling.
@@ -1564,6 +1574,11 @@ def _carbamoyl_substituent_name(
     if not groups:
         return "carbamoyl"
     if len(groups) == 1:
+        if nitrogen.GetTotalNumHs() == 1 and groups[0].endswith("yl"):
+            # P-66.1.1.4.1.1: an N-substituted carbamoyl prefix.
+            from ..formatting import enclose_name_unit
+            ligand = groups[0]
+            return (ligand if ligand.isalpha() else enclose_name_unit(ligand)) + "carbamoyl"
         return f"(({groups[0]})amino)carbonyl"
     counts = Counter(groups)
     parts = []
@@ -2210,6 +2225,9 @@ def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
             if ring_acyl:
                 return ring_acyl
         name = _ring_substituent_prefix(mol, distal, idx)
+        acyl = ring_acyl_spelling(name, "carbonyl") if name else ""
+        if acyl and not localize_ligand_stereo:
+            return acyl
     else:
         name = branch_prefix(mol, distal, idx) or substituent_from_root(mol, distal, idx)
     if not name:
@@ -2812,7 +2830,31 @@ def _alkoxycarbonyl_prefix(mol, oxygen_idx: int, carbonyl_idx: int, *, parent_id
             if alk == "benzyl" and _atom_has_multiple_bond_outside(mol, parent_idx, carbonyl_idx)
             else _alkyl_to_alkoxy(alk)
         )
+    if oxy.endswith("yloxy") and oxy[0] not in "([{":
+        # P-63.2.2.2: only methoxy to butoxy and phenoxy are contracted.
+        from ..formatting import enclose_name_unit
+        oxy = enclose_name_unit(oxy)
     return oxy + "carbonyl"
+
+
+_HETERO_YL = re.compile(r"(?P<stem>.*[a-z])(?P<locant>-\d+[a-z]?)-yl")
+
+
+def ring_acyl_spelling(ring: str, suffix: str) -> str:
+    """P-65.1.7.4.2, P-65.3.2.2.2: piperidin-1-yl becomes piperidine-1-carbonyl or -1-sulfonyl.
+
+    Only the free valence of the complete ring prefix is respelled. A name with
+    other endings, such as an added hydrogen, is returned as ''.
+    """
+    match = _HETERO_YL.fullmatch(ring)
+    if match is None or ring[0] == "(" and ring.endswith(")"):
+        return ""
+    stem = match["stem"]
+    if stem.endswith(("ium", "uide", "ide", "ylium")):
+        return ""  # An ionic ring has its own attachment forms (P-73.6).
+    if not stem.endswith(("furan", "pyran")):
+        stem += "e"
+    return stem + match["locant"] + "-" + suffix
 
 
 def _retained_alkoxycarbonyl_prefix(

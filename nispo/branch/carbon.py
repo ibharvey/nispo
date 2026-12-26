@@ -588,7 +588,7 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
         root = mol.GetAtomWithIdx(idx)
         arms = [a for a in root.GetNeighbors() if a.GetIdx() != parent_idx
                 and a.GetAtomicNum() == 6 and not a.IsInRing()]
-        if (len(atoms) > 48 or attachment.GetBondType() != Chem.BondType.SINGLE or root.IsInRing()
+        if (len(atoms) > 96 or attachment.GetBondType() != Chem.BondType.SINGLE or root.IsInRing()
                 or len(arms) < 2):
             return ""
     elif len(atoms) > 18 and any(
@@ -791,6 +791,7 @@ def _locanted_substituent_path_name(
         return ""
     attachment_locant = path.index(attachment_idx) + 1
     prefixes = []
+    configured = set()
     for pos, atom_idx in enumerate(path, start=1):
         atom = mol.GetAtomWithIdx(atom_idx)
         if atom.GetFormalCharge() != 0 or atom.IsInRing():
@@ -807,6 +808,8 @@ def _locanted_substituent_path_name(
             if not prefix:
                 return ""
             prefixes.append((str(pos), prefix))
+            if _branch_states_its_stereo(mol, nidx, atom_idx, prefix):
+                configured.update(collect_subtree(mol, nidx, atom_idx))
     unsaturation = _path_unsaturation_locants(mol, path)
     if unsaturation is None:
         return ""
@@ -819,7 +822,7 @@ def _locanted_substituent_path_name(
         attachment_order=int(attachment.GetBondTypeAsDouble()))
     if not parent:
         return ""
-    stereo_prefix = _locanted_substituent_path_stereo_prefix(mol, path, atoms)
+    stereo_prefix = _locanted_substituent_path_stereo_prefix(mol, path, atoms - configured)
     if stereo_prefix is None:
         return ""
     prefix_text = _format_prefixes(prefixes)
@@ -830,6 +833,25 @@ def _locanted_substituent_path_name(
     from ..isotope_mapping import locanted_isotope_prefix
     name = locanted_isotope_prefix(mol, tuple((i, str(n)) for n, i in enumerate(path, 1))) + name
     return f"({stereo_prefix})-{name}" if stereo_prefix else name
+
+
+_STEREO_GROUP = re.compile(r"\((\d*[a-z]?(?:R|S|r|s|E|Z)(?:,\d*[a-z]?(?:R|S|r|s|E|Z))*)\)")
+
+
+def _branch_states_its_stereo(mol, root: int, blocked: int, prefix: str) -> bool:
+    """Whether a side prefix already cites every configuration inside its branch."""
+    branch = collect_subtree(mol, root, blocked)
+    wanted = [kind for idx, kind in assigned_atom_stereochemistry(
+        mol, Chem, atom_order="idx", include_pseudo=True) if idx in branch]
+    if len(wanted) != sum(mol.GetAtomWithIdx(i).GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED for i in branch):
+        return False
+    for bond in iter_bonds(mol):
+        if {bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()} <= branch and bond.GetStereo() != Chem.BondStereo.STEREONONE:
+            wanted.append("Z" if bond.GetStereo() in {Chem.BondStereo.STEREOZ, Chem.BondStereo.STEREOCIS} else "E")
+    if not wanted:
+        return False
+    cited = [item[-1] for group in _STEREO_GROUP.findall(prefix) for item in group.split(",")]
+    return sorted(cited) == sorted(wanted)
 
 
 def _path_unsaturation_locants(mol, path: Sequence[int]) -> tuple[list[int], list[int]] | None:
@@ -917,7 +939,7 @@ def _locanted_substituent_path_stereo_prefix(
             return None
         if begin not in locants or end not in locants:
             # P-93.5.1.4: the chain cites the ylidene bond at its own atom.
-            if any(a.GetAtomicNum() != 6 or a.IsInRing() for a in (bond.GetBeginAtom(), bond.GetEndAtom())):
+            if any(a.GetAtomicNum() not in {6, 7} or a.IsInRing() for a in (bond.GetBeginAtom(), bond.GetEndAtom())):
                 return None
         elif abs(locants[begin] - locants[end]) != 1:
             return None

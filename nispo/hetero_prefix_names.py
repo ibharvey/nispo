@@ -104,6 +104,11 @@ def _chalcogen_acyl(mol, Chem, atom, singles, doubles):
         text = prefix_text(mol, Chem, arm.GetIdx(), atom.GetIdx())
         if not text or arm.GetAtomicNum() == 7 and re.search('hydrazin|^amino$', text):
             return ''
+        if arm.GetAtomicNum() == 7 and arm.IsInRing() and stem + ending == 'sulfonyl':
+            from .branch.functional_groups import ring_acyl_spelling
+            acyl = ring_acyl_spelling(text[1:-1] if text[0] == '(' and _closes(text) else text, 'sulfonyl')
+            if acyl:
+                return acyl
         return _run([text] if text.isalpha() else [text.strip('()') if text.count('(') == 1 and _closes(text) else text]
                     ) + stem + ending
     keep = set(collect_subtree(mol, arm.GetIdx(), atom.GetIdx())) | {atom.GetIdx(), *(n.GetIdx() for n in doubles)}

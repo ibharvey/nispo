@@ -469,7 +469,8 @@ def prefix_alphabetization_key(name: str) -> tuple:
 
 
 _STEREO_DESCRIPTORS = re.compile(
-    r"\((?:\d*(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))(?:,\d*(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))*\)-?")
+    r"\((?:(?:\d+[a-z]?)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))"
+    r"(?:,(?:\d+[a-z]?)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))*\)-?")
 _CONFIGURATION_ORDER = str.maketrans("ZE", "EZ")
 
 

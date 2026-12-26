@@ -29,6 +29,7 @@ def selection_inventory(mol):
                     ordinary = ordinary if ordinary.supported else _inventory(plain, extended=True)
             if not ordinary.supported:
                 ordinary = _beside_sulfur_imide(mol) or _beside_chalcogen_amide(mol) or ordinary
+            ordinary = _without_ring_sulfonamides(mol, ordinary)
         cached = mol_cache_set(mol, "selection_inventory", ordinary)
     return cached
 
@@ -61,6 +62,23 @@ def _beside_sulfur_imide(mol):
     return found
 
 
+def _without_ring_sulfonamides(mol, found):
+    """A sulfonyl group on a ring nitrogen has no amide suffix; it is a sulfonyl prefix.
+
+    P-64.1.2.1 treats an acyl group on a ring nitrogen as a 'hidden amide',
+    outside the amide class, and so the sulfonyl group cannot outrank others. Alone, it is left to its own writers.
+    """
+    kept = [i for i, g in enumerate(found.groups)
+            if g.kind != 'sulfonamide' or not mol.GetAtomWithIdx(g.ligand).IsInRing()]
+    if not found.supported or not kept or len(kept) == len(found.groups):
+        return found
+    from dataclasses import replace
+    facts = found.source_group_facts
+    return replace(found, groups=tuple(found.groups[i] for i in kept),
+                   source_group_facts=(tuple(facts[i] for i in kept)
+                                       if len(facts) == len(found.groups) else facts))
+
+
 def _beside_chalcogen_amide(mol):
     """The inventory of a molecule with an oxygen group senior to its C(=S)N groups, or None.
 
@@ -73,11 +91,12 @@ def _beside_chalcogen_amide(mol):
         return None
     from dataclasses import replace
     from rdkit import Chem
-    from .functional_class_queries import chalcogen_amide_query
+    from .functional_class_queries import chalcogen_amide_query, chalcogen_lactam_query
     from .group_priority import FunctionalReplacementFacts
 
     sites = {carbon: chalcogen for chalcogen, carbon, _nitrogen
-             in mol.GetSubstructMatches(chalcogen_amide_query(Chem))}
+             in (*mol.GetSubstructMatches(chalcogen_amide_query(Chem)),
+                 *mol.GetSubstructMatches(chalcogen_lactam_query(Chem)))}
     if not sites or any(mol.GetAtomWithIdx(i).GetIsotope() for i in sites.values()):
         return None
     if any(sum(n.GetAtomicNum() in _CHALCOGENS for n in mol.GetAtomWithIdx(carbon).GetNeighbors()) != 1

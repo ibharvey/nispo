@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from importlib import resources
 from xml.etree import ElementTree as ET
@@ -59,6 +60,10 @@ def read_opsin_resource(file_name: str) -> str:
         return ""
 
 
+# P-29.6: a trivial name that OPSIN reads but the recommendations dropped.
+_PREFERRED_FOR_TRIVIAL = {"active-amyl": "2-methylbutyl"}
+
+
 def preferred_token_name(text: str, normalizations: dict[str, str] | None = None) -> str:
     aliases = [alias.strip() for alias in text.split("|") if alias.strip()]
     if not aliases:
@@ -66,7 +71,11 @@ def preferred_token_name(text: str, normalizations: dict[str, str] | None = None
     normalizations = normalizations or {}
     for alias in aliases:
         if " " not in alias and alias.isascii():
-            return normalizations.get(alias, alias)
+            uncontracted = re.fullmatch(r"carbo(pent|hex|hept|oct|non|dec)oxy", alias)
+            if uncontracted:
+                # P-65.6.3.2.3 and P-63.2.2.2: (hexyloxy)carbonyl.
+                return f"({uncontracted.group(1)}yloxy)carbonyl"
+            return normalizations.get(alias, _PREFERRED_FOR_TRIVIAL.get(alias, alias))
     return normalizations.get(aliases[0], aliases[0]) if aliases[0].isascii() else ""
 
 

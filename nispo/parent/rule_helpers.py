@@ -2095,6 +2095,10 @@ def _fused_thione_suffix_name(
     remaining = [(loc, prefix) for loc, prefix in prefixes if prefix != "thioxo"]
     prefix_text = _format_prefixes(remaining)
     parent = _strip_leading_indicated_hydrogen(parent_name)
+    if parent == "indolin" and thioxo_locs == ["2"]:
+        # P-54.4.3.2: 'indoline' is not a preferred hydride name.
+        name = "1,3-dihydro-2H-indole-2-thione"
+        return _join_prefix_parent(prefix_text, name) if prefix_text else name
     # P-58.2: every source-bound added-H position belongs to the suffix
     # operation. A single arbitrarily selected N-H cannot specify a tautomer
     # with several pyrrolic nitrogens, and multiple thiones use the same map.

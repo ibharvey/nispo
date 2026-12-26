@@ -97,6 +97,9 @@ def characteristic_sulfur_prefix(mol, Chem, root, blocked, atoms):
         built = acyl_amide_ligands(mol, Chem, nidx, roots, atoms - characteristic, general=True)
         if built is not None:
             text, rings = built
+            if text.endswith('carbamoyl') and text[0] not in '([{':
+                from .formatting import enclose_name_unit
+                text = enclose_name_unit(text)
             name = text + 'sulfamoyl'
             _record_branch_ring_atoms(mol, Chem, root, blocked, name, atoms, rings)
             return name, atoms

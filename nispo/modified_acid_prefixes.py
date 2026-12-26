@@ -585,6 +585,8 @@ def acyl_from_oxoalkyl(mol, root, blocked, text):
     if 'oxo' not in text or text[0] in '[{':
         return text
     atom, host = mol.GetAtomWithIdx(root), mol.GetAtomWithIdx(blocked)
+    if text == '1-oxo-methyl' and host.GetAtomicNum() == 7 and atom.GetTotalNumHs() == 1:
+        return 'formyl'
     if (atom.GetAtomicNum() != 6 or atom.IsInRing() or atom.GetDegree() != 3
             or order(mol, root, blocked) != 1 or host.GetAtomicNum() == 6 and not host.IsInRing()):
         return text

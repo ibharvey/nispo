@@ -327,8 +327,12 @@ def _uncached_annotation_ownership(mol, mapping):
                 return False
     if any((a.GetIsotope() or int(a.GetChiralTag())) and a.GetIdx() not in owners for a in iter_atoms(mol)):
         return False
+    # An imino prefix records the C=N configuration that it cites.
+    imines = {row[:2] for claims in ('rendered_mapped_branch_bond_stereo', 'exocyclic_parent_bond_stereo')
+              for row in mol_cache_get(mol, claims, {}) if mol.GetAtomWithIdx(row[0]).GetAtomicNum() == 7}
     return all(a in owners and b in owners and (
-                   owners[a] == owners[b] or 0 in {owners[a], owners[b]} and shared_bond_label(mol, Chem, a, b))
+                   owners[a] == owners[b] or 0 in {owners[a], owners[b]} and (
+                       shared_bond_label(mol, Chem, a, b) or (a, b) in imines or (b, a) in imines))
                for a, b, _ in _indexed_bond_stereochemistry(mol, Chem))
 
 

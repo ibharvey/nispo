@@ -145,8 +145,37 @@ def branch_prefix(
     text = _branch_prefix_text(
         mol, idx, parent_idx,
         assume_simple_external_prefix_miss=assume_simple_external_prefix_miss)
-    return enclosed_single_ligand(
+    text = enclosed_single_ligand(
         mol, idx, parent_idx, acyl_from_oxoalkyl(mol, idx, parent_idx, text)) if text else text
+    return _with_imine_configuration(mol, idx, parent_idx, text) if "imino" in text else text
+
+
+def _with_imine_configuration(mol, idx: int, parent_idx: int, text: str) -> str:
+    """P-93.4.2.1: cite the C=N configuration at the branch's attachment carbon.
+
+    The imino writers name the ligand without its geometry, which used to be
+    lost and made every parent holding such a branch look incomplete.
+    """
+    atom = mol.GetAtomWithIdx(idx)
+    if atom.GetAtomicNum() != 6 or atom.IsInRing():
+        return text
+    imines = [b.GetOtherAtomIdx(idx) for b in atom.GetBonds()
+              if b.GetBondType() == Chem.BondType.DOUBLE and b.GetStereo() != Chem.BondStereo.STEREONONE
+              and b.GetOtherAtom(atom).GetAtomicNum() == 7 and b.GetOtherAtomIdx(idx) != parent_idx]
+    if len(imines) != 1:
+        return text
+    from .stereochemistry import _locanted_bond_stereo_descriptors_in_name, assigned_bond_stereochemistry
+
+    inside = collect_subtree(mol, idx, parent_idx)
+    rows = [(frozenset((a, b)), kind) for a, b, kind in assigned_bond_stereochemistry(mol, Chem)
+            if a in inside and b in inside]
+    own = [kind for ends, kind in rows if ends == {idx, imines[0]}]
+    cited = _locanted_bond_stereo_descriptors_in_name("(" + text + ")")
+    if len(own) != 1 or len(cited) != len(rows) - 1:
+        return text
+    if text.startswith("1-"):
+        return f"(1{own[0]})-{text}"
+    return f"({own[0]})-{text}" if text.endswith("methyl") else text
 
 
 def _branch_prefix_text(

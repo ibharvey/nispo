@@ -1007,6 +1007,11 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
         carbocycle = parent_name.startswith("cyclo") and all(
             mol.GetAtomWithIdx(idx).GetAtomicNum() == 6 for idx in seq
         )
+        # P-14.4: the free valence takes the low locant, before any oxo prefix.
+        saturated = not carbocycle and all(
+            not mol.GetAtomWithIdx(i).GetIsAromatic() for i in seq) and all(
+            bond.GetBondTypeAsDouble() == 1 for bond in iter_bonds(mol)
+            if bond.GetBeginAtomIdx() in pos and bond.GetEndAtomIdx() in pos)
         multiple, double = [], []
         for bond in iter_bonds(mol) if carbocycle else ():
             left, right = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
@@ -1019,7 +1024,7 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
                     double.append(bond_loc)
         # Heterocyclic template candidates have their own fixed numbering and
         # carbonyl/H-state conventions. Retain their established ordering.
-        numbering_key = ((loc if carbocycle or attachment_numbering
+        numbering_key = ((loc if carbocycle or attachment_numbering or saturated
                           else 0 if loc == 1 else 1),
                          tuple(sorted(multiple)), tuple(sorted(double)), tuple(locants))
         # The rendered text is only the final tie breaker. Keep every tied

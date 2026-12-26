@@ -563,6 +563,19 @@ def records(mol,Chem,*,scope=None,attachment=None,core_filter=None,principal=Non
     return cache[key]
 
 
+def branch_ring_records(mol, Chem, *, scope, attachment, core_filter):
+    """Records of a ring branch, also beside a parent whose class has no inventory.
+
+    A boronic acid is one such parent. The retry admits only a branch that
+    holds no characteristic group of its own.
+    """
+    found = records(mol, Chem, scope=scope, attachment=attachment, core_filter=core_filter)
+    if found:
+        return found
+    return records(mol, Chem, scope=scope, attachment=attachment, core_filter=core_filter,
+                   principal=(), general_branches=True, local_inventory=True)
+
+
 def proposal_plans(mol, Chem, principal):
     """Expose one graph-bound construction per physical ring system.
 

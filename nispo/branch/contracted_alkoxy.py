@@ -90,8 +90,10 @@ def mapped_contracted_alkoxy(mol, Chem, oxygen_idx, parent_idx):
     # Delegate the child spelling and all stereochemical/branch ownership to
     # the existing mapped writer.  Only a spelling with the exact graph-proved
     # terminal chain stem is eligible for the local retained contraction.
-    from ..component_mapping import mapped_branch, mapped_branch_ring_atoms, _record_branch_ring_atoms
+    from ..component_mapping import mapped_branch, mapped_branch_ring_atoms, mapped_general_branch, _record_branch_ring_atoms
     name, owned = mapped_branch(mol, Chem, root, oxygen_idx)
+    if not name:
+        name, owned = mapped_general_branch(mol, Chem, root, oxygen_idx)
     owned = frozenset(owned)
     if not name or owned | {oxygen_idx} != scope or oxygen_idx in owned:
         return None

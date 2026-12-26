@@ -1,9 +1,8 @@
 """Mapped amide-derived prefixes subordinate to a senior characteristic group.
 
 P-66.1.1.4.3 prefers the complete amide-derived ``amido`` construction to
-``acylamino`` when a more senior principal characteristic group is present.
-Only graph-owned neutral carboxamide units with a separately recognized
-senior group are admitted.
+``acylamino`` wherever the unit is a prefix, beside a senior class or another
+amide. Only graph-owned neutral carboxamide units are admitted.
 """
 from __future__ import annotations
 
@@ -93,22 +92,7 @@ def mapped_amido_prefix(mol, Chem, root, blocked, atoms, *, chain_only=False, ri
                             Chem.ChiralType.CHI_TETRAHEDRAL_CW,
                             Chem.ChiralType.CHI_TETRAHEDRAL_CCW}):
                     return None
-    # Only a separately owned, strictly more senior P-41 class justifies this
-    # local choice. Do not infer that a second equal-rank amide is principal.
-    from ..functional_inventory import functional_inventory
-    inventory = functional_inventory(mol)
-    if ring_ligand and not inventory.supported:
-        from ..extended_inventory import selection_inventory
-        inventory = selection_inventory(mol)
-    if not inventory.supported:
-        return None
-    target = [g for g in inventory.groups if g.kind == "amide" and g.center == cidx]
-    if len(target) != 1:
-        return None
-    senior = inventory.principal
-    if not senior or any(g.seniority >= target[0].seniority or set(g.atoms) & scope
-                         for g in senior):
-        return None
+    # P-66.1.1.4.3: a unit cited as a prefix is '...amido' whatever the parent is.
     if ring_ligand:
         text = _ring_amido(mol, Chem, cidx, ligands[0].GetIdx(), ligand_atoms)
     else:
@@ -186,11 +170,8 @@ def _chain_amido_on_path(mol, Chem, path, nitrogen, oxo, scope, n_organyl):
             prefix, atoms = mapped_branch(mol, Chem, nidx, idx)
             if not prefix or not atoms <= scope or atoms & (core | embedded):
                 return None
-            ring_atoms = {i for i in atoms if mol.GetAtomWithIdx(i).IsInRing()}
-            witnessed = mapped_branch_ring_atoms(mol, Chem, nidx, idx, prefix, atoms)
-            if not ring_atoms <= witnessed:
-                return None
-            rings.update(witnessed)
+            # An unwitnessed ring is still owned by its branch; only claim the proved ones.
+            rings.update(mapped_branch_ring_atoms(mol, Chem, nidx, idx, prefix, atoms))
             child_geometry = {ends for ends in geometry if ends & atoms}
             child_stereo = tagged & atoms
             if child_stereo or child_geometry:
@@ -228,13 +209,13 @@ def _chain_amido_on_path(mol, Chem, path, nitrogen, oxo, scope, n_organyl):
 
 def _ring_amido(mol, Chem, carbonyl, ligand, ligand_atoms):
     from ..component_mapping import decorate_component
-    from ..mapped_ring_parents import records, ring_systems
+    from ..mapped_ring_parents import branch_ring_records, ring_systems
     from .preferred_acyl import ring_acid_derivative_parent
 
     core = next((x for x in ring_systems(mol) if ligand in x), None)
     if core is None or not core <= ligand_atoms:
         return ""
-    candidates = records(mol, Chem, scope=ligand_atoms, attachment=ligand, core_filter=core)
+    candidates = branch_ring_records(mol, Chem, scope=ligand_atoms, attachment=ligand, core_filter=core)
     if len(candidates) != 1:
         return ""
     record = candidates[0]

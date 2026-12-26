@@ -18,6 +18,7 @@ from .carbonyl_oxide_methods import carbonyl_oxide_decision, carbonyl_oxide_quer
 from .fast_parent_construction import (bounded_ester_name, bounded_fused_carbonyl_name,
                                        principal_acid_name, repaired_parent_name)
 from .functional_class_queries import (acylhydrazide_query, amide_query, amidine_query, chalcogen_amide_query,
+                                       chalcogen_lactam_query,
                                        hydrazone_query, lactone_query, urea_query)
 from .halogen_oxoacids import derivative_query, derivative_decision, read_smiles
 from .locant_presentation import placement_proof_scope
@@ -758,7 +759,10 @@ def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional
     if guard:
         return unavailable()
     if (allow_full_fallback and (canonical is None or 'S' in canonical or '[Se' in canonical or '[Te' in canonical)
-            and mol.HasSubstructMatch(chalcogen_amide_query(Chem))):
+            and (mol.HasSubstructMatch(chalcogen_amide_query(Chem))
+                 or any(all(mol.GetRingInfo().NumAtomRings(i) == 1 for i in ring)
+                        for match in mol.GetSubstructMatches(chalcogen_lactam_query(Chem))
+                        for ring in mol.GetRingInfo().AtomRings() if match[1] in ring and match[2] in ring))):
         # The fast-engine writer ranks and spells C(=S)N groups unreliably.
         return unavailable()
     rescue = ''

@@ -40,6 +40,9 @@ def mapped_carbamate_amino_prefix(mol, Chem, root, host, scope):
         return None
     from .component_mapping import mapped_branch_ring_atoms, _record_branch_ring_atoms
     from .formatting import enclose_name_unit
+    # P-63.2.2.2: only the contracted methoxy to butoxy and phenoxy stay open.
+    if not oxy.isalpha() or oxy.endswith("yloxy"):
+        oxy = enclose_name_unit(oxy)
     name = enclose_name_unit(oxy + "carbonyl") + "amino"
     _record_branch_ring_atoms(mol, Chem, root, host, name, scope,
                               mapped_branch_ring_atoms(mol, Chem, bridge, carbon.GetIdx(), oxy, owned))

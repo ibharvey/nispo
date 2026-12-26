@@ -117,6 +117,19 @@ def opposite_cyclohexyl_configuration(mol, Chem, sequence):
     return relative_monocycle_configuration(mol, Chem, sequence)
 
 
+_SOLE_CHAIN_IMINO = re.compile(r"(\d+)-\([a-z]+imino\)[a-z]+(?:-\d+-|[a-z])[a-z ]+$")
+
+
+def _sole_configured_bond_is_chain_imine(mol, Chem) -> bool:
+    rows = _indexed_bond_stereochemistry(mol, Chem)
+    if len(rows) != 1:
+        return False
+    ends = [mol.GetAtomWithIdx(i) for i in rows[0][:2]]
+    return ({a.GetAtomicNum() for a in ends} == {6, 7} and not any(a.IsInRing() for a in ends)
+            and sum(b.GetBondTypeAsDouble() == 2 and {b.GetBeginAtom().GetAtomicNum(), b.GetEndAtom().GetAtomicNum()} == {6, 7}
+                    for b in iter_bonds(mol)) == 1)
+
+
 def apply_stereochemical_prefix(
     mol,
     Chem,
@@ -195,6 +208,11 @@ def apply_stereochemical_prefix(
     descriptors.extend(bond_descriptors)
     if not descriptors:
         return name
+    if descriptors in (["E"], ["Z"]):
+        imino = _SOLE_CHAIN_IMINO.match(name)
+        if imino and _sole_configured_bond_is_chain_imine(mol, Chem):
+            # P-93.4.2.1: the descriptor takes the locant of the imino prefix.
+            descriptors = [imino.group(1) + descriptors[0]]
     return _prepend_stereochemical_descriptors(name, descriptors)
 
 

@@ -4464,7 +4464,9 @@ def test_biochemical_retained_fused_charge_parent_ordering_roundtrips_with_opsin
     "input_smiles",
     [
         "CC(=O)N1CCC[C@H](NS(=O)(=O)C2CCCCC2)[C@@H]1CO[C@H]1CC[C@@H](C(C)C)CC1",
-        "NC[C@H]1CC[C@H](C(F)(F)c2cc(Cl)nc(N3CCN(S(=O)(=O)c4ccc(N5C[C@H](N)CC5=O)cc4)CC3)c2)CC1",
+        # With C(F)(F) before the pyridine this is a seven-node linear phane (P-52.2.5.1),
+        # whose ring descriptors OPSIN 2.9 cannot read.
+        "NC[C@H]1CC[C@H](c2cc(Cl)nc(N3CCN(S(=O)(=O)c4ccc(N5C[C@H](N)CC5=O)cc4)CC3)c2)CC1",
         "CS(=O)(=O)[C@H]1CCC[C@H](CN=C=S)C1",
     ],
 )

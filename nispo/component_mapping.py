@@ -1265,6 +1265,23 @@ def mapped_general_branch(mol, Chem, root, blocked):
     return cache[key]
 
 
+def _oxycarbonyl_spelling(mol, Chem, root, blocked, text, atoms):
+    """P-65.6.3.2.3: R-O-CO- is an (...oxy)carbonyl prefix, not an oxo(...oxy)methyl one."""
+    around = [n for n in mol.GetAtomWithIdx(root).GetNeighbors() if n.GetIdx() != blocked]
+    orders = {mol.GetBondBetweenAtoms(root, n.GetIdx()).GetBondTypeAsDouble(): n for n in around}
+    if (len(around) != 2 or set(orders) != {1, 2} or any(n.GetAtomicNum() != 8 or n.GetFormalCharge() for n in around)
+            or orders[2].GetDegree() != 1 or orders[1].GetDegree() != 2 or orders[1].IsInRing()):
+        return text
+    from .formatting import enclose_name_unit
+    oxy, owned = mapped_general_branch(mol, Chem, orders[1].GetIdx(), root)
+    if not oxy.endswith("oxy") or owned != atoms - {root, orders[2].GetIdx()}:
+        return text
+    name = (oxy if oxy.isalpha() else enclose_name_unit(oxy)) + "carbonyl"
+    _record_branch_ring_atoms(mol, Chem, root, blocked, name, atoms,
+                              mapped_branch_ring_atoms(mol, Chem, root, blocked, text, atoms))
+    return name
+
+
 def _mapped_general_branch(mol, Chem, root, blocked):
     from .branch_rules import collect_subtree
 
@@ -1298,6 +1315,8 @@ def _mapped_general_branch(mol, Chem, root, blocked):
     atom = mol.GetAtomWithIdx(root)
     text, owned = mapped_branch(mol, Chem, root, blocked)
     if text and owned == atoms:
+        if order == 1 and "oxo" in text and text.endswith("methyl"):
+            text = _oxycarbonyl_spelling(mol, Chem, root, blocked, text, atoms)
         if "-one-" in text and mol.GetAtomWithIdx(root).IsInRing():
             rooted = _complete_rooted_ring(mol, Chem, root, atoms)
             if rooted and "oxo" in rooted and "-one-" not in rooted:

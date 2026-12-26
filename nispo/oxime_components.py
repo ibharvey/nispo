@@ -491,7 +491,7 @@ def imino_prefix_configuration(mol, Chem, root, blocked, name, atoms):
                       if {a, b} == {root, blocked}), '')
         if not label:
             return "", frozenset()
-        if mol.GetAtomWithIdx(blocked).IsInRing():
+        if mol.GetAtomWithIdx(blocked).IsInRing() or mol.GetAtomWithIdx(blocked).GetAtomicNum() == 6:
             # P-93.5.1.4.2.1(a) places the descriptor on the ring component.
             claims = mol_cache_dict(mol, 'exocyclic_parent_bond_stereo')
             claims[(root, blocked, name, atoms)] = label

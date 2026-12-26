@@ -992,13 +992,13 @@ def _nitrogen_prefix(mol, idx: int, parent_idx: int) -> str:
     if len(heavy) == 1:
         child = mol.GetAtomWithIdx(heavy[0])
         if (child.GetAtomicNum() == 6 and not child.IsInRing()
-                and any(n.GetAtomicNum() == 6 and n.IsInRing() for n in child.GetNeighbors())
+                and any(n.GetAtomicNum() == 6 for n in child.GetNeighbors())
                 and any(b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(child).GetAtomicNum() == 8
                         for b in child.GetBonds())):
             from .amido_components import mapped_amido_prefix
 
             amido = mapped_amido_prefix(
-                mol, Chem, idx, parent_idx, collect_subtree(mol, idx, parent_idx), ring_only=True)
+                mol, Chem, idx, parent_idx, collect_subtree(mol, idx, parent_idx))
             if amido is not None:
                 return amido[0]
     names = []

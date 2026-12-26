@@ -420,8 +420,11 @@ def mapped_ester_decision(mol, Chem, *, require_parent_proof=False):
                    if fact.class_rank == 9)
     # The ordinary carboxylic ester remains senior to carbonate arms.
     # Carbonates can be owned by a mapped prefix on either ester component.
+    # P-41 ranks esters in the order of their acids, so a carboxylic ester is
+    # likewise senior to a phosphoric or sulfur oxoacid ester.
     if any(group.kind == 'ester' for group in groups):
-        groups = tuple(group for group in groups if group.kind != 'carbonate')
+        groups = tuple(group for group in groups if group.kind not in {
+            'carbonate', 'phosphate-acid-ester', 'sulfur-oxoacid-ester'})
     if any(group.kind not in {'ester', 'carbamate'} for group in groups):
         return None
     from .neutral_charge_components import validate_neutral_charge_role_proofs

@@ -91,13 +91,13 @@ def _sulfonyl(mol, Chem, sulfur, nitrogen):
     if (record.parent == 'benzene' and len(core) == 6
             and all(mol.GetAtomWithIdx(i).GetIsAromatic() for i in core)
             and all(bond.GetIsAromatic() for bond in bonds)):
-        parent = 'benzenesulfonyl'
+        parent = 'benzene-1-sulfonyl' if record.construction.prefixes else 'benzenesulfonyl'
     elif all(not mol.GetAtomWithIdx(i).GetIsAromatic() for i in core) and all(
             bond.GetBondTypeAsDouble() == 1 for bond in bonds):
         from .constants import ROOTS
         if len(core) not in ROOTS or record.parent != 'cyclo' + ROOTS[len(core)] + 'ane':
             return None
-        parent = record.parent + 'sulfonyl'
+        parent = record.parent + ('-1-sulfonyl' if record.construction.prefixes else 'sulfonyl')
     else:
         return None
     text = decorate_component(mol, Chem, replace(record.construction, parent=parent))
