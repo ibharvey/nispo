@@ -38,7 +38,7 @@ class ReplacementEligibility:
 
 
 def acyclic_replacement_eligibility(mol, atoms, *, principal_group_atoms=(),
-                                   has_principal_suffix=False):
+                                   has_principal_suffix=False, hydrazine_unit=False):
     """Evaluate P-51.4.1.1–1.4 on an independently proposed parent chain.
 
     ``atoms`` is the candidate parent graph after class-specific functional
@@ -46,6 +46,7 @@ def acyclic_replacement_eligibility(mol, atoms, *, principal_group_atoms=(),
     principal-group heteroatom accidentally included in that candidate makes
     the proof fail. Unrecognized consecutive heteroatom groups return an
     explicit unknown result; they are never counted atom by atom by guess.
+    ``hydrazine_unit`` admits an N-N bond as the one unit hydrazine-1,2-diyl.
     """
 
     atoms = frozenset(atoms)
@@ -111,8 +112,9 @@ def acyclic_replacement_eligibility(mol, atoms, *, principal_group_atoms=(),
         number = mol.GetAtomWithIdx(idx).GetAtomicNum()
         if number == 6:
             if segment:
-                parsed = _heterounits(mol, segment, atoms,
-                                      has_principal_suffix=has_principal_suffix)
+                parsed = ([Heterounit(tuple(segment), "hydrazine-1,2-diyl")]
+                          if hydrazine_unit and _hydrazine_pair(mol, segment) else
+                          _heterounits(mol, segment, atoms, has_principal_suffix=has_principal_suffix))
                 if parsed is None:
                     return ReplacementEligibility(False, "unknown-multivalent-heterounit",
                         tuple(path), tuple(units), principal_group_atoms)
@@ -133,6 +135,12 @@ def acyclic_replacement_eligibility(mol, atoms, *, principal_group_atoms=(),
                                       tuple(path), tuple(units), principal_group_atoms)
     return ReplacementEligibility(True, "eligible-acyclic-replacement",
                                   tuple(path), tuple(units), principal_group_atoms)
+
+
+def _hydrazine_pair(mol, segment):
+    return (len(segment) == 2 and all(mol.GetAtomWithIdx(i).GetAtomicNum() == 7
+                                      and mol.GetAtomWithIdx(i).GetTotalValence() == 3 for i in segment)
+            and mol.GetBondBetweenAtoms(*segment).GetBondTypeAsDouble() == 1)
 
 
 def _heterounits(mol, segment, chain_atoms, *, has_principal_suffix=False):

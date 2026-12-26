@@ -507,6 +507,11 @@ def _related_name_routes(mol, Chem, numbers):
         decision = amine_oxide_decision(mol, Chem)
         if decision is not None:
             return decision
+    if numbers[8] >= 4 and numbers[7] + numbers[8] + numbers[16] >= 8:
+        from .replacement_chain_diesters import replacement_chain_diester_decision
+        decision = replacement_chain_diester_decision(mol, Chem)
+        if decision is not None:
+            return decision
     if numbers[7] >= 2 and numbers[6]:
         from .carbonic_nitrogen_names import carbonic_nitrogen_decision
         decision = carbonic_nitrogen_decision(mol, Chem)
@@ -530,11 +535,6 @@ def _related_name_routes(mol, Chem, numbers):
     if numbers[6] >= 2 and numbers[8] + numbers[16] >= 3:
         from .anhydride_names import anhydride_decision
         decision = anhydride_decision(mol, Chem)
-        if decision is not None:
-            return decision
-    if numbers[8] >= 9 and set(numbers) <= {1, 6, 8}:
-        from .oxa_chain_diesters import oxa_chain_diester_decision
-        decision = oxa_chain_diester_decision(mol, Chem)
         if decision is not None:
             return decision
     if numbers[6] >= 6 and numbers[8] >= 4 and mol.GetRingInfo().NumRings():

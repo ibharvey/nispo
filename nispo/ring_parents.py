@@ -547,10 +547,16 @@ def principal_groups(mol, ring_atoms):
     if thioxo and not doubled and (plain := _as_carbon(mol, thioxo)) is not None:
         # P-41: =S on the ring is a prefix beside any suffix class down to the ketones.
         inventory = selection_inventory(_with_ring_ketones(plain, ring_atoms))
-        if inventory.supported and inventory.principal and inventory.principal[0].seniority <= CharacteristicGroup(
-                'ketone', -1, ()).seniority:
+        rank = CharacteristicGroup('ketone', -1, ()).seniority
+        if inventory.supported and inventory.principal and inventory.principal[0].seniority <= rank:
             return inventory.principal
+        if inventory.supported and all(mol.GetAtomWithIdx(i).GetAtomicNum() == 16 for i in thioxo):
+            # P-64.6.1 and P-66.1.5.1: with nothing senior beside it, =S is the suffix 'thione'.
+            return tuple(CharacteristicGroup('thione', next(n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors()),
+                                             (next(n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors()), i))
+                         for i in sorted(thioxo))
     outer = {i for group in doubled for i in group.atoms}
+    outer |= _sulfonyl_link_atoms(mol, ring_atoms)
     # Without an inventory only groups that never become suffixes are safe.
     for atom in mol.GetAtoms():
         i, number = atom.GetIdx(), atom.GetAtomicNum()
@@ -567,6 +573,20 @@ def principal_groups(mol, ring_atoms):
                 continue
         return None
     return doubled
+
+
+def _sulfonyl_link_atoms(mol, ring_atoms):
+    """S and O of acyclic sulfoxides and sulfones, which are always prefixes (P-63.6)."""
+    found = set()
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() not in {16, 34, 52} or atom.GetIdx() in ring_atoms or atom.GetFormalCharge():
+            continue
+        carbon = [n for n in atom.GetNeighbors() if n.GetAtomicNum() == 6]
+        oxo = [n for n in atom.GetNeighbors() if n.GetAtomicNum() == 8 and n.GetDegree() == 1
+               and mol.GetBondBetweenAtoms(atom.GetIdx(), n.GetIdx()).GetBondTypeAsDouble() == 2]
+        if len(carbon) == 2 and oxo and len(oxo) + 2 == atom.GetDegree():
+            found |= {atom.GetIdx(), *(n.GetIdx() for n in oxo)}
+    return found
 
 
 def _groups_beside_ring_ions(mol, ring_atoms):
@@ -626,7 +646,8 @@ def _chain_is_senior(mol, ring_atoms, skeleton, groups):
         if number == 7 and best > 0 and not groups and any(
                 n.GetAtomicNum() == 7 for n in atom.GetNeighbors()):
             return True
-    return hetero >= 4 and not groups
+    # P-44.1.2: a nitrogen ring is senior to every chain without a characteristic group.
+    return hetero >= 4 and best > 0 and not groups
 
 
 def _ring_alkyne(mol, core):

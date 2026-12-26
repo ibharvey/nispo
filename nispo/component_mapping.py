@@ -1282,6 +1282,26 @@ def _oxycarbonyl_spelling(mol, Chem, root, blocked, text, atoms):
     return name
 
 
+def _configured_imino_prefix(mol, Chem, root, blocked, atoms):
+    """P-62.3.1.2: R-N= on the parent, which cites the E or Z descriptor itself."""
+    from .formatting import enclose_name_unit
+    from .oxime_components import imino_prefix_configuration
+
+    nitrogen = mol.GetAtomWithIdx(root)
+    if (nitrogen.GetAtomicNum() != 7 or nitrogen.IsInRing() or nitrogen.GetDegree() != 2 or nitrogen.GetFormalCharge()
+            or nitrogen.GetIsotope() or mol.GetAtomWithIdx(blocked).GetAtomicNum() != 6
+            or mol.GetBondBetweenAtoms(root, blocked).GetBondTypeAsDouble() != 2):
+        return '', frozenset()
+    ligand, = (n for n in nitrogen.GetNeighbors() if n.GetIdx() != blocked)
+    if ligand.GetAtomicNum() != 6 or mol.GetBondBetweenAtoms(root, ligand.GetIdx()).GetBondTypeAsDouble() != 1:
+        return '', frozenset()
+    text, owned = mapped_general_branch(mol, Chem, ligand.GetIdx(), root)
+    if not text or owned | {root} != atoms:
+        return '', frozenset()
+    name = (text if text.isalpha() else enclose_name_unit(text)) + 'imino'
+    return imino_prefix_configuration(mol, Chem, root, blocked, name, atoms)
+
+
 def _mapped_general_branch(mol, Chem, root, blocked):
     from .branch_rules import collect_subtree
 
@@ -1306,7 +1326,8 @@ def _mapped_general_branch(mol, Chem, root, blocked):
 
         if shared_bond_label(mol, Chem, root, blocked):
             return configured_ylidene(mol, Chem, root, blocked, atoms)
-        return oxime_imino_prefix(mol, Chem, root, blocked, atoms)
+        result = oxime_imino_prefix(mol, Chem, root, blocked, atoms)
+        return result if result[0] else _configured_imino_prefix(mol, Chem, root, blocked, atoms)
     azides = mol_cache_get(mol, 'nested_azido_sites')
     if azides and not atoms.isdisjoint(azides):
         from .nested_azide_methods import compose_azido_branch

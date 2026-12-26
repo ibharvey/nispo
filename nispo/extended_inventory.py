@@ -28,7 +28,8 @@ def selection_inventory(mol):
                     ordinary = functional_inventory(plain)
                     ordinary = ordinary if ordinary.supported else _inventory(plain, extended=True)
             if not ordinary.supported:
-                ordinary = _beside_sulfur_imide(mol) or _beside_chalcogen_amide(mol) or ordinary
+                ordinary = (_beside_sulfur_imide(mol) or _beside_chalcogen_amide(mol)
+                            or _beside_thiocarbonic_ester(mol) or ordinary)
             ordinary = _without_ring_sulfonamides(mol, ordinary)
         cached = mol_cache_set(mol, "selection_inventory", ordinary)
     return cached
@@ -122,6 +123,38 @@ def _beside_chalcogen_amide(mol):
         facts.append(fact)
     found = replace(found, source_group_facts=tuple(facts))
     if not found.principal or any(g.center in sites for g in found.principal):
+        return None
+    return found
+
+
+def _beside_thiocarbonic_ester(mol):
+    """The inventory of a molecule with a group senior to its thiocarbonic esters, or None.
+
+    P-41 ranks esters, those of carbamic and carbonic acids with S, Se or Te
+    included, below every acid. A senior acid therefore keeps its suffix, and
+    the oxygen analogue shows it.
+    """
+    from rdkit import Chem
+
+    if not any(atom.GetAtomicNum() in _CHALCOGENS for atom in iter_atoms(mol)):
+        return None
+    query = Chem.MolFromSmarts('[CX3;!R;+0](=[O,S,Se,Te;D1;+0])([O,S,Se,Te;D2;+0][#6])[N,O,S,Se,Te;+0]')
+    sites = {}
+    for carbon, *arms in mol.GetSubstructMatches(query, uniquify=False):
+        for i in (arms[0], arms[1], arms[3]):
+            if mol.GetAtomWithIdx(i).GetAtomicNum() in _CHALCOGENS:
+                sites[i] = carbon
+    if not sites or any(mol.GetAtomWithIdx(i).GetIsotope() for i in sites):
+        return None
+    copy = Chem.RWMol(mol)
+    for i in sites:
+        copy.GetAtomWithIdx(i).SetAtomicNum(8)
+    plain = copy.GetMol()
+    if Chem.SanitizeMol(plain, catchErrors=True):
+        return None
+    found = selection_inventory(plain)
+    if (not found.supported or not found.principal
+            or any(g.seniority[0] >= 9 for g in found.principal)):
         return None
     return found
 
@@ -252,6 +285,10 @@ def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subor
                 from rdkit import Chem
                 from .functional_inventory import _neutral_carboxyl_query
                 if mol.HasSubstructMatch(_neutral_carboxyl_query(Chem)):
+                    continue
+                if subordinate_heterones is not None:
+                    # Any suffix class senior to this heterone (P-41) keeps it as oxo.
+                    subordinate_heterones.add(idx)
                     continue
         if (
             atom.IsInRing()

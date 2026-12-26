@@ -77,6 +77,7 @@ _SENIORITY = {
     "alcohol": (17, 0),
     "amine": (19, 0),
     "peroxol": (18, 0),
+    "thione": (16, 1),
     "imine": (20, 0),
     "oxime": (20, 0),
     "oxime-ether": (20, 0),

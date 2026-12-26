@@ -222,10 +222,10 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
             if not ring:
                 return ""
             suffix = _sulfur_oxo_substituent_suffix(double_o)
-            if double_o == 2 and mol.GetAtomWithIdx(heavy[0]).GetAtomicNum() == 7:
-                acyl = ring_acyl_spelling(ring, "sulfonyl")
+            if double_o == 2 or double_o == 1 and mol.GetAtomWithIdx(heavy[0]).GetAtomicNum() == 6:
+                acyl = ring_acyl_spelling(ring, suffix)
                 if acyl:
-                    return acyl
+                    return _apply_sulfinyl_stereo(mol, idx, double_o, acyl)
             if double_o == 2 and ring.endswith("phenyl") and ring[0] not in "([{":
                 # P-65.3.2.2.2: benzene needs its locant only when substituted.
                 return ring[:-6] + ("benzene-1-sulfonyl" if ring != "phenyl" else "benzenesulfonyl")
@@ -278,8 +278,32 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
         if not double_o:
             alk = _enclosed_ligand(alk)
         suffix = _sulfur_oxo_substituent_suffix(double_o)
+        if double_o and suffix:
+            acyl = _oxo_acid_acyl(mol, idx, parent_idx)
+            if acyl:
+                return _apply_sulfinyl_stereo(mol, idx, double_o, acyl)
         return _apply_sulfinyl_stereo(mol, idx, double_o, alk + suffix) if suffix else ""
     return ""
+
+
+def _oxo_acid_acyl(mol, idx: int, parent_idx: int) -> str:
+    """P-65.3.2.2.2: (pyridin-2-yl)methanesulfinyl, from the acid of a substituted chain."""
+    from rdkit import Chem
+
+    from ..hetero_prefix_names import _chalcogen_acyl
+
+    members = collect_subtree(mol, idx, parent_idx)
+    if any(mol.GetAtomWithIdx(i).GetIsotope() or mol.GetAtomWithIdx(i).GetFormalCharge()
+           or mol.GetAtomWithIdx(i).GetChiralTag() for i in members) or any(
+               b.GetStereo() for i in members for b in mol.GetAtomWithIdx(i).GetBonds()):
+        return ""
+    near = [n for n in mol.GetAtomWithIdx(idx).GetNeighbors() if n.GetIdx() != parent_idx]
+    singles, doubles = ([n for n in near if mol.GetBondBetweenAtoms(idx, n.GetIdx()).GetBondTypeAsDouble() == order]
+                        for order in (1, 2))
+    if any(n.GetAtomicNum() != 6 for n in singles):
+        return ""
+    text = _chalcogen_acyl(mol, Chem, mol.GetAtomWithIdx(idx), singles, doubles)
+    return text if text and not any(c.isspace() for c in text) else ""
 
 
 def _enclosed_ligand(text: str) -> str:

@@ -733,6 +733,18 @@ class NamingEngine:
                             if anion is not None and anion.principal_centers == {groups[0].center}:
                                 return _commit_general_method(anion, 'mapped-ring-carboxylate',
                                     telemetry=telemetry, result_state=result_state)
+                if recovery_graph.GetRingInfo().NumRings() and (
+                        name.endswith('formamide') or 'methylidene]benzamide' in name):
+                    from .mapped_principal_general import senior_sites
+
+                    # P-66.1.1.1.1.3: an amide carbon on a ring is the suffix 'carboxamide'.
+                    sites = senior_sites(recovery_graph)
+                    if len(sites) == 1 and sites[0].owner >= 0 and recovery_graph.GetAtomWithIdx(
+                            sites[0].owner).IsInRing():
+                        method = ring_parent_decision(recovery_graph, self._Chem, None)
+                        if method is not None:
+                            return _commit_general_method(method, 'ring-parent',
+                                                          telemetry=telemetry, result_state=result_state)
                 if name.endswith('formamide') and 'oxyimino' in name:
                     from .mapped_principal_general import mapped_principal_decision, senior_sites
                     from .oxime_components import oxime_site

@@ -68,20 +68,26 @@ class _Chemistry:
     branches: tuple = ()
     embedded: frozenset = frozenset()
     charges: tuple = ()      # (site, 'ylium' or 'uide')
+    nitrogen: tuple = ()     # prefixes on the nitrogen atom of the one amide suffix
 
 
 # kind -> (suffix word, hydrogens needed at the ring atom)
 _ENDINGS = {
     'acid': ('carboxylic acid', 1), 'amide': ('carboxamide', 1), 'nitrile': ('carbonitrile', 1),
     'aldehyde': ('carbaldehyde', 1), 'ketone': ('one', 2), 'alcohol': ('ol', 1), 'thiol': ('thiol', 1),
+    'sulfonic-acid': ('sulfonic acid', 1), 'sulfinic-acid': ('sulfinic acid', 1),
+    'sulfonamide': ('sulfonamide', 1), 'thione': ('thione', 2),
     'amine': ('amine', 1), 'imine': ('imine', 2), 'yl': ('yl', 1), 'ylidene': ('ylidene', 2),
 }
 _GROUPS = _ENDINGS.keys() - {'yl', 'ylidene'}
-_ON_CARBON = {'acid', 'amide', 'nitrile', 'aldehyde'}
+_ON_CARBON = {'acid', 'amide', 'nitrile', 'aldehyde', 'sulfonic-acid', 'sulfinic-acid', 'sulfonamide'}
+_WITH_NITROGEN = {'amide', 'sulfonamide'}
 
 
 def suffix_site(mol, group, atoms):
     """(kind, ring atom, atoms of the suffix), or None when it is not a plain suffix."""
+    if group.kind == 'urea':
+        return _ring_nitrogen_carboxamide(mol, group, atoms)
     if group.kind not in _ENDINGS or group.kind in {'yl', 'ylidene'}:
         return None
     if group.kind in _ON_CARBON:
@@ -101,13 +107,59 @@ def suffix_site(mol, group, atoms):
         if len(near) != 1:
             return None
         site = near[0]
+    if not _plain_suffix_atoms(mol, group.kind, site, owned):
+        return None
+    return group.kind, site, owned
+
+
+def _plain_suffix_atoms(mol, kind, site, owned):
+    """Whether only the nitrogen atom of an amide suffix carries further groups."""
     for i in owned:
         atom = mol.GetAtomWithIdx(i)
-        if atom.GetFormalCharge() or atom.GetIsotope() or any(
-                n.GetIdx() not in owned and n.GetIdx() != site and n.GetAtomicNum() > 1
-                for n in atom.GetNeighbors()):
-            return None  # Substituted suffix groups need N locants and ester words.
-    return group.kind, site, owned
+        if atom.GetFormalCharge() or atom.GetIsotope() or atom.IsInRing() and atom.GetAtomicNum() == 7:
+            return False
+        if any(n.GetIdx() not in owned and n.GetIdx() != site and n.GetAtomicNum() > 1
+               and not (kind in _WITH_NITROGEN and atom.GetAtomicNum() == 7 and n.GetAtomicNum() == 6)
+               for n in atom.GetNeighbors()):
+            return False  # Ester words and N-hetero groups have writers of their own.
+    return True
+
+
+def _ring_nitrogen_carboxamide(mol, group, atoms):
+    """P-66.1.1.1.1.3: C(=O)N on a ring nitrogen atom is a carboxamide suffix."""
+    inside = [i for i in group.atoms if mol.GetAtomWithIdx(i).GetAtomicNum() == 7
+              and mol.GetAtomWithIdx(i).IsInRing()]
+    if len(inside) != 1 or inside[0] not in atoms or group.center in atoms:
+        return None
+    site, = inside
+    owned = (frozenset(group.atoms) | {group.center}) - {site}
+    bond = mol.GetBondBetweenAtoms(site, group.center)
+    if bond is None or bond.GetBondTypeAsDouble() != 1 or not _plain_suffix_atoms(mol, 'amide', site, owned):
+        return None
+    return 'amide', site, owned
+
+
+def _nitrogen_prefixes(mol, Chem, suffix, owned, atoms):
+    """(texts, atoms) on the nitrogen atom of the only suffix, or None."""
+    rows = [(i, bond.GetOtherAtomIdx(i), bond) for i in sorted(owned)
+            if mol.GetAtomWithIdx(i).GetAtomicNum() == 7
+            for bond in mol.GetAtomWithIdx(i).GetBonds()
+            if bond.GetOtherAtomIdx(i) not in owned | atoms and bond.GetOtherAtom(
+                mol.GetAtomWithIdx(i)).GetAtomicNum() > 1]
+    if not rows or suffix[0][0] not in _WITH_NITROGEN:
+        return (), frozenset()
+    if len(suffix) != 1:
+        return None  # Several amide suffixes need numbered N locants.
+    texts, used = [], set()
+    for host, root, bond in rows:
+        if bond.GetStereo():
+            return None
+        text, members = branch_prefix(mol, Chem, root, host)
+        if not text or root not in members or members & (atoms | owned | used) or any(c.isspace() for c in text):
+            return None
+        used |= members
+        texts.append(text)
+    return tuple(texts), frozenset(used)
 
 
 def _matchings(vertices, adjacency, limit=400):
@@ -392,7 +444,11 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
             return None
     for kind, site in suffix:
         result.demand[site] = result.demand.get(site, 0) + _ENDINGS[kind][1]
-    prefixes, branches, embedded = [], [], set(owned)
+    nitrogen = _nitrogen_prefixes(mol, Chem, suffix, owned, atoms) if suffix and free is None else ((), frozenset())
+    if nitrogen is None:
+        return None
+    result.nitrogen = nitrogen[0]
+    prefixes, branches, embedded = [], [], owned | nitrogen[1]
     for host in sorted(atoms):
         for bond in mol.GetAtomWithIdx(host).GetBonds():
             root = bond.GetOtherAtomIdx(host)
@@ -595,8 +651,10 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
             return (), ''
         atoms = skeleton.atoms
         component = MappedComponent(
-            parent, frame.locants, atoms, tuple((located[host], text) for host, text, _ in chemistry.prefixes),
+            parent, frame.locants, atoms, (*(('N', text) for text in chemistry.nitrogen),
+                                           *((located[host], text) for host, text, _ in chemistry.prefixes)),
             chemistry.embedded, systematic_parent=True, ring_frame=True,
+            nitrogen_site_locants=bool(chemistry.nitrogen),
             prefix_branch_ownership=() if chemistry.suffix else chemistry.branches)
         name = decorate_component(mol, Chem, component)
         if not name:

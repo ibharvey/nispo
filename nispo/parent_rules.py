@@ -730,6 +730,8 @@ def _small_lambda_sulfur_parent_name(mol, Chem) -> str:
         return ""
     if double_oxygen + double_nitrogen != 1:
         return ""
+    if double_oxygen and len(owners) == 2 and mol.GetRingInfo().NumRings() and not int(sulfur.GetChiralTag()):
+        return ""  # P-63.6: a sulfoxide is a sulfinyl prefix on its senior ring.
     valence = int(sulfur.GetTotalValence())
     if valence not in {4, 6}:
         return ""

@@ -2744,8 +2744,9 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
             isotope_role_evidence=isotope_role_evidence,
             isotope_role_evidence_mode=isotope_role_evidence_mode,
             retained_acid_locant_evidence=retained_acid_evidence,
-            omit_methyl_prefix_locant=(general_branches and kind == 'sulfonamide'
-                and len(path) == count == len(prefixes) == 1 and prefixes[0][0] == '1'
+            # P-14.3.4.2: a mononuclear parent hydride takes no locant.
+            omit_methyl_prefix_locant=(kind in {'sulfonamide', 'sulfonic-acid', 'sulfinic-acid'}
+                and len(path) == count == 1 and prefixes and all(loc == '1' for loc, _ in prefixes)
                 and not any(mol.GetAtomWithIdx(i).GetIsotope() for i in mapping)),
             characteristic_prefix_roles=tuple(characteristic_prefix_roles),
             functionalized_carbon_prefix_proofs=tuple(used_functionalized_proofs),

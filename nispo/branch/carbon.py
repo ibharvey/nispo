@@ -2210,6 +2210,14 @@ def _nitro_branch_predicate(mol, idx: int, parent_idx: int) -> bool:
     return mol.GetAtomWithIdx(parent_idx).GetSymbol() == "O"
 
 
+def _general_amino_prefix(mol, root, host):
+    from rdkit import Chem
+
+    from ..component_mapping import mapped_general_branch
+    text, _atoms = mapped_general_branch(mol, Chem, root, host)
+    return text if text.endswith("amino") else ""
+
+
 def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
     atom = mol.GetAtomWithIdx(idx)
     if atom.GetSymbol() != "C" or atom.GetFormalCharge() != 0:
@@ -2328,6 +2336,9 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
                 substituent_names.append(enclose_name_unit(oxygen))
                 continue
             name = substituent_from_root(mol, nidx, idx)
+            if "aza" in name and symbol == "N":
+                # An amino group keeps its nitrogen-based prefix.
+                name = _general_amino_prefix(mol, nidx, idx) or name
             if not name:
                 substituent_names = []
                 break
@@ -2346,6 +2357,12 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
                 if chain:
                     return chain
             ordered = sorted(substituent_names, key=prefix_alphabetization_key)
+            if len(ordered) == 2 and ordered[0] == ordered[1]:
+                from ..formatting import format_prefixes
+                same = ordered[0]
+                if same[0] == "(" and same[-1] == ")":
+                    same = same[1:-1]
+                return format_prefixes([("", same)] * 2, omit_locants=True) + "methylidene"
             return ordered[0] + "".join(
                 name if name[0] in "([{" else enclose_name_unit(name) for name in ordered[1:]) + "methylidene"
         if any(not chain for chain in chains):

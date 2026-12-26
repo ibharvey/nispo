@@ -2002,6 +2002,11 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
                 break
             substituent_names.append(_parenthesize_complex_prefix(name))
         if substituent_names:
+            if substituent_names == ["amino", "amino"]:
+                return "diaminomethylidene"  # "aminoamino" would be hydrazinyl.
+            if len(substituent_names) == 2 and "amino" in substituent_names:
+                other = next(name for name in substituent_names if name != "amino")
+                return "amino" + (other if other[0] in "([{" else f"({other})") + "methylidene"
             return "".join(sorted(substituent_names)) + "methylidene"
         if any(not chain for chain in chains):
             return ""

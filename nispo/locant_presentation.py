@@ -708,6 +708,10 @@ def component_prefix_locant_presentation(mol, Chem, component):
         subs.append(SubstitutionSite(host,root,frozenset(branch),text))
     if Counter((mapping[sub.host],sub.text) for sub in subs) != Counter(component.prefixes):
         return None
+    if component.nitrogen_site_locants and any(
+            mapping[sub.host][:1] == 'N' and mol.GetBondBetweenAtoms(sub.host, sub.root).GetBondTypeAsDouble() == 2
+            for sub in subs):
+        return None  # N-(propan-2-ylidene)urea, P-66.1.6.1.1.2
     bindings = tuple((idx, mapping[idx]) for idx in sorted(core))
     if facts is not None and (any(forbidden[idx] for idx in core)
                              or any(forbidden[idx] for sub in subs for idx in sub.atoms)):
