@@ -9,6 +9,7 @@ ligand reader are those of the mononuclear acids.
 from __future__ import annotations
 
 from collections import Counter
+from itertools import permutations
 
 from .constants import MULT
 from .formatting import format_prefixes, prefix_alphabetization_key
@@ -93,6 +94,26 @@ def _stem(number, direct, count, stem, higher, ion):
     return ('hypo' if direct else '') + MULT[count] + text
 
 
+def one_arrangement(where, ligands, esters, texts):
+    """Whether the organyl groups can be placed on the centres in one way only."""
+    names = {id(row): text for row, text in zip(esters, texts)}
+    slots = [(place, names.get(id(row), '')) for place, row in ligands if row.kind in ('ester', 'acid', 'anion')]
+    if len(slots) - len(esters) == 0 and len(set(texts)) == 1:
+        return True
+    if len(slots) > 7:
+        return False
+    # Replaced centres differ from each other, so a reversal counts only between equal ones.
+    kinds = [tuple(sorted((row.kind, row.word) for p, row in ligands
+                          if p == place and row.kind not in ('ester', 'acid', 'anion'))) for place in where]
+
+    def picture(words):
+        rows = [(kind, tuple(sorted(w for (p, _), w in zip(slots, words) if p == place)))
+                for place, kind in zip(where, kinds)]
+        return min(tuple(rows), tuple(reversed(rows)))
+
+    return len({picture(words) for words in set(permutations([text for _, text in slots]))}) == 1
+
+
 def _variant(mol, Chem, path, bridges):
     number = mol.GetAtomWithIdx(path[0]).GetAtomicNum()
     direct = [not atoms for atoms, _ in bridges]
@@ -165,6 +186,8 @@ def _variant(mol, Chem, path, bridges):
             named.append((place, row))
             if rank <= ESTER and row.word:
                 prefixes.append((place, row.word))
+                # P-67.2.3: 1-thio and 2-thio (on the bridge) are different acids.
+                locanted |= not direct and row.word in _REPLACE.values()
         elif row.word:
             word = _PREFIX.get(row.word)
             if word is None and row.word.endswith('cyanatid'):
@@ -174,7 +197,7 @@ def _variant(mol, Chem, path, bridges):
                     raise Declined
                 word = row.word
             prefixes.append((place, word))
-            locanted |= row.kind == 'imido'
+            locanted |= row.kind == 'imido' or not direct and word in _REPLACE.values()
     if any('peroxo' in word for _, word in prefixes):
         raise Declined
     grouped = {}
@@ -231,8 +254,13 @@ def _variant(mol, Chem, path, bridges):
             if len(acids) > 9:
                 raise Declined
             hydrogen = _HYDROGEN.get(len(acids)) or ((MULT[len(acids)] + 'hydrogen',) if acids else ())
-            name = ' '.join([*ester_words(pieces, uniform and len({t for _, t in pieces}) == 1
-                                              or len(elements) < 2), *hydrogen, word(True)])
+            plain = len(elements) < 2
+            if plain and not one_arrangement(where, ligands, [row for _, row in esters], [t for _, t in pieces]):
+                # P-65.6.3.3.2.2 and P-67.1.3.2: the chain locants tell which centre each organyl group is on.
+                plain, uniform = False, False
+                pieces = [(str(place), text) for (place, _), (_, text) in zip(esters, pieces)]
+            name = ' '.join([*ester_words(pieces, uniform and len({t for _, t in pieces}) == 1 or plain),
+                             *hydrogen, word(True)])
     elif rank == ANHYDRIDE:
         words = []
         for _, row in named:

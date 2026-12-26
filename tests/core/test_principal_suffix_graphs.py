@@ -117,6 +117,10 @@ FAMILIES = {
         "OC(=O)CCC=C1c2ccccc2Sc2ccc(Cl)cc21"),
     "ring-alcohols-beside-branched-chains": (
         "CC[C@@H](O)CC/C=C(C)/CCc1cc(O)ccc1", "O[C@@H](CC/C=C(C)/CCc1cc(O)ccc1)CC1CCCCC1"),
+    "esters-placed-on-condensed-acids": (
+        "CCCOP(=O)(O)OP(=O)(O)OCC", "CCCOP(=O)(OCC)OP(=O)(O)O", "CCOP(=O)(O)OP(=O)(O)OCC", "CCOP(=O)(OCC)OP(=O)(O)O",
+        "CCOP(=O)(OCC)OP(=O)(O)OCC", "CCOP(=O)(O)OP(=O)(O)OP(=O)(O)O", "CC(C)=CCOP(=O)(O)OP(=O)(O)OC[C@H](O)CO",
+        "CCOP(=O)(O)NP(=O)(O)OC"),
     "repeated-azoles": ("O=C(O)C(n1cccn1)n1cccn1", "S=C(n1cccc1)n1cccc1", "OC(c1c[nH]cn1)c1c[nH]cn1"),
 }
 
