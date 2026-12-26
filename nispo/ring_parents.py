@@ -555,6 +555,8 @@ def principal_groups(mol, ring_atoms):
         return inventory.principal
     if doubled and (plain := _without_hydroxy_on_heterone(mol, doubled)) is not None:
         return principal_groups(plain, ring_atoms)
+    if (plain := without_sulfonyl_between_rings(mol)) is not None:
+        return principal_groups(plain, ring_atoms)
     thioxo = _ring_thioxo_atoms(mol, ring_atoms)
     if thioxo and not doubled and (plain := _as_carbon(mol, thioxo)) is not None:
         # P-41: =S on the ring is a prefix beside any suffix class down to the ketones.
@@ -610,12 +612,37 @@ def _sulfonyl_link_atoms(mol, ring_atoms):
     for atom in mol.GetAtoms():
         if atom.GetAtomicNum() not in {16, 34, 52} or atom.GetIdx() in ring_atoms or atom.GetFormalCharge():
             continue
-        carbon = [n for n in atom.GetNeighbors() if n.GetAtomicNum() == 6]
+        # A ring nitrogen atom has no suffix for the group: 1H-indole-1-sulfonyl is a prefix too.
+        carbon = [n for n in atom.GetNeighbors() if n.GetAtomicNum() == 6
+                  or n.GetAtomicNum() == 7 and n.GetIdx() in ring_atoms and not n.GetFormalCharge()]
         oxo = [n for n in atom.GetNeighbors() if n.GetAtomicNum() == 8 and n.GetDegree() == 1
                and mol.GetBondBetweenAtoms(atom.GetIdx(), n.GetIdx()).GetBondTypeAsDouble() == 2]
         if len(carbon) == 2 and oxo and len(oxo) + 2 == atom.GetDegree():
             found |= {atom.GetIdx(), *(n.GetIdx() for n in oxo)}
     return found
+
+
+def without_sulfonyl_between_rings(mol):
+    """A copy with CF2 for the SO2 or SO between two ring nitrogen atoms, which is only a prefix, or None."""
+    from rdkit import Chem
+
+    if not any(a.GetAtomicNum() == 16 and a.GetDegree() > 2 for a in mol.GetAtoms()):
+        return None
+    ring_atoms = frozenset(a.GetIdx() for a in mol.GetAtoms() if a.IsInRing())
+    links = [i for i in _sulfonyl_link_atoms(mol, ring_atoms) if mol.GetAtomWithIdx(i).GetAtomicNum() != 8
+             and all(n.GetAtomicNum() != 6 for n in mol.GetAtomWithIdx(i).GetNeighbors())]
+    if not links:
+        return None
+    copy = Chem.RWMol(mol)
+    for i in links:
+        for atom in mol.GetAtomWithIdx(i).GetNeighbors():
+            if atom.GetAtomicNum() == 8:
+                copy.GetBondBetweenAtoms(i, atom.GetIdx()).SetBondType(Chem.BondType.SINGLE)
+                copy.GetAtomWithIdx(atom.GetIdx()).SetAtomicNum(9)
+        copy.GetAtomWithIdx(i).SetAtomicNum(6)
+        copy.GetAtomWithIdx(i).SetNoImplicit(False)
+    copy = copy.GetMol()
+    return None if Chem.SanitizeMol(copy, catchErrors=True) else copy
 
 
 def _groups_beside_ring_ions(mol, ring_atoms):
@@ -840,7 +867,18 @@ def von_baeyer_suffix_name(mol, Chem, name):
     new = ring_parent_name(mol, Chem, None, last_resort=True)
     if new:
         return new if broken or name_suffix_class(new) not in {None, (HYDRIDE, 0)} else ''
-    return _ester_on_polycycle(mol, Chem)
+    return broken and _suffix_on_chain(mol, Chem) or _ester_on_polycycle(mol, Chem)
+
+
+def _suffix_on_chain(mol, Chem):
+    """P-41: a ring named by its stem stood where the principal group is on a chain, as in 1-(...)ethan-1-one."""
+    from .component_mapping import mapped_general_branch
+    from .mapped_principal_general import mapped_principal_decision, senior_sites
+
+    if not senior_sites(mol):
+        return ''
+    method = mapped_principal_decision(mol, Chem, carbon_branch_resolver=mapped_general_branch)
+    return method.name if method is not None else ''
 
 
 def _senior_ester(mol, esters):

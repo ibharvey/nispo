@@ -660,7 +660,7 @@ def _terminal_locanted_acyclic_substituent_chain_prefix(
     if parent_bond is None or parent_bond.GetBondTypeAsDouble() != attachment_order:
         return ""
     atoms = collect_subtree(mol, idx, parent_idx)
-    if len(atoms) < 3 or len(atoms) > 18:
+    if len(atoms) < 3 or len(atoms) > (40 if attachment_order == 2 else 18):
         return ""
     # A ring may stand beyond a configured ylidene bond, as in 2-benzylidenehexyl.
     rings_outside = attachment_order == 2 or not mol.GetAtomWithIdx(idx).IsInRing() and any(
@@ -2283,7 +2283,7 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
             return ring + "methylidene"
         functional = _functionalized_carbon_methylidene_prefix(mol, heavy[0], idx)
         if functional:
-            return functional
+            return _whole_ylidene_chain(mol, idx, parent_idx, functional) or functional
         chain = _linear_carbon_chain(mol, heavy[0], idx, max_len=9)
         if not chain:
             return ""
@@ -2472,6 +2472,22 @@ def _functionalized_carbon_methylidene_prefix(mol, carbon_idx: int, ylidene_idx:
     name = _functionalized_carbon_methylidene_substituent(mol, carbon_idx, ylidene_idx)
     from ..formatting import methylidene_of
     return _lengthened_ylidene(name) or (methylidene_of(name) if name else "")
+
+
+_INNER_ATTACHMENT = re.compile(r"-\d+-yl[)\]}]methylidene$")
+
+
+def _whole_ylidene_chain(mol, idx: int, parent_idx: int, text: str) -> str:
+    """P-32.1 and P-46.1: an ylidene chain starts at the ylidene carbon, not in '(penta-2,4-dien-2-yl)methylidene'."""
+    if _INNER_ATTACHMENT.search(text) is None or any(
+            n.IsInRing() for n in mol.GetAtomWithIdx(idx).GetNeighbors() if n.GetIdx() != parent_idx):
+        return ""
+    atoms = collect_subtree(mol, idx, parent_idx)
+    chain = _terminal_locanted_acyclic_substituent_chain_prefix(mol, idx, parent_idx, attachment_order=2)
+    if not chain and not any(int(mol.GetAtomWithIdx(i).GetChiralTag()) for i in atoms) and not any(
+            b.GetStereo() and {b.GetBeginAtomIdx(), b.GetEndAtomIdx()} <= atoms for b in iter_bonds(mol)):
+        chain = substituent_from_root(mol, idx, parent_idx)
+    return re.sub(r"an-1-ylidene$", "ylidene", chain) if chain.endswith("ylidene") else ""
 
 
 def _lengthened_ylidene(name: str) -> str:

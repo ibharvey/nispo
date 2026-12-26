@@ -445,14 +445,19 @@ def _anion(mol, Chem, charged=None):
         Chem.SanitizeMol(neutral)
     except Exception:
         return None
+    single = False
     # Each anion class must be wholly ionized, so that every suffix or prefix
     # of that class in the neutral name refers to an anionic group.
     for kind, members in classes.items():
         same = [a.GetIdx() for a in neutral.GetAtoms() if a.GetAtomicNum() in (8, 16)
                 and a.GetTotalNumHs() == 1 and _anion_class(neutral, a, Chem) == kind]
         if sorted(same) != sorted(members):
-            return None
+            single = kind == 'carboxylic' and len(classes) == 1 and _ring_carboxylate(neutral, members, same)
+            if not single:
+                return None
     name = _engine_name(neutral)
+    if single and not re.search(r'-\d+[a-z]?-carboxylic acid$|benzoic acid$', name):
+        return None
     if not name or ' ' in name.replace(' acid', ''):
         return None
     changed = set()
@@ -501,7 +506,7 @@ def _anion(mol, Chem, charged=None):
             break
     if not changed:
         return None
-    for kind in classes:
+    for kind in () if single else classes:
         for pattern, replacement in _PREFIX_ANION.get(kind, ()):
             name, n = re.subn(pattern, replacement, name)
             if n:
@@ -509,6 +514,17 @@ def _anion(mol, Chem, charged=None):
     if set(classes) - changed:
         return None
     return CentreName(name, 'P-72.2.2')
+
+
+def _ring_carboxylate(mol, members, acids):
+    """P-41 and P-72.2.2.2.1.1: whether one carboxylate on a ring is beside acids on chains only.
+
+    The suffix of the neutral acid, whose parent is that ring, is then the anionic group.
+    """
+    def on_ring(oxygen):
+        carbon = mol.GetAtomWithIdx(oxygen).GetNeighbors()[0]
+        return any(n.IsInRing() for n in carbon.GetNeighbors())
+    return len(members) == 1 and on_ring(members[0]) and not any(on_ring(i) for i in acids if i not in members)
 
 
 _UNIT_NAMES = {
@@ -698,8 +714,8 @@ def _cation_in_parent(mol, Chem, anion):
         return None
     match = found[0]
     start, end = match.start(), match.end()
-    if name[start - 1:start] == '(':
-        return None
+    if sum(name.count(mark, 0, start) for mark in '([{') != sum(name.count(mark, 0, start) for mark in ')]}'):
+        return None                 # the group belongs to a substituent of the cation, not to its ring
     before, after = name[:start], name[end:]
     if after.startswith('-'):
         after = after[1:]
@@ -773,6 +789,12 @@ def _cation_as_prefix(mol, Chem, negative, cation):
         Chem.SanitizeMol(probe)
     except Exception:
         return None
+    if mol.GetAtomWithIdx(0).HasProp('_source'):
+        # P-92.1: iodine in the place of the cation must leave every descriptor as it was.
+        from .senior_class_repairs import _same_labels
+        probe.GetAtomWithIdx(probe.GetNumAtoms() - 1).SetIntProp('_source', -1)
+        if any(mol.GetAtomWithIdx(i).GetChiralTag() for i in keep) or not _same_labels(mol, probe, Chem, {-1}):
+            return None
     probe = Chem.MolFromSmiles(Chem.MolToSmiles(probe))
     if probe is None:
         return None
@@ -1067,9 +1089,26 @@ def _configured_ion(mol, Chem):
     if plain is None:
         return None
     cumulative = _cumulative(flat, Chem)
-    if cumulative is None or cumulative.name != plain.name:
+    if cumulative is None:
+        return _configured_zwitterion(mol, Chem, plain)
+    if cumulative.name != plain.name:
         return None
     return _cumulative(mol, Chem)
+
+
+_DESCRIPTORS = re.compile(r'\((?:\d+[a-z]?(?:\^\d+)?\'*[RSEZrs],?)+\)-?')
+
+
+def _configured_zwitterion(mol, Chem, plain):
+    """P-74.1 and P-91.3: a configured anion with one cationic prefix."""
+    source = Chem.Mol(mol)
+    for atom in source.GetAtoms():
+        atom.SetIntProp('_source', atom.GetIdx())
+    found = _zwitterion(source, Chem)
+    marks = str.maketrans('[]{}', '()()')
+    if found is None or _DESCRIPTORS.sub('', found.name).translate(marks) != plain.name.translate(marks):
+        return None
+    return found
 
 
 def _cumulative(mol, Chem):

@@ -157,10 +157,14 @@ _PSEUDOHALIDES = (('[NX2]=[CX2]=[OX1]', 'isocyanato'), ('[NX2]=[CX2]=[SX1]', 'is
 
 def _pseudohalide_beside_sulfonic(mol, Chem, _n):
     """P-41, P-61.8/P-61.9: beside a sulfur acid, sulfone or sulfoxide a cyanato, thiocyanato or
-    isocyanato group is a prefix."""
+    isocyanato group is a prefix; so is an isocyanato group beside a hydroxy, amino, ether or sulfide group."""
+    rows = _PSEUDOHALIDES
     if not _matches(mol, '[#6][SX4](=O)(=O)[OX2H1,NX3,#6]') and not _matches(mol, '[#6][SX3](=O)[OX2H1,NX3,#6]'):
-        return ''
-    cuts = [(host, root, text) for smarts, text in _PSEUDOHALIDES
+        if not _matches(mol, '[CX4,c;!$(C~[!#6;!#1]~[!#6;!#1])][OX2H1,NX3H2,$([OX2,SX2][CX4,c])]') or _matches(
+                mol, '[#6]=[O,S;!$([O,S]=C=N)]'):
+            return ''
+        rows = _PSEUDOHALIDES[:2]
+    cuts = [(host, root, text) for smarts, text in rows
             for host, root, _c, _end in _matches(mol, '[#6]' + smarts)]
     return _with_prefixes(mol, Chem, cuts) if cuts else ''
 
@@ -677,7 +681,7 @@ _ROUTES = (
     (lambda n: n[16] == 1 and n[7] and n[8] >= 2, _hydroxy_sulfinamide, 'P-66.1.1.3.2'),
     (lambda n: n[17] + n[35] + n[53] and n[8], _halogen_oxo, 'P-67.1.4'),
     (lambda n: n[7] >= 4 and n[8], _cyanodiazenyl, 'P-41/P-68.3.1.3.2'),
-    (lambda n: n[16] and n[7] and n[8], _pseudohalide_beside_sulfonic, 'P-41/P-61.8'),
+    (lambda n: n[7] and n[8] + n[16] + n[7] > 2, _pseudohalide_beside_sulfonic, 'P-41/P-61.8'),
     (lambda n: n[16] and n[7] and n[8] >= 3, _sulfonylimino, 'P-66.1.1.4.3'),
     (lambda n: n[16] and n[7] and n[8] >= 2, _sulfonamide_ylidene, 'P-66.1.1.3.1/P-68.4.3'),
     (lambda n: n[16] >= 4 or n[16] == 3 and n[8], _trithiosulfo, 'P-65.3.2.3'),

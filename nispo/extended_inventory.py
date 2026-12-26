@@ -29,7 +29,10 @@ def selection_inventory(mol):
                     ordinary = ordinary if ordinary.supported else _inventory(plain, extended=True)
             if not ordinary.supported:
                 ordinary = (_beside_sulfur_imide(mol) or _beside_chalcogen_amide(mol)
-                            or _beside_thiocarbonic_ester(mol) or ordinary)
+                            or _beside_thiocarbonic_ester(mol) or beside_ring_sulfonyl_link(mol) or ordinary)
+            if ordinary.principal and all(g.kind == 'sulfamide' for g in ordinary.principal):
+                linked = beside_ring_sulfonyl_link(mol)
+                ordinary = linked if linked is not None and linked.principal else ordinary
             ordinary = _without_ring_sulfonamides(mol, ordinary)
         cached = mol_cache_set(mol, "selection_inventory", ordinary)
     return cached
@@ -61,6 +64,18 @@ def _beside_sulfur_imide(mol):
     if not found.supported or not found.principal or any(g.center in sulfurs for g in found.principal):
         return None
     return found
+
+
+def beside_ring_sulfonyl_link(mol):
+    """The inventory of a molecule without its SO2 or SO groups between two ring nitrogen atoms, or None.
+
+    Such a group is a linking prefix, as in 1-(1H-imidazole-1-sulfonyl)-1H-indole (P-63.6, P-65.3.2.2.2).
+    """
+    from .ring_parents import without_sulfonyl_between_rings
+
+    plain = without_sulfonyl_between_rings(mol)
+    found = selection_inventory(plain) if plain is not None else None
+    return found if found is not None and found.supported else None
 
 
 def _without_ring_sulfonamides(mol, found):

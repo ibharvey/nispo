@@ -1659,6 +1659,13 @@ def _fused_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) ->
         if prefix:
             return prefix
     prefix = _fused_ring_substituent_prefix_for_view(mol, attachment_idx, parent_idx)
+    if prefix.endswith('-yl') and _GENERAL_FUSED_WORD.search(prefix):
+        # P-54.4.3.2: indoline and isoindoline are general names; the PIN has 1,3-dihydro-2H-isoindole.
+        from ..ring_parents import ring_branch_prefix
+
+        preferred, _atoms = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)
+        if preferred.endswith('yl') and 'hydro-' in preferred:
+            return preferred
     if ('-one-' in prefix or 'tetrahydropterin-' in prefix) and prefix.endswith('-yl'):
         from ..component_mapping import _complete_rooted_ring
 
@@ -1668,6 +1675,9 @@ def _fused_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) ->
             if 'oxo' in rooted and '-one-' not in rooted and 'pterin-' not in rooted:
                 return rooted
     return prefix
+
+
+_GENERAL_FUSED_WORD = re.compile(r'(?<!ox)(?:iso)?indolin-[0-9]-yl$')
 
 
 def _fused_ring_substituent_prefix_for_view(

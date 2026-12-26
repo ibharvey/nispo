@@ -624,6 +624,9 @@ def acyl_from_oxoalkyl(mol, root, blocked, text):
     Only the spelling changes. The prefixes, their locants and the
     descriptors of the original branch stay as they were written.
     """
+    if '(oxo)methyl' in text or text.startswith('oxo'):
+        from .acyl_chain_prefixes import carbonyl_from_oxomethyl
+        text = carbonyl_from_oxomethyl(mol, root, blocked, text)
     if not any(word in text for word, _ending in _OXOALKYL.values()) or text[0] in '[{':
         return text
     atom, host = mol.GetAtomWithIdx(root), mol.GetAtomWithIdx(blocked)

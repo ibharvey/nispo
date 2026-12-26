@@ -270,6 +270,13 @@ def _configured_unit(mol, Chem, units, joints, has_group, labels):
     return rows[0], joined_front(fronts, len({ranks[root] for root, _c in joints}) == 1)
 
 
+def _heterone(mol, atoms):
+    """P-64.4: whether a ring heteroatom of the unit has =O, whose suffix 'one' is numbered before the joint."""
+    from .ring_parents import _ring_heterones
+
+    return bool(_ring_heterones(mol, frozenset(i for i in atoms if mol.GetAtomWithIdx(i).IsInRing())))
+
+
 def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
     """(parent text, joint locant, substituted) of one unit."""
     from .modified_acid_prefixes import _named as name_smiles
@@ -293,7 +300,7 @@ def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
         if name.endswith('urea') and name != 'urea':
             return None
         return name, 'N′′' if name.endswith('urea') else 'N', bool(split[0])
-    if not has_group:
+    if not has_group and not _heterone(mol, atoms):
         name = _named(_fragment(mol, Chem, atoms, root, 16, labels))
         match = re.fullmatch(r"(.+?)(?:-(\d+[a-z]?'*))?-?sulfonic acid", name)
         if match is None or 'sulf' in match[1]:
@@ -1151,6 +1158,18 @@ def _beside_oxime_ether(mol, Chem):
     return inventory if inventory.principal else None
 
 
+def _beside_ring_heterones(mol):
+    """An empty inventory when =O on ring heteroatoms makes the only suffixes (P-64.4), or None."""
+    from types import SimpleNamespace
+
+    from .ring_parents import _ring_heterones, principal_groups
+    ring_atoms = frozenset(a.GetIdx() for a in mol.GetAtoms() if a.IsInRing())
+    doubled = {group.center for group in _ring_heterones(mol, ring_atoms)}
+    if len(doubled) < 2 or {group.center for group in principal_groups(mol, ring_atoms) or ()} != doubled:
+        return None
+    return SimpleNamespace(supported=True, principal=())
+
+
 def multiplicative_decision(mol, Chem):
     from .shape_stereochemistry import has_shape
     if (not 8 <= mol.GetNumHeavyAtoms() <= 110 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
@@ -1169,7 +1188,10 @@ def multiplicative_decision(mol, Chem):
     from .extended_inventory import selection_inventory
     inventory = selection_inventory(mol)
     if not inventory.supported:
-        inventory = _beside_oxime_ether(mol, Chem) or inventory
+        inventory = _beside_oxime_ether(mol, Chem) or _beside_ring_heterones(mol) or inventory
+    if inventory.principal and all(g.kind == 'sulfamide' for g in inventory.principal):
+        from .extended_inventory import beside_ring_sulfonyl_link
+        inventory = beside_ring_sulfonyl_link(mol) or inventory
     if not inventory.supported:
         return None
     if not inventory.principal and len(set(ranks)) == len(ranks) and mol.GetRingInfo().NumRings() < 2:
