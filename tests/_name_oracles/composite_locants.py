@@ -34,6 +34,10 @@ _SPIRO_ENE = re.compile(r"(?P<front>.*spiro\[[a-z]+-\d+,\d+'-.*)ane\]-(?P<locant
                         r"(?:,\d+'(?:\(\d+'\))?)*)-(?P<count>[a-z]+?)en(?:e$|(?P<suffix>-.*))")
 
 
+# [2(3')Z,3E]-…[2,3'-biindolyliden]-…: the double bond joins the two cited atoms of the assembly.
+_ASSEMBLY_YLIDENE = re.compile(r"\[(?P<labels>[^\[\]]*\([^\[\]]*)\]-(?P<rest>.*\[(?P<a>\d+[a-z]?),(?P<b>\d+[a-z]?')-bi[a-z]+yliden.*)")
+
+
 def _split(text):
     """Top-level fields of a prefix string: (locants, word)."""
     fields, start, depth, i = [], 0, 0, 0
@@ -333,6 +337,13 @@ def recover_composite_locants(name, parse_located):
         # OPSIN reads 1'(12') only unprimed, inside its own spiro component.
         inside = match['locants'].replace("'", '')
         value = parse_located(f"{match['front']}a-{inside}-{match['count']}ene]{match['suffix'] or ''}")
+        return value.partition(' |')[0] or None
+    if match := _ASSEMBLY_YLIDENE.fullmatch(text):
+        # OPSIN reads the descriptor of that bond with its lower locant only.
+        joint = f"{match['a']}({match['b']})"
+        if match['labels'].count(joint) != 1 or match['labels'].count('(') != 1:
+            return None
+        value = parse_located(f"({match['labels'].replace(joint, match['a'])})-{match['rest']}")
         return value.partition(' |')[0] or None
     if '^' not in text or not re.search(r"-(?:ter|quater|quinque|sexi)[a-z(\[]", text):
         return None
