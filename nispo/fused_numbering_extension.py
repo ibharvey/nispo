@@ -28,7 +28,9 @@ def numberings(numbers, edges, faces):
     if rim is None:
         return ()
     groups = (_three_rings(rim, faces, owners) if len(faces) == 3
-              else (straight_row(rim, faces) or _drawn(edges, faces, len(numbers)),))
+              else (straight_row(rim, faces) or _around_heptagon(rim, faces, numbers)
+                    or len(rim) == len(numbers) and _crowded(edges, faces, len(numbers))
+                    or _drawn(edges, faces, len(numbers)),))
     if not groups or not all(groups):
         return ()
     mol = _skeleton(numbers, edges, Chem)
@@ -225,3 +227,100 @@ def _drawn(edges, faces, count):
     if not drawing.admitted or not settled_drawing(drawing):
         return ()
     return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
+
+
+def _crowded(edges, faces, count):
+    """Orders for a system in which three rings meet in an atom of four ring bonds.
+
+    One of the three has to be distorted (P-25.3.2.3.2), in a shape that the book
+    leaves open. The drawing therefore counts only when no other could be better:
+    the longest row there can be, every other ring in the upper right quadrant and
+    nothing but half of the first ring in the lower left (P-25.3.2.3.3).
+    Where no more than two rings make a row, several rows compete and the shape
+    of the distorted ring decides between them; those systems stay open, and so
+    do systems with interior atoms.
+    """
+    from rdkit import Chem
+    from .fused_orientation import fused_orientation_frontier
+    from .fused_system_parents import _skeleton, equal_rows
+
+    degree = Counter(i for edge in edges for i in edge)
+    if max(map(len, faces)) > _LARGEST_DRAWN - 1 or max(degree.values()) != 4 or len(faces) > 6 or _longest_row(edges, faces) < 3:
+        return ()
+    query = _skeleton((6,) * count, edges, Chem)
+    query.UpdatePropertyCache(strict=False)
+    drawing = fused_orientation_frontier(
+        query, allow_three_face_n_junction=True, allow_multi_face_n_junction=True,
+        allow_larger_system=True, allow_peri_fused=True, allow_shared_carbon_junctions=True, crowded=True)
+    if not drawing.admitted or equal_rows(drawing.graph_frontier.ring_faces):
+        return ()
+    if not best_possible(drawing, edges, faces):
+        return ()
+    return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
+
+
+def best_possible(drawing, edges, faces):
+    """Whether no other drawing could rank higher by P-25.3.2.3.3 (a) to (c)."""
+    row = _longest_row(edges, faces)
+    return all((candidate.horizontal_row_count, candidate.lower_left_ring_fraction, candidate.upper_right_ring_fraction)
+               == (row, row / 4, row / 4 + len(faces) - row) for candidate in drawing.candidates)
+
+
+def _around_heptagon(rim, faces, numbers):
+    """Starting orders for three rings on alternate bonds of a heptagon, or ().
+
+    The two bonds with one atom between them are vertical in a row of three rings.
+    The third ring stands above the heptagon, and numbering starts there:
+    9H-tribenzo[a,c,e][7]annulene. A system that differs from its mirror
+    image in ring sizes or heteroatoms stays open.
+    """
+    if len(faces) != 4:
+        return ()
+    middle = next((face for face in faces if len(face) == 7 and all(
+        len(face & other) == 2 for other in faces if other is not face)), None)
+    if middle is None or any(one & two for k, one in enumerate(faces) for two in faces[:k]
+                             if middle not in (one, two)):
+        return ()
+    free, = middle - frozenset().union(*(face for face in faces if face is not middle))
+    place = rim.index(free)
+    beside = {rim[place - 1], rim[(place + 1) % len(rim)]}
+    if len({len(face) for face in faces if face & beside and face is not middle}) > 1 or any(
+            numbers[rim[place - k]] != numbers[rim[(place + k) % len(rim)]] for k in range(len(rim))):
+        return ()
+    above, = (face for face in faces if not face & beside)
+    fused = {i for i in rim if sum(i in face for face in faces) > 1}
+    return tuple(_starts(rim, fused, above))
+
+
+def _longest_row(edges, faces):
+    """The most rings that can follow each other through opposite bonds (P-25.3.2.3.3 (a))."""
+    bonds = {}
+    for edge in map(frozenset, edges):
+        owners = [k for k, face in enumerate(faces) if edge <= face]
+        if len(owners) == 2:
+            bonds[owners[0], owners[1]] = bonds[owners[1], owners[0]] = edge
+    near = {}
+    for a, b in edges:
+        near.setdefault(a, set()).add(b)
+        near.setdefault(b, set()).add(a)
+
+    def opposite(face, one, two):
+        """Whether the sides of a ring between two of its bonds differ by one atom at most."""
+        if one & two:
+            return False
+        side, sizes = {i for i in face if i not in one | two}, []
+        while side:
+            part, stack = set(), [min(side)]
+            while stack:
+                atom = stack.pop()
+                part.add(atom)
+                stack.extend((near[atom] & side) - part)
+            side -= part
+            sizes.append(len(part))
+        return abs(2 * max(sizes, default=0) - len(face) + 4) <= 1
+
+    def grow(path):
+        return max([len(path)] + [grow((*path, b)) for a, b in bonds if a == path[-1] and b not in path and (
+            len(path) < 2 or opposite(faces[a], bonds[path[-2], a], bonds[a, b]))])
+
+    return max(grow((k,)) for k in range(len(faces)))

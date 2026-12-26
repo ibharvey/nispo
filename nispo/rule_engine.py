@@ -733,7 +733,10 @@ class NamingEngine:
                     from .mapped_ester_general import carboxylate_for_formate
 
                     ester = carboxylate_for_formate(recovery_graph, self._Chem)
-                    if ester is not None:
+                    from .ring_parents import fused_ester_name
+
+                    # P-52.2.4.1: the repair below writes an ester that has a fusion name.
+                    if ester is not None and not fused_ester_name(recovery_graph, self._Chem, ester.name):
                         owner = selection_inventory(recovery_graph).principal[0].owner
                         route = ('mapped-ring-ester' if recovery_graph.GetAtomWithIdx(owner).IsInRing()
                                  else 'mapped-ester')
@@ -827,7 +830,7 @@ class NamingEngine:
                         result_state, 'general:senior-acid-class', 'functional-class', 'P-41/P-65.6.3.3.1',
                         'The senior acid or ester group is cited as the suffix of its own parent.')
                     return repaired
-                from .ring_parents import von_baeyer_suffix_name
+                from .ring_parents import fused_ester_name, von_baeyer_suffix_name
                 from .senior_class_repairs import (equal_ester_name, fused_ring_name, senior_class_name,
                                                    ylidene_cyanamide_name)
                 from .senior_inorganic_esters import senior_ester_name
@@ -835,6 +838,7 @@ class NamingEngine:
                             or ylidene_cyanamide_name(recovery_graph, self._Chem, name)
                             or fused_ring_name(recovery_graph, self._Chem, name)
                             or von_baeyer_suffix_name(recovery_graph, self._Chem, name)
+                            or fused_ester_name(recovery_graph, self._Chem, name)
                             or senior_class_name(recovery_graph, self._Chem, name)
                             or equal_ester_name(recovery_graph, self._Chem, name))
                 if repaired:

@@ -99,7 +99,7 @@ def ring_system(mol, atoms, blocks, last_resort=False):
         units = tuple(unit and as_component(part, unit) for unit, part in zip(units, cores))
     if len(units) > 1 and all(len(part.edges) == len(part.atoms) for part in cores):
         units = tuple(unit or _anonymous(part) for unit, part in zip(units, cores))
-    if any(unit is None or unit.kind == 'bridged' and len(units) > 1 for unit in units):
+    if any(unit is None for unit in units):
         return None
     return System(core, units, cores, 'spiro' if len(units) > 1 else units[0].kind)
 
@@ -841,6 +841,17 @@ def von_baeyer_suffix_name(mol, Chem, name):
     if new:
         return new if broken or name_suffix_class(new) not in {None, (HYDRIDE, 0)} else ''
     return _ester_on_polycycle(mol, Chem)
+
+
+def fused_ester_name(mol, Chem, name):
+    """An ester whose ring part has a fusion name in place of its von Baeyer name, or ''.
+
+    P-52.2.4.1: the ring system has one name, as acid or organyl part of an ester as elsewhere.
+    """
+    if 'cyclo[' not in name or not name.endswith('ate') or mol.GetNumHeavyAtoms() > 100:
+        return ''
+    new = _ester_on_polycycle(mol, Chem)
+    return new if new.count('cyclo[') < name.count('cyclo[') else ''
 
 
 def _senior_ester(mol, esters):

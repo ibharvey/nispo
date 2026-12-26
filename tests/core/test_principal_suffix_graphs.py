@@ -122,6 +122,18 @@ FAMILIES = {
         "CCOP(=O)(OCC)OP(=O)(O)OCC", "CCOP(=O)(O)OP(=O)(O)OP(=O)(O)O", "CC(C)=CCOP(=O)(O)OP(=O)(O)OC[C@H](O)CO",
         "CCOP(=O)(O)NP(=O)(O)OC"),
     "repeated-azoles": ("O=C(O)C(n1cccn1)n1cccn1", "S=C(n1cccc1)n1cccc1", "OC(c1c[nH]cn1)c1c[nH]cn1"),
+    "groups-on-fused-systems": (
+        "CC(=O)OC1CCC23CC2CCCC3C1", "O=C(OC1CCC23CC2CCCC3C1)c1ccccc1", "OC(=O)CC1CCC23CC2CCCC3C1",
+        "NC(=O)OCC1CCC23CC2CCCC3C1", "COC(=O)C1CCC23OC2CCCC3C1", "O=C(NC1CCC23CC2CCCC3C1)Nc1ccccc1",
+        "CC(=O)OC1CCC2CCC3CCCCC34OC4C2C1"),
+    "three-rings-at-one-atom": (
+        "OC1CC2CC3CCCC34CCCCC4C2C1", "OC1CC2CCC3CC34CC4C2C1", "OC1CCC2CC3OC34CCCCC4C2C1",
+        "COC1=CC23CCCN2CCc2cc4OCOc4cc2C3C1OC(C)=O", "O=C1CC23CCCN2CC=NC3C1", "C1CC23CCCN2CCc2ccccc2C3C1"),
+    "rings-around-a-heptagon": ("Oc1ccc2c(c1)Cc1ccccc1-c1ccccc1-2", "Oc1ccc2c(c1)Oc1ccccc1-c1ccccc1-2",
+                                "c1ccc2c(c1)Cc1ccccc1C1CCCC21"),
+    "sulfonyl-between-rings": ("O=S(=O)(c1cccc2cnccc12)N1CCNCC1", "O=S(=O)(c1cccc2ncccc12)N1CCCCC1",
+                               "O=S(=O)(c1ccc2occc2c1)N1CCCCC1", "O=S(=O)(c1cccnc1)N1CCNCC1"),
+    "spiro-on-bridged-fused-systems": ("C1CC2OC1C1CCCC3(CCCC3)C21", "C1CC2CC1C1CC3(CCCC3)CCC21"),
 }
 
 
@@ -158,6 +170,12 @@ def test_azole_arm_round_trips(naming, assert_graphs, azole):
 @pytest.mark.parametrize("structures", FAMILIES.values(), ids=FAMILIES)
 def test_senior_group_round_trips(naming, assert_graphs, structures):
     assert_graphs(structures, naming.names(structures), raw_only=True)
+
+
+@pytest.mark.parametrize("family", ("groups-on-fused-systems", "three-rings-at-one-atom", "rings-around-a-heptagon",
+                                    "sulfonyl-between-rings"))
+def test_fusion_name_precedes_von_baeyer_name(naming, family):
+    assert not [name for name in naming.names(FAMILIES[family]) if not name or "cyclo[" in name]
 
 
 @pytest.mark.parametrize("marked, plain", (

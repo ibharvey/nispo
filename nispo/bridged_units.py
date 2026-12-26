@@ -406,4 +406,4 @@ def _joined(name):
     leading = re.match(r'(\d+(?:,\d+)+)-', name)
     if leading:
         return f'[{leading[1]}]{name[leading.end():]}'
-    return ('-' if name[0].isdigit() else '') + name
+    return ('-' if re.match(r'\d|a?s-', name) else '') + name

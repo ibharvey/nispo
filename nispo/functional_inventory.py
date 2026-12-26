@@ -412,6 +412,9 @@ def _ordinary_annular_cn_bond(mol, carbon, nitrogen, *, allow_polycycle=False):
         for j, face in enumerate(faces):
             for other in faces[:j]:
                 shared = face & other
+                if len(shared) == 1 and any(shared < third and len(third & face) == len(third & other) == 2
+                                            for third in faces):
+                    continue  # Both are fused to a third ring at an atom with four ring bonds.
                 if shared and (len(shared) != 2 or mol.GetBondBetweenAtoms(*sorted(shared)) is None):
                     return False
     valence = {6:4,7:3,8:2,16:2}
@@ -422,7 +425,7 @@ def _ordinary_annular_cn_bond(mol, carbon, nitrogen, *, allow_polycycle=False):
                 or atom.GetFormalCharge() or atom.GetNumRadicalElectrons()):
             return False
         annular = [edge for edge in atom.GetBonds() if edge.GetOtherAtomIdx(idx) in core]
-        if (len(annular) not in {2,3}
+        if (len(annular) not in {2,3,4}
                 or any(edge.GetBondTypeAsDouble() not in {1,1.5,2} for edge in annular)
                 or sum(edge.GetBondTypeAsDouble()==2 for edge in annular)>1):
             return False

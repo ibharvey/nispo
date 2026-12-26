@@ -10,6 +10,7 @@ does not infer a drawing from atom indices, SMILES order, or a name string.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import permutations
@@ -97,7 +98,7 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
                                allow_larger_system=False,
                                allow_shared_carbon_junctions=False,
                                allow_peri_fused=False, polynaphthylene_core=False,
-                               stretched_octagon=False):
+                               stretched_octagon=False, crowded=False):
     """Enumerate best embeddings for a bounded 2–6-face catacondensed tree.
 
     Supported face shapes are restricted to finite schematic templates in
@@ -112,6 +113,8 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
     connected horizontal row and source-supported numbering starts on the
     selected uppermost faces. A recognized polynaphthylene may also use the
     FR-5.1 stretched octagon or decagon and hexagons fused outside the row.
+    With ``crowded``, one ring at each atom of three rings may be distorted
+    (P-25.3.2.3.2): it does not fit beside two hexagonal outlines.
     """
     graph = peripheral_numbering_frontier(
         mol, core_atoms=core_atoms,
@@ -215,15 +218,22 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
                     placed = {root: (shape, 0.0, 0.0)}
                     _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                                 root, placed, coords, raw, work, shape_provider,
-                                allow_shared_carbon_junctions or allow_peri_fused, face_shapes, free)
+                                allow_shared_carbon_junctions or allow_peri_fused, face_shapes, free,
+                                junctions)
     distorted = False
+    owners = Counter(i for face in faces for i in face)
+    junctions = frozenset(i for i, count in owners.items()
+                          if crowded and count == 3 and mol.GetAtomWithIdx(i).GetDegree() == 4)
     try:
         if (polynaphthylene_core and _traversal_root is None
                 and not allow_shared_carbon_junctions and not allow_peri_fused):
             raw.extend(_regular_arm_embeddings(faces, face_cycles, face_adjacency, face_edges))
+        elif crowded:
+            for root in range(len(faces)):
+                search(root=root)
         else:
             search()
-        if not raw and allow_larger_system:
+        if not raw and allow_larger_system and not crowded:
             # P-25.3.2.3.2 calls for a smallest ring to be distorted. Search
             # every face of that size and retain ties; atom and face order
             # never decide which candidate drawing is selected.
@@ -238,7 +248,7 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
             distorted = bool(raw)
         # Rings outside the main row may lean on any bond of their neighbour;
         # if that is not enough, as few rings as possible are distorted.
-        for free in range(_MAX_DISTORTED + 1) if allow_larger_system else ():
+        for free in range(_MAX_DISTORTED + 1) if allow_larger_system and not crowded else ():
             if raw:
                 break
             # A leaning ring has no template, so each ring starts a search in turn.
@@ -259,6 +269,14 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
         key = tuple(sorted((atom, round(x, 7), round(y, 7))
                            for atom, (x, y) in item["coords"].items()))
         unique.setdefault(key, item)
+
+    if crowded:
+        # P-25.3.2.3.2: the distorted ring is as small as possible.
+        def distorted_sizes(item):
+            return sorted((shape.size for shape, _x, _y in item['placed'].values()
+                           if shape.variant.startswith('free_crowded')), reverse=True)
+        least = min(map(distorted_sizes, unique.values()))
+        unique = {key: item for key, item in unique.items() if distorted_sizes(item) == least}
 
     # FR-5.1.6: fusion at elongated bonds is used only when ordinary
     # source-shape bonds cannot construct the system, and then as few such
@@ -671,7 +689,7 @@ def _face_adjacent(face_i, face_j, face_edges):
 
 def _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                 root, placed, coords, raw, work, shape_provider,
-                allow_shared_carbon_junctions=False, face_shapes=None, free=None):
+                allow_shared_carbon_junctions=False, face_shapes=None, free=None, junctions=frozenset()):
     if len(placed) == len(faces):
         if not _all_faces_nonoverlapping(faces, coords, face_edges, allow_shared_carbon_junctions):
             return False
@@ -705,6 +723,16 @@ def _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                            for shape, mapping, tx, ty in placements):
                     placements.append((_Shape(len(cycle), f'free_{len(cycle)}', tuple(places[atom] for atom in cycle)),
                                        {atom: k for k, atom in enumerate(cycle)}, 0.0, 0.0))
+        if junctions:
+            # A ring on a distorted one leaves the grid with it.
+            leaning = (_leaning_ring(cycle, coords, faces[parent])
+                       if placed[parent][0].variant.startswith('free_') else None)
+            extra = [(f'free_{len(cycle)}', leaning[0])] if leaning is not None and not leaning[1] else []
+            if junctions & edge and not any(junctions & faces[i] & faces[child] and shape.variant.startswith('free_crowded')
+                                            for i, (shape, _x, _y) in placed.items()):
+                extra.append((f'free_crowded_{len(cycle)}', _crowded_ring(cycle, shared, coords, faces[parent])))
+            placements += [(_Shape(len(cycle), variant, tuple(places[atom] for atom in cycle)),
+                            {atom: k for k, atom in enumerate(cycle)}, 0.0, 0.0) for variant, places in extra]
         for shape, mapping, tx, ty in placements:
             _charge_embedding_work(work)
             trial = dict(coords)
@@ -728,12 +756,38 @@ def _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                         allow_shared_carbon_junctions) for i in placed):
                     continue
                 left = free
-                if shape.variant.startswith('free_') and leaning[1]:
+                if free is not None and shape.variant.startswith('free_') and leaning[1]:
                     left -= 1
                 _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                             root, next_placed, trial, raw, work, shape_provider,
-                            allow_shared_carbon_junctions, face_shapes, left)
+                            allow_shared_carbon_junctions, face_shapes, left, junctions)
     return bool(raw)
+
+
+def _crowded_ring(cycle, shared, coords, parent):
+    """Atom positions of a ring drawn inside the equilateral triangle on one drawn bond.
+
+    The other atoms lie evenly on the arc that leaves both ends of the bond at 60 degrees.
+    """
+    a, b = shared
+    n, first, second = len(cycle), cycle.index(a), cycle.index(b)
+    turn = -1 if (second - first) % n == 1 else 1
+    order = [cycle[(first + turn * k) % n] for k in range(n)]        # a, the others, b
+    (ax, ay), (bx, by) = coords[a], coords[b]
+    dx, dy = bx - ax, by - ay
+    px, py = _centroid(tuple(coords[atom] for atom in parent))
+    away = -1 if dx * (py - ay) - dy * (px - ax) > 0 else 1
+    arc = math.radians(120 * (n - 1) / (n - 2))
+    radius = math.hypot(dx, dy) / (2 * math.sin(arc / 2))
+    height = -away / (2 * math.tan(arc / 2))
+    cx, cy = (ax + bx) / 2 - dy * height, (ay + by) / 2 + dx * height
+    start = math.atan2(ay - cy, ax - cx)
+    found = {}
+    for k, atom in enumerate(order):
+        angle = start - away * arc * k / (n - 1)
+        found[atom] = cx + radius * math.cos(angle), cy + radius * math.sin(angle)
+    found[a], found[b] = coords[a], coords[b]
+    return found
 
 
 def _on_shared_bond(cycle, shared, coords, shapes):

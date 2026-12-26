@@ -1121,7 +1121,7 @@ def decorate_component(mol, Chem, component):
         parent = "benzene(" + retained.group(1) + ")" + (
             "carboxylic acid" if retained.group(2) == "oic acid" else "carbonitrile")
     if component.hydro_prefix:
-        join = '-' if component.parent[0].isdigit() else ''
+        join = '-' if re.match(r'\d|a?s-', component.parent) else ''
         undecorated = component.hydro_prefix+join+component.parent
         parent = component.hydro_prefix+(('' if parts else join))+parent
         parent = _isotopic_hydro_prefix(component.hydro_prefix, parent)
