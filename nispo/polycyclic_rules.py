@@ -8,7 +8,7 @@ from itertools import combinations, permutations, product
 
 from .molecule_iteration import iter_atoms, iter_bonds
 from .branch_rules import branch_prefix
-from .constants import MULT, REPLACEMENT, ROOTS, SKELETON_ATOMS
+from .constants import MULT, REPLACEMENT, ROOTS, SKELETON_ATOMS, replacement_citation_key
 from .engine_flags import FAST_POLY_BRIDGE_ROUTE_PROP
 from .formatting import format_prefixes as _format_prefixes
 from .formatting import join_locants as _join_locants
@@ -2271,7 +2271,7 @@ def _polycyclic_parent_with_prefixes(mol, seq: Sequence[int], parent: str) -> st
             lambda_locs.append(lambda_loc)
 
     parts = sorted(lambda_locs, key=_polycyclic_locant_sort_key)
-    for replacement in sorted(replacement_locs):
+    for replacement in sorted(replacement_locs, key=replacement_citation_key):
         locants = sorted(replacement_locs[replacement], key=_polycyclic_locant_sort_key)
         if len(locants) == 1:
             parts.append(f"{locants[0]}-{replacement}")

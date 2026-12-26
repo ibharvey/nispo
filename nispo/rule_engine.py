@@ -790,12 +790,22 @@ class NamingEngine:
                     # P-41/P-52.2.4: keep the senior suffix, and name its ring arm by fusion.
                     from .component_mapping import mapped_general_branch
                     from .mapped_principal_general import mapped_principal_decision, senior_sites
+                    from .principal_class_gate import HYDRIDE, name_suffix_class
+                    from .ring_frames import branch_prefix
 
-                    if senior_sites(recovery_graph):
+                    if sites := senior_sites(recovery_graph):
                         method = mapped_principal_decision(recovery_graph, self._Chem,
                                                            carbon_branch_resolver=mapped_general_branch)
+                        # A group on the ring itself is a suffix of the ring (P-44.1.1, P-65.1.2.2.2).
+                        bare = name_suffix_class(name) == (HYDRIDE, 0) and not any(
+                            recovery_graph.GetAtomWithIdx(i).IsInRing()
+                            for site in sites for i in (site.center, site.owner) if i >= 0)
+                        if method is None and bare:
+                            # P-23: a ring arm without a fusion name takes its von Baeyer name.
+                            method = mapped_principal_decision(recovery_graph, self._Chem,
+                                                               carbon_branch_resolver=branch_prefix)
                         if method is not None and not method.name.endswith('ane') and (
-                                'cyclo[' not in method.name or name.endswith('ane')):
+                                'cyclo[' not in method.name or name.endswith('ane') or bare):
                             return _commit_general_method(method, 'mapped-principal',
                                                           telemetry=telemetry, result_state=result_state)
                 if 'tetracyclo[' in name:
@@ -820,27 +830,8 @@ class NamingEngine:
                         return _commit_general_method(assembly, 'equivalent-cyclic-imide-arms',
                             telemetry=telemetry, result_state=result_state)
             if name and not depth and recovery_graph.GetNumAtoms() > 4:
-                from .class_followups import repaired_name
-                repaired = repaired_name(recovery_graph, self._Chem, name)
+                repaired = self._senior_class_repair(recovery_graph, name, result_state)
                 if repaired:
-                    _record_general_construction(
-                        result_state, 'general:senior-acid-class', 'functional-class', 'P-41/P-65.6.3.3.1',
-                        'The senior acid or ester group is cited as the suffix of its own parent.')
-                    return repaired
-                from .ring_parents import von_baeyer_suffix_name
-                from .senior_class_repairs import (equal_ester_name, fused_ring_name, senior_class_name,
-                                                   ylidene_cyanamide_name)
-                from .senior_inorganic_esters import senior_ester_name
-                repaired = (senior_ester_name(recovery_graph, self._Chem, name)
-                            or ylidene_cyanamide_name(recovery_graph, self._Chem, name)
-                            or fused_ring_name(recovery_graph, self._Chem, name)
-                            or von_baeyer_suffix_name(recovery_graph, self._Chem, name)
-                            or senior_class_name(recovery_graph, self._Chem, name)
-                            or equal_ester_name(recovery_graph, self._Chem, name))
-                if repaired:
-                    _record_general_construction(
-                        result_state, 'general:senior-class', 'functional-class', 'P-41',
-                        'The senior class is cited as the suffix and every other group as a prefix.')
                     return repaired
             if not name and not depth:
                 from .senior_inorganic_esters import senior_ester_name
@@ -877,6 +868,8 @@ class NamingEngine:
             if not name:
                 name = self._general_construction_name(
                     recovery_graph, None, telemetry, result_state, wide=True)
+                if name and recovery_graph.GetNumAtoms() > 4:
+                    name = self._senior_class_repair(recovery_graph, name, result_state) or name
             if not name:
                 from .ether_construction import cyclic_ether_construction
                 construction = cyclic_ether_construction(recovery_graph, self._Chem)
@@ -1021,6 +1014,39 @@ class NamingEngine:
             if fragment_names_token is not None:
                 _HYDRAZIDO_FRAGMENT_NAMES.reset(fragment_names_token)
             _GENERAL_DELIVERY_DEPTH.reset(token)
+
+    def _senior_class_repair(self, mol, name, result_state):
+        """The name with the senior class of P-41 as its suffix or class word, or '' when ``name`` has it."""
+        from .ring_amine_oxides import cyclic_amine_oxide_name
+        repaired = cyclic_amine_oxide_name(mol, self._Chem, name)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:cyclic-amine-oxide', 'functional-class', 'P-62.5/P-74.2.1.2',
+                'The amine oxide is the principal class and every other group is a prefix.')
+            return repaired
+        from .class_followups import repaired_name
+        repaired = repaired_name(mol, self._Chem, name)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:senior-acid-class', 'functional-class', 'P-41/P-65.6.3.3.1',
+                'The senior acid or ester group is cited as the suffix of its own parent.')
+            return repaired
+        from .ring_parents import von_baeyer_suffix_name
+        from .senior_class_repairs import (equal_ester_name, fused_ring_name, senior_class_name,
+                                           ylidene_cyanamide_name)
+        from .senior_inorganic_esters import senior_ester_name
+        repaired = (senior_ester_name(mol, self._Chem, name)
+                    or ylidene_cyanamide_name(mol, self._Chem, name)
+                    or fused_ring_name(mol, self._Chem, name)
+                    or von_baeyer_suffix_name(mol, self._Chem, name)
+                    or senior_class_name(mol, self._Chem, name)
+                    or equal_ester_name(mol, self._Chem, name))
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:senior-class', 'functional-class', 'P-41',
+                'The senior class is cited as the suffix and every other group as a prefix.')
+            return repaired
+        return ''
 
     def _mapped_cyclic_general_name(self, mol, result_state):
         from .mapped_ring_construction import mapped_ring_construction

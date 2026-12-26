@@ -1602,6 +1602,10 @@ def substituent_from_root(mol, root_idx: int, blocked_idx: int) -> str:
         if direct:
             cache[cache_key] = direct
             return direct
+    if mol.GetAtomWithIdx(root_idx).GetSymbol() in {"S", "O"} and (
+            direct := _sulfo_prefix(mol, root_idx, blocked_idx)):
+        cache[cache_key] = direct
+        return direct
     if mol.GetAtomWithIdx(root_idx).GetSymbol() == "S":
         direct = _lambda6_sulfanylidene_prefix(mol, root_idx, blocked_idx)
         if direct:
@@ -1642,6 +1646,43 @@ def substituent_from_root(mol, root_idx: int, blocked_idx: int) -> str:
         best = _with_substituent_atom_stereo_prefix(mol, best_path, best)
     cache[cache_key] = best
     return best
+
+
+def _chain_acyl_prefix(mol, idx: int, distal: int, parent_idx: int) -> str:
+    """P-65.1.7.4.1: the acyl prefix of the chain acid (3-phenylprop-2-enoyl), not organylcarbonyl."""
+    from ..modified_acid_prefixes import _organic_acyl
+
+    chain, atom = mol.GetAtomWithIdx(distal), mol.GetAtomWithIdx(idx)
+    if (chain.GetAtomicNum() != 6 or chain.IsInRing() or atom.IsInRing() or atom.GetDegree() != 3
+            or mol.GetAtomWithIdx(parent_idx).GetAtomicNum() not in {6, 8, 16}):
+        return ''
+    if not any(n.GetAtomicNum() == 8 and n.GetDegree() == 1 and not n.GetFormalCharge()
+               and mol.GetBondBetweenAtoms(idx, n.GetIdx()).GetBondTypeAsDouble() == 2 for n in atom.GetNeighbors()):
+        return ''
+    atoms = frozenset(collect_subtree(mol, idx, parent_idx))
+    if parent_idx in atoms or sum(mol.GetAtomWithIdx(i).GetFormalCharge() for i in atoms) or any(
+            mol.GetAtomWithIdx(i).GetIsotope() or mol.GetAtomWithIdx(i).GetNumRadicalElectrons() for i in atoms):
+        return ''
+    text = _organic_acyl(mol, Chem, idx, atoms)
+    return text if text.endswith('oyl') or text.endswith('acetyl') else ''
+
+
+def _sulfo_prefix(mol, root_idx: int, blocked_idx: int) -> str:
+    """P-65.3.2.3 and P-67.1.4.4.2: sulfo and sulfooxy, retained prefixes, never replacement names."""
+    root = mol.GetAtomWithIdx(root_idx)
+    word, centre = 'sulfo', root
+    if root.GetAtomicNum() == 8:
+        beyond = [n for n in root.GetNeighbors() if n.GetIdx() != blocked_idx]
+        if len(beyond) != 1 or beyond[0].GetAtomicNum() != 16:
+            return ''
+        word, centre = 'sulfooxy', beyond[0]
+        blocked_idx = root_idx
+    if centre.GetDegree() != 4 or centre.IsInRing() or centre.GetIsotope() or root.GetIsotope():
+        return ''
+    ends = sorted((mol.GetBondBetweenAtoms(centre.GetIdx(), n.GetIdx()).GetBondTypeAsDouble(), n.GetTotalNumHs())
+                  for n in centre.GetNeighbors() if n.GetIdx() != blocked_idx and n.GetAtomicNum() == 8
+                  and n.GetDegree() == 1 and not n.GetFormalCharge() and not n.GetIsotope())
+    return word if ends == [(1, 1), (2, 0), (2, 0)] else ''
 
 
 def _substituent_chain_key(mol, path, atoms, blocked_idx):
@@ -2230,6 +2271,9 @@ def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
         retained=preferred_acyl_component(retained)
     if retained:
         return retained
+    chain_acyl = _chain_acyl_prefix(mol, idx, distal, parent_idx)
+    if chain_acyl:
+        return chain_acyl
     # The complete organyl is attached to carbonyl. An internal enclosure
     # does not bind its other substituents to that organyl free valence.
     branched_attachment = sum(n.GetAtomicNum() > 1 and n.GetIdx() != idx

@@ -429,6 +429,16 @@ def _ordinary_annular_cn_bond(mol, carbon, nitrogen, *, allow_polycycle=False):
     return True
 
 
+def _bridged_annular_cn_bond(mol, carbon, nitrogen):
+    """A localized C=N bond of a bridged or macrocyclic system: part of the ring, never a suffix."""
+    bond = mol.GetBondBetweenAtoms(carbon.GetIdx(), nitrogen.GetIdx())
+    return bond is not None and bond.IsInRing() and all(
+        not atom.GetFormalCharge() and not atom.GetNumRadicalElectrons() and atom.GetTotalValence() == valence
+        and all(edge.IsInRing() for edge in atom.GetBonds() if edge.GetBondTypeAsDouble() == 2)
+        and sum(edge.GetBondTypeAsDouble() == 2 for edge in atom.GetBonds()) == 1
+        for atom, valence in ((carbon, 4), (nitrogen, 3)))
+
+
 def _simple_annular_peroxide_carbonyl(mol, carbon, oxygen):
     """Prove a complete unannotated monocyclic C/O peroxide carbonyl graph.
 
@@ -752,7 +762,8 @@ def _inventory_build(mol, *, extended=False, subordinate_thioxo=()):
             if oxygens or len(double_n) != 1:
                 return FunctionalInventory(tuple(groups), False)
             nitrogen = double_n[0]
-            if _ordinary_annular_cn_bond(mol, carbon, nitrogen, allow_polycycle=extended):
+            if _ordinary_annular_cn_bond(mol, carbon, nitrogen, allow_polycycle=extended) or (
+                    extended and _bridged_annular_cn_bond(mol, carbon, nitrogen)):
                 # An endocyclic skeleton operation is named by its original
                 # H-W/hydro state. It is not an extra exocyclic =NH suffix.
                 used_nitrogens.add(nitrogen.GetIdx())
