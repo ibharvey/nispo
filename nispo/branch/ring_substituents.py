@@ -153,6 +153,11 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
 
     if replaced_small_ring(prefix) or 'lambda' not in prefix and unmarked_bonding_number(mol, attachment_idx):
         prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
+    elif not prefix or _VON_BAEYER_OR_TRIVIAL.search(prefix):
+        # P-52.2.4: a fused name is senior to a von Baeyer name, as in a parent.
+        fused = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0]
+        if fused and not _VON_BAEYER_OR_TRIVIAL.search(fused):
+            prefix = fused
     else:
         prefix = linear_phane_prefix(mol, Chem, attachment_idx, parent_idx)[0] or prefix
     cache[cache_key] = prefix
@@ -437,6 +442,12 @@ def _carbohydrate_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: 
     if name.endswith(("pyranosyl", "furanosyl", "osyl", "aminyl", "muramyl", "neuraminyl")):
         return name
     return ""
+
+
+# No parser reads a composite bridge that starts from -NH- or a chalcogen
+# (P-25.4.2.3.2), so the arm keeps the von Baeyer name that can be verified.
+_VON_BAEYER_OR_TRIVIAL = re.compile(
+    r"cyclo\[\d|decalin|tetralin|indan|\((?=[a-z]*(?:azano|sulfano|selano|tellano))[a-z]+ano\)")
 
 
 def _generic_polycyclic_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:

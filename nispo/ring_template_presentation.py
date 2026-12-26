@@ -9,6 +9,8 @@ _IMIDAZONAPHTHYRIDINE = re.compile(r"imidazo\[4,5-[cf]\]naphthyridin")
 
 
 def ring_template_name(name, mol, locants):
+    # P-24.2.1: full stops separate the numbers of a monospiro descriptor.
+    name = re.sub(r"spiro\[(\d+),(\d+)\](?=[a-z])", r"spiro[\1.\2]", name)
     if name in {"naphthyridin", "naphthyridine"}:
         if (mol.GetNumAtoms() == len(locants) == 10 and mol.GetNumBonds() == 11
                 and sorted(map(len, mol.GetRingInfo().AtomRings())) == [6, 6]

@@ -2552,6 +2552,9 @@ class PrincipalSelectionPipeline:
             from .guanidine_methods import guanidine_decision
             decision=guanidine_decision(b.mol,b.Chem)
         if decision is None and (nitrogen >= 3 and imino):
+            from .guanidine_methods import ylidene_guanidine_decision
+            decision=ylidene_guanidine_decision(b.mol,b.Chem)
+        if decision is None and (nitrogen >= 3 and imino):
             from .condensed_guanidine_methods import condensed_guanidine_decision
             decision=condensed_guanidine_decision(b.mol,b.Chem)
         if decision is None and (nitrogen >= 3 and imino):

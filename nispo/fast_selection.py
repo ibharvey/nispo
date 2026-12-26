@@ -472,6 +472,7 @@ def _misread_group_queries(Chem):
         ('[OX2;!R]-[OX2;!R]-[#16;X2]',),
         ('[#6;r5,r6,r7]#[#6;r5,r6,r7]',),                   # hetarynes
         ('[SX4;!R](=O)(=[NX2])',),
+        ('[CX3;!R](=[NX2])([#7])[NX3;!R]-[CX3;!R](=[NX2])[#7]',),    # biguanides
         ('[#15;v5;!H0;!$(*=*)]',),                          # hydrogen on lambda5-phosphorus
         ('[#16,#34,#52;v4,v6;!R;!$(*=*)]-[#16,#34,#52;!R]',),    # lambda centre in a chalcogen chain
     ))

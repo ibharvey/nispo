@@ -437,6 +437,8 @@ def _competes(mol, sites, owned, rank):
                     mol.GetBondBetweenAtoms(idx, n.GetIdx()).GetIsAromatic()]
         singles = [n for n in polar if order(mol, idx, n.GetIdx()) == 1 and not n.GetIsAromatic()]
         if number == 6:
+            if atom.IsInRing():  # P-41: lactones and lactams are named as heterocycles
+                singles = [n for n in singles if not mol.GetBondBetweenAtoms(idx, n.GetIdx()).IsInRing()]
             if not multiple or atom.IsInRing() and not singles:
                 continue
             if any(order(mol, idx, n.GetIdx()) == 3 for n in multiple):

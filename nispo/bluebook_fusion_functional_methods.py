@@ -510,9 +510,17 @@ def amino_noncarbon_acid_decision(mol, Chem):
                 continue
             if root.GetAtomicNum() != 6 or not _single(mol, n.GetIdx(), root.GetIdx()):
                 return None
-            text, arm = mapped_branch(mol, Chem, root.GetIdx(), n.GetIdx())
-            if not text or arm & seen or any(mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in arm):
-                return None
+            if parent == 'sulfamic acid':
+                # P-41: this acid is senior to amides, so its nitrogen may hold any acyl group.
+                from .acid_class_seniority import _unread_group
+                from .component_mapping import mapped_general_branch
+                text, arm = mapped_general_branch(mol, Chem, root.GetIdx(), n.GetIdx())
+                if not text or arm & seen or _unread_group(mol, core)[0]:
+                    return None
+            else:
+                text, arm = mapped_branch(mol, Chem, root.GetIdx(), n.GetIdx())
+                if not text or arm & seen or any(mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in arm):
+                    return None
             seen.update(arm)
             prefixes.append(text)
         if len(prefixes) > 2:

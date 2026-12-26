@@ -1706,6 +1706,14 @@ def mapped_component_spiro_yl(mol, Chem, root, host, scope, *, allow_replacement
     if result is None:
         return "", frozenset()
     name, locants = result
+    if general_branches and 'cyclo[' in name:
+        # P-52.2.4: a fused name of the component is preferred to a von Baeyer name.
+        from .branch.ring_substituents import _VON_BAEYER_OR_TRIVIAL
+        from .ring_parents import ring_branch_prefix
+
+        fused, atoms = ring_branch_prefix(mol, Chem, root, host, None)
+        if fused and not _VON_BAEYER_OR_TRIVIAL.search(fused) and atoms == scope:
+            name = fused
     from .component_mapping import _record_branch_ring_atoms
 
     _record_branch_ring_atoms(mol, Chem, root, host, name, scope, dict(locants))

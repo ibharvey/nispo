@@ -12,6 +12,10 @@ from .constants import MULT, ROOTS
 _COUNTS = {text: count for count, text in MULT.items()}
 _LENGTHS = {text: size for size, text in ROOTS.items()}
 _HALO = 'fluoro|chloro|bromo|iodo'
+# P-16.5.1.3: a simple prefix after its own locant takes no marks.
+_LOCANTED_ETHYNYL = re.compile(r"((?<![,\d])\d+[a-z]?['\u2032]*-|(?<=\d-)(?:di|tri|tetra))\(ethynyl\)(?=[-a-z])")
+# P-62.2.1.1.1: anilino, also substituted, is the preferred prefix.
+_ANILINO = re.compile(r"\[\(((?:\d+(?:,\d+)*-[a-z]+-?)+)phenyl\)amino\]")
 _ETHYNYL = re.compile(r"(?<!m)eth-1-yn-1-yl(?!id)")
 # A substituent joins the short chain directly; 3a- and tert- are not substituents.
 # P-31.1.1.2.2.1: ethanol without a locant is only the unsubstituted parent.
@@ -67,10 +71,22 @@ def _ethynyl_locants(name):
     return name
 
 
+def _simpler(name, new):
+    """``new`` with its remaining marks nested again, when it lost some."""
+    if new == name:
+        return name
+    from .prefix_presentation import normalize_enclosing_marks
+
+    return normalize_enclosing_marks(new)
+
+
 def omit_unique_locants(name):
+    if 'phenyl)amino]' in name:
+        name = _simpler(name, _ANILINO.sub(r'(\1anilino)', name))
     if 'eth' in name:
         if 'eth-1-yn' in name:
             name = _ETHYNYL.sub('ethynyl', name)
+            name = _simpler(name, _LOCANTED_ETHYNYL.sub(r'\1ethynyl', name))
         if '-ethenyl' in name or '-ethynyl' in name:
             name = _LOOSE.sub('', name)
         if name[0].isdigit() and name.endswith('ethanol'):

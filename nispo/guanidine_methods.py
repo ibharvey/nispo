@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from itertools import permutations
 
+from rdkit import Chem as _Chem
+
 from .molecule_iteration import iter_atoms, iter_bonds
 from .component_mapping import mapped_branch
 from .formatting import prefix_alphabetization_key
@@ -13,6 +15,7 @@ from .substituent_multiplication import multiply_substituent
 
 
 RULE = "P-66.4.1.2.1.1/P-66.4.1.2.1.2/P-14.4/P-14.5/P-16"
+_GUANIDINE = _Chem.MolFromSmarts('[CX3;!R](~[#7;!R])(~[#7;!R])~[#7;!R]')
 _N_LOCANTS = ("N", "N′", "N′′")
 _LOCANT_RANK = {locant: index for index, locant in enumerate(_N_LOCANTS)}
 
@@ -128,6 +131,65 @@ def guanidine_decision(mol, Chem):
         roles.append(("N-substituent-at-" + locant_by_n[nidx], atoms, ()))
     return MethodDecision(name, "substitutive", frozenset({carbon}), heavy, RULE,
                           atom_locants, component_roles=tuple(roles))
+
+
+def ylidene_guanidine_decision(mol, Chem):
+    """P-66.4.1.2.1: a guanidine with an ylidene group on an amino nitrogen.
+
+    N′-(diaminomethylidene)-N,N-dimethylguanidine. Of two guanidines the parent
+    is the one with more substituents, then with the lower locants (P-45.2).
+    """
+    from .component_mapping import mapped_general_branch
+    from .extended_inventory import selection_inventory
+    from .formatting import format_prefixes
+
+    if mol.GetNumHeavyAtoms() > 128 or mol.GetStereoGroups() or any(
+            a.GetFormalCharge() or a.GetNumRadicalElectrons() or a.GetIsotope() or int(a.GetChiralTag())
+            for a in iter_atoms(mol)) or any(b.GetStereo() != Chem.BondStereo.STEREONONE for b in iter_bonds(mol)):
+        return None
+    sites = [(row[0], [i for i in row[1:] if mol.GetBondBetweenAtoms(row[0], i).GetBondTypeAsDouble() == 1],
+              [i for i in row[1:] if mol.GetBondBetweenAtoms(row[0], i).GetBondTypeAsDouble() == 2])
+             for row in mol.GetSubstructMatches(_GUANIDINE)]
+    if not sites:
+        return None
+    bridges = [i for i in {i for _c, amino, _i in sites for i in amino} if sum(i in amino for _c, amino, _i in sites) > 1]
+    principal = selection_inventory(mol).principal
+    if bridges or not principal or {group.kind for group in principal} != {'guanidine'}:
+        return None
+    heavy = frozenset(a.GetIdx() for a in iter_atoms(mol) if a.GetAtomicNum() > 1)
+    rows = []
+    for carbon, amino, imino in sites:
+        if len(amino) != 2 or len(imino) != 1:
+            return None
+        owned, arms, ylidene = {carbon, *amino, *imino}, [], False
+        for site in (*amino, *imino):
+            for near in mol.GetAtomWithIdx(site).GetNeighbors():
+                root = near.GetIdx()
+                if root == carbon:
+                    continue
+                text, atoms = mapped_general_branch(mol, Chem, root, site)
+                if not text or atoms & owned:
+                    break
+                owned |= atoms
+                arms.append((site, text))
+                ylidene |= mol.GetBondBetweenAtoms(site, root).GetBondTypeAsDouble() == 2
+        if owned != heavy or not ylidene:
+            continue
+        for pair in permutations(amino):
+            place = {pair[0]: 0, pair[1]: 1, imino[0]: 2}
+            cited = sorted(arms, key=lambda row: (prefix_alphabetization_key(row[1]), place[row[0]]))
+            key = (-len(arms), sorted(place[i] for i, _t in arms), [place[i] for i, _t in cited])
+            rows.append((key, format_prefixes([(_N_LOCANTS[place[i]], t) for i, t in cited],
+                                              hierarchical_enclosures=True) + 'guanidine', carbon))
+    if not rows:
+        return None
+    best = min(key for key, _n, _c in rows)
+    names = {(name, carbon) for key, name, carbon in rows if key == best}
+    if len({name for name, _c in names}) != 1:
+        return None
+    name, carbon = min(names)
+    return MethodDecision(name, "substitutive", frozenset({carbon}), heavy, "P-66.4.1.2.1.1/P-45.2",
+                          component_roles=(("source-functional-graph", heavy, ()),))
 
 
 def _simple_organyl(mol, Chem, root, nitrogen):

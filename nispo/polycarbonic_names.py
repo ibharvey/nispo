@@ -236,7 +236,7 @@ def _polycarbonic(doubles, bridges, ends, arms):
     everything = (acid and len(cited) == 1 == len(chalcogens)
                   and len(grouped[cited[0]]) == replaceable)
     # P-66.4.1.2.2: every bridge of an imidodicarbonimidic amide is NH.
-    everything = everything or (stem == 'carbonimidic' and not nitrogens and cited == ['imido']
+    everything = everything or (stem == 'carbonimidic' and cited == ['imido']
                                 and len(grouped['imido']) == count - 1)
     halogen_only = len(cited) == 1 and cited[0] in {'fluoro', 'chloro', 'bromo', 'iodo'}
     if everything:

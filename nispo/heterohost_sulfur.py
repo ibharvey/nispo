@@ -377,8 +377,8 @@ def _has_more_senior_group(mol, Chem, sulfur_unit):
     """
     from .extended_inventory import selection_inventory
 
-    remove = {sulfur_unit.sulfur, sulfur_unit.ligand,
-              *sulfur_unit.oxo_oxygens}
+    # The ligand nitrogen stays: it may belong to a carboxamide, which is senior.
+    remove = {sulfur_unit.sulfur, *sulfur_unit.oxo_oxygens}
     editable = Chem.RWMol(mol)
     host_idx = sulfur_unit.host
     for idx in sorted(remove, reverse=True):

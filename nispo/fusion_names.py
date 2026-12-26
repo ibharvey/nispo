@@ -1228,6 +1228,29 @@ def _open(name):
     return re.sub(r'^\[([\d,]+)\](?!annulene)', r'\1-', name)
 
 
+_STEROID_RIM = ('1', '2', '3', '4', '5', '6', '7', '8', '14', '15', '16', '17', '13', '12', '11', '9', '10')
+_STEROID_FUSIONS = (('5', '10'), ('8', '9'), ('13', '14'))
+
+
+def _steroid_locants(numbers, edges):
+    """P-25.3.3: cyclopenta[a]phenanthrene keeps its traditional numbering."""
+    from rdkit import Chem
+
+    from .fused_system_parents import _skeleton
+
+    rim = list(zip(_STEROID_RIM, _STEROID_RIM[1:] + _STEROID_RIM[:1]))
+    bonds = [(_STEROID_RIM.index(a), _STEROID_RIM.index(b)) for a, b in (*rim, *_STEROID_FUSIONS)]
+    query = _skeleton((6,) * len(_STEROID_RIM), tuple(bonds), Chem)
+    mol = _skeleton(numbers, edges, Chem)
+    rows = []
+    for match in mol.GetSubstructMatches(query, uniquify=False):
+        row = [''] * len(numbers)
+        for place, atom in enumerate(match):
+            row[atom] = _STEROID_RIM[place]
+        rows.append(tuple(row))
+    return tuple(rows)
+
+
 @lru_cache(maxsize=2048)
 def fused_parent(numbers, edges, faces):
     """(name, tied numberings as rows of (atom, locant)) of a fused skeleton, or None."""
@@ -1271,5 +1294,6 @@ def fused_parent(numbers, edges, faces):
     elif re.fullmatch(r"benzo\[[\da',:-]+\](?:di|tri)\[\d+\]annulene", name):
         # P-25.3.7.1: the letters of like annulenes add nothing.
         name = re.sub(r"-a'*(?=[:\]])", '', name)
-    rows = _numbered(numbers, edges, faces) if name else ()
+    rows = (_steroid_locants(numbers, edges) if name == 'cyclopenta[a]phenanthrene' else
+            _numbered(numbers, edges, faces) if name else ())
     return (name, tuple(tuple(enumerate(row)) for row in rows)) if rows else None
