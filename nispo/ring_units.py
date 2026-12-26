@@ -78,6 +78,7 @@ class CoreGraph:
 
 
 RING_ION = '_ring_ion'   # marks ring atoms whose charge the parent name states
+AMINE_OXIDE = '_amine_oxide'   # marks both atoms of the oxide R3N+-O- that the class name states
 
 
 def core_graph(mol, atoms):
@@ -92,7 +93,10 @@ def core_graph(mol, atoms):
             # An 'ylium' centre is the hydride of the next bonding number without H-;
             # a 'uide' centre is the standard hydride with an added H-.
             bonding[i] += atom.GetFormalCharge()
-        if (numbers[i] != 6 and numbers[i] not in HETERO or atom.GetFormalCharge() and not atom.HasProp(RING_ION)
+        if atom.HasProp(AMINE_OXIDE):
+            bonding[i] -= 1
+        if (numbers[i] != 6 and numbers[i] not in HETERO
+                or atom.GetFormalCharge() and not atom.HasProp(RING_ION) and not atom.HasProp(AMINE_OXIDE)
                 or atom.GetNumRadicalElectrons()):
             return None
     edges = tuple((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()) for bond in mol.GetBonds()
@@ -387,7 +391,7 @@ def as_component(core, unit):
 def keeps_ring_pi(atom, bonding):
     """Whether an aromatic atom has a ring double bond in every Kekule form."""
     used = sum(1 if bond.GetIsAromatic() else bond.GetBondTypeAsDouble() for bond in atom.GetBonds())
-    return bonding - used - atom.GetTotalNumHs() >= 1
+    return bonding - used - atom.GetTotalNumHs() + atom.HasProp(AMINE_OXIDE) >= 1
 
 
 def ring_pi_atoms(mol, core):

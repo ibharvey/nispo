@@ -7,14 +7,20 @@ Functional class names follow P-65.6.3.2.1 and P-65.6.3.3.1.
 """
 from __future__ import annotations
 
+import re
+
 _CARBONATE = '[#6;!$([CX3]=[O,S,N])][OX2;!R][CX3;!R](=[OX1])[OX2;!R][#6;!$([CX3]=[O,S,N])]'
-_SULFONATE = '[#6;!$([CX3]=[O,S,N])][OX2;!R][SX4;!R](=[OX1])(=[OX1])[#6]'
+_SULFONATE = '[#6,$([NX2]=[CX3]);!$([CX3]=[O,S,N])][OX2;!R][SX4;!R](=[OX1])(=[OX1])[#6]'
 _SULFATE = '[#6,#7;!$([CX3]=[O,S,N])][OX2;!R][SX4](=[OX1])(=[OX1])[OX2H1]'
 _CARBAMATE = '[#6;!$([CX3]=[O,S,N])][OX2;!R][CX3;!R](=[OX1])[NX3;!R]([#6;!$([CX3]=[O,S,N])])[SX2]'
+_SULFAMIC = '[CX3]=[NX2;!R][SX4](=[OX1])(=[OX1])[OX2H1]'
 # Centres of every acid, ester and anhydride outside a ring.
 _ACID_CENTRES = ('[CX3;!R](=[O,S,Se,Te,N])[O,S,Se,Te;!$([OX1,SX1])]', '[CX3](=[O,S,Se,Te,N])[O,S,Se,Te;H1,-]',
                  '[S,Se,Te,P,As,Sb;!R](=[O,S,N])[O,S,N]', '[B,Si,Ge][O,S]', '[P,As,Sb][O,S]',
                  '[N+](=O)([O-])[O,S]', '[S,Se,Te;!R](=[O,S])[O,S;H1,-]')
+# Those that keep a hydrogen atom: P-41 ranks acids, a sulfate monoester among them, before esters.
+_ACIDS = ('[CX3](=[O,S,Se,Te,N])[O,S,Se,Te;H1,-]', '[S,Se,Te,P,As,Sb](=[O,S,N])[O,S,Se;H1,-]',
+          '[S,Se,Te,P,As,Sb][O,S;H1,-]', '[B,Si,Ge][O,S;H1,-]')
 
 
 def senior_ester_name(mol, Chem, name):
@@ -26,15 +32,17 @@ def senior_ester_name(mol, Chem, name):
         return ''
     if any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms()) or not _nitro_only(mol):
         return ''
-    writers = ((_CARBONATE, _carbonate), (_SULFONATE, _sulfonate), (_SULFATE, _sulfate), (_CARBAMATE, _carbamate))
+    writers = ((_CARBONATE, _carbonate), (_SULFONATE, _sulfonate), (_SULFAMIC, _sulfamic), (_SULFATE, _sulfate), (_CARBAMATE, _carbamate))
     found = [(row, writer) for query, writer in writers for row in _matches(mol, query)]
     if not found:
         return ''
-    centres = {row[0] for query in _ACID_CENTRES for row in _matches(mol, query)}
     row, writer = found[0]
+    kinds = _ACIDS if writer in (_sulfamic, _sulfate) else _ACID_CENTRES
+    centres = {row[0] for query in kinds for row in _matches(mol, query)}
     if centres != {row[2]}:
         return ''
-    return writer(mol, Chem, row)
+    from .prefix_presentation import normalize_enclosing_marks
+    return normalize_enclosing_marks(writer(mol, Chem, row))
 
 
 def _arm(mol, Chem, root, link):
@@ -50,8 +58,44 @@ def _arm(mol, Chem, root, link):
     texts = [arm_text(mol, Chem, root, link)]
     if mol.GetAtomWithIdx(root).IsInRing():
         texts.append(ring_branch_prefix(mol, Chem, root, link, None, last_resort=True)[0])
+    texts.append(_ylideneamino(mol, Chem, root))
     return next((text for text in texts if text and ' ' not in text
                  and _general_branch_stereo_is_cited(mol, Chem, atoms, text)), '')
+
+
+_OWN_LABELS = re.compile(r'\(((?:\d+[RSrsEZ],?)+)\)-')
+
+
+def _described_ylidene(text, label):
+    """``text`` with the descriptor of its free valence among its own ones; those of its arms stay."""
+    place = re.search(r'-(\d+)-ylidene$', text)
+    locant = place[1] if place else '1' if text[:1].isdigit() else ''
+    head = _OWN_LABELS.match(text)
+    if head is None:
+        return f'({locant}{label})-{text}'
+    rows = sorted([*head[1].split(','), (locant or '1') + label], key=lambda row: (int(row[:-1]), row[-1]))
+    return f"({','.join(rows)})-{text[head.end():]}"
+
+
+def _ylideneamino(mol, Chem, root):
+    """P-93.5.1.4.2.1: an ylideneamino arm with the descriptor of its C=N bond, or ''."""
+    from .formatting import enclose_name_unit
+    from .modified_acid_names import arm_text
+    from .ring_frames import _without_junction
+    from .stereochemistry import assigned_bond_stereochemistry
+
+    atom = mol.GetAtomWithIdx(root)
+    double = next((b for b in atom.GetBonds() if b.GetBondTypeAsDouble() == 2 and b.GetStereo()), None)
+    if atom.GetAtomicNum() != 7 or atom.IsInRing() or double is None:
+        return ''
+    carbon = double.GetOtherAtomIdx(root)
+    label = next((d for a, b, d in assigned_bond_stereochemistry(mol, Chem) if {a, b} == {carbon, root}), '')
+    plain = _without_junction(mol, Chem, carbon, root)
+    link = next(n.GetIdx() for n in atom.GetNeighbors() if n.GetIdx() != carbon)
+    text = arm_text(plain, Chem, root, link) if plain is not None and label else ''
+    if text[:1] not in ('(', '[', '{') or not text.endswith(('ylidene)amino', 'ylidene]amino', 'ylidene}amino')):
+        return ''
+    return enclose_name_unit(_described_ylidene(text[1:-len(')amino')], label)) + 'amino'
 
 
 def _carbonate(mol, Chem, row):
@@ -91,3 +135,12 @@ def _carbamate(mol, Chem, row):
     if not organyl or not all(arms):
         return ''
     return f"{organyl} {format_prefixes([('N', text) for text in arms], hierarchical_enclosures=True)}carbamate"
+
+
+def _sulfamic(mol, Chem, row):
+    """P-67.1.2.4.1.1 and P-31.1.4.2.4: C=N-SO2-OH is an ylidene derivative of sulfamic acid."""
+    text = _arm(mol, Chem, row[1], row[2])
+    if not text.endswith(('ylidene)amino', 'ylidene]amino', 'ylidene}amino')):
+        return ''
+    text = text.removesuffix('amino')
+    return (text[1:-1] if text[1:-1].isalpha() else text) + 'sulfamic acid'

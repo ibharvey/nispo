@@ -522,6 +522,10 @@ def _related_name_routes(mol, Chem, numbers):
         decision = carbonic_amide_multiple_decision(mol, Chem)
         if decision is not None:
             return decision
+        from .linked_amidines import linked_amidine_decision
+        decision = linked_amidine_decision(mol, Chem)
+        if decision is not None:
+            return decision
     if numbers[7] >= 2 and numbers[6]:
         from .carbonic_nitrogen_names import carbonic_nitrogen_decision
         decision = carbonic_nitrogen_decision(mol, Chem)

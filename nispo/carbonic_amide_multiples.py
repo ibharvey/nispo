@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+from .configured_linkers import diyl_linker
 from .formatting import enclose_name_unit, format_prefixes
 from .modified_acid_names import _competes, _nitro_only, arm_text, order
 from .naming_methods import MethodDecision
@@ -76,8 +77,7 @@ def carbonic_amide_multiple_decision(mol, Chem):
 
 
 def _multiplied(mol, Chem, units):
-    if any(a.GetChiralTag() for a in mol.GetAtoms()) or any(int(b.GetStereo()) > 1 for b in mol.GetBonds()):
-        return ''
+    configured = any(a.GetChiralTag() for a in mol.GetAtoms()) or any(int(b.GetStereo()) > 1 for b in mol.GetBonds())
     first, second = units
     path = Chem.GetShortestPath(mol, first, second)
     cuts, words = [], set()
@@ -93,7 +93,9 @@ def _multiplied(mol, Chem, units):
         cuts.append((link, onward))
     if len(words) != 1:
         return ''
-    linker = _linker(mol, Chem, cuts)
+    linker = _linker(mol, Chem, cuts) if not configured else _configured_linker(mol, Chem, cuts)
+    if not linker and not configured:
+        linker = _enclosed(diyl_linker(mol, Chem, cuts))
     if not linker:
         return ''
     kind, prefixes = units[first][0], words.pop()
@@ -103,6 +105,21 @@ def _multiplied(mol, Chem, units):
     tail = ('di' + unit if not prefixes and kind != 16
             else 'bis' + enclose_name_unit(unit))
     return f'N,{other}-{linker}{tail}'
+
+
+def _enclosed(text):
+    return enclose_name_unit(text) if text else ''
+
+
+def _configured_linker(mol, Chem, cuts):
+    """The linking group with its descriptors; '' when a unit has a configuration of its own."""
+    from .branch_rules import collect_subtree
+
+    outer = {i for link, onward in cuts for i in collect_subtree(mol, link, onward)}
+    if any(mol.GetAtomWithIdx(i).GetChiralTag() for i in outer) or any(
+            int(b.GetStereo()) > 1 and {b.GetBeginAtomIdx(), b.GetEndAtomIdx()} & outer for b in mol.GetBonds()):
+        return ''
+    return _enclosed(diyl_linker(mol, Chem, cuts))
 
 
 def _linker(mol, Chem, cuts):

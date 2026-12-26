@@ -15,12 +15,13 @@ from .modified_acid_names import (
     _CLOSING, _MULTIPLIERS, _PLAIN_PREFIX, _enclosed_end, arm_text, split_prefixes,
 )
 from .principal_class_gate import (
-    ACID, ACID_HALIDE, ALDEHYDE, AMIDE, HYDRIDE, KETONE, NITRILE, graph_senior_class, name_suffix_class,
+    ACID, ACID_HALIDE, ALDEHYDE, AMIDE, ESTER, HYDRIDE, KETONE, NITRILE, graph_senior_class, name_suffix_class,
 )
 
 _SUFFIX = {
     ACID: re.compile(r'(?:carboxylic|oic|acetic|oxalic|formic) acid$'),
     ACID_HALIDE: re.compile(r'(?:yl|oyl|carbonyl) (?:di|tri)?(?:fluor|chlor|brom|iod)ide$'),
+    ESTER: re.compile(r'yl [^ ]*(?:oate|carboxylate|carbamate|acetate)$'),
     AMIDE: re.compile(r'amide$'),
     NITRILE: re.compile(r'nitrile$'),
     ALDEHYDE: re.compile(r'(?:al|aldehyde)$'),
@@ -29,6 +30,7 @@ _SUFFIX = {
 _SENIOR_ATOMS = {
     ACID: '[#6][CX3](=[OX1])[OX2H1]',
     ACID_HALIDE: '[#6][CX3](=[OX1])[F,Cl,Br,I]',
+    ESTER: '[#6,#7][CX3;!R](=[OX1])[OX2;!R][#6]',
     AMIDE: '[#6][CX3;!R](=[OX1])[NX3]',
     NITRILE: '[#6][CX2]#[NX1]',
     ALDEHYDE: '[#6][CX3;H1]=[OX1]',
@@ -38,7 +40,7 @@ _SENIOR_ATOMS = {
 _UNRANKED = ('[#6][CX3](=[OX1])[O,S][O,S]', '[NX3][CX3](=[O,S])[OX2H1]', '[*]=[NX3+,OX2+]',
              '[P,S,As,Se,Te,Si,$([B;!R])]([O,S;H1])')
 _UNLOCANTED_PARENT = re.compile(
-    r'(?:acet(?:ic acid|yl|amide|onitrile|aldehyde)|formic acid|methyl(?:idene)?|(?:prop|but|pent)anedi|oxy|amino|sulfanyl)')
+    r'(?:acet(?:ic acid|yl|amide|onitrile|aldehyde)|formic acid|methyl(?:idene)?|(?:prop|but|pent)anedi|oxy|amino|sulfanyl|carbamate)')
 _MULTIPLIER = re.compile(r'(?:bis|tris)(?=\()|(?:di|tri)(?=[a-z(])(?!azo)')
 _HEAD = re.compile(r'\((?:\d*[RSEZrs],?)+\)-')
 
@@ -89,6 +91,9 @@ def _swap(text, words):
         return text
     if text in words:
         return words[text][0] if words[text][1] == 1 else ''
+    if ' ' in text and text.endswith('ate'):
+        parts = [_swap(part, words) for part in text.split(' ')]    # the organyl and acid words of an ester
+        return ' '.join(parts) if all(parts) else ''
     head = _HEAD.match(text)
     if head:
         body = _swap(text[head.end():], words)
@@ -291,7 +296,7 @@ def senior_class_name(mol, Chem, name):
         if _matches(mol, '[P,S,As,Se,Te,Si]([O,S;H1])'):
             return ''
     if senior is None or senior[1] or cited not in {None, (HYDRIDE, 0)} and not (
-            cited[0] in {KETONE, ALDEHYDE} and cited[1]) or senior[0] not in _SUFFIX or any(_matches(mol, q) for q in unranked):
+            cited[0] in {KETONE, ALDEHYDE} and cited[1] or cited[0] == AMIDE and senior[0] == ESTER) or senior[0] not in _SUFFIX or any(_matches(mol, q) for q in unranked):
         return ''
     diazo = _matches(mol, '[#6;!R]=[NX2+]=[NX1-]')
     if {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - {i for row in diazo for i in row[1:]}:
@@ -312,7 +317,7 @@ def senior_class_name(mol, Chem, name):
                 mol, '[CX3;$([CX3]([#6,#1])),$([CX3;H1])]=[SX1,Se;X1,Te;X1]') if all(carbon != row[1] for row in thioacyl)]
     cuts = _detachable(mol, Chem, {i for row in groups for i in row[1:]} | {row[0] for row in ylidenes})
     cuts += [row for row in thioacyl if row not in cuts]
-    if not groups or not cuts and not ylidenes:
+    if not groups or not cuts and not ylidenes or senior[0] == ESTER and not diazo:
         return ''
     new = _exchanged_name(mol, Chem, cuts, ylidenes)
     return normalize_enclosing_marks(new) if _SUFFIX[senior[0]].search(new) else ''

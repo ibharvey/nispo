@@ -497,7 +497,7 @@ def _unsaturation_text(name, bonds):
     text = name
     for index, (locants, word) in enumerate(parts):
         closed = re.search(r"[\])}]$", text)
-        if word[0] in 'aeiouy':
+        if word in ('ene', 'yne'):
             text = (text.removesuffix('ane') if not index and not closed and text.endswith('ane')
                     and not text.endswith('phane') else _ending(text, word))
             if index:
@@ -537,6 +537,10 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
     if nitrogen is None:
         return None
     result.nitrogen = nitrogen[0]
+    from .ring_units import AMINE_OXIDE, RING_ION
+
+    oxide = tuple(i for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(AMINE_OXIDE)) if free is None else ()
+    owned |= {n.GetIdx() for i in oxide for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.HasProp(AMINE_OXIDE)}
     prefixes, branches, embedded = [], [], owned | nitrogen[1]
     for host in sorted(atoms):
         for bond in mol.GetAtomWithIdx(host).GetBonds():
@@ -554,10 +558,9 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
     outside = {a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1} - atoms
     if free is None and embedded != outside:
         return None
-    from .ring_units import RING_ION
-
     result.charges = tuple((i, 'ylium' if mol.GetAtomWithIdx(i).GetFormalCharge() > 0 else 'uide')
-                           for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_ION))
+                           for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_ION)) + tuple(
+                               (i, 'oxide') for i in oxide)
     for i, word in result.charges:
         if word == 'ylium':
             result.demand[i] = result.demand.get(i, 0) + 1
@@ -775,7 +778,10 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
         name = decorate_component(mol, Chem, component)
         if not name:
             return (), ''
-        names.add(name)
+        # P-62.5: the class name follows the name of the whole amine.
+        oxides = sorted((located[i] for i, word in chemistry.charges if word == 'oxide'), key=locant_key)
+        word = (MULT[len(oxides)] if oxides[1:] else '') + 'oxide'
+        names.add(name + (f' {",".join(map(str, oxides))}-{word}' if oxides else ''))
     return (tuple(criteria), min(names, key=lambda text: (len(text), text))) if names else ((), '')
 
 
@@ -802,7 +808,7 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=fr
     # A partly mancude parent (spiro, phane) needs its hydro locants.
     # So does one with a double bond from a bridge to one of two bridgeheads.
     complete = not skeleton.links and not skeleton.spent and skeleton.mancude | skeleton.bridge == skeleton.atoms and len(
-        {*state.hydro, *state.indicated, *state.added, *(site for _, site in chemistry.suffix), *(site for site, _ in chemistry.charges)}) == sum(
+        {*state.hydro, *state.indicated, *state.added, *(site for _, site in chemistry.suffix), *(site for site, word in chemistry.charges if word != 'oxide')}) == sum(
             skeleton.bonding[i] > skeleton.degree[i] for i in skeleton.mancude)
     # P-58.2.3.1.2: hydro prefixes keep their locants beside indicated hydrogen that
     # is left over once other indicated hydrogen accommodates the suffixes.

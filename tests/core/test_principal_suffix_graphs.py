@@ -118,6 +118,25 @@ FAMILIES = {
     "ring-alcohols-beside-branched-chains": (
         "CC[C@@H](O)CC/C=C(C)/CCc1cc(O)ccc1", "O[C@@H](CC/C=C(C)/CCc1cc(O)ccc1)CC1CCCCC1"),
     "repeated-azoles": ("O=C(O)C(n1cccn1)n1cccn1", "S=C(n1cccc1)n1cccc1", "OC(c1c[nH]cn1)c1c[nH]cn1"),
+    "ring-amine-oxides": ("[O-][N+]12CCCC1CCC2", "OC(=O)c1cc[n+]([O-])c(C)c1", "CCOC(=O)c1c[n+]([O-])ccc1Cl",
+                          "CC[N+]1([O-])CCN(C)CC1", "C1CC[N+]2([O-])CCCC1C2", "NC(=O)c1cc[n+]([O-])cc1",
+                          "O=C1CC[N+](C)([O-])CC1", "CC1=[N+]([O-])CCC1C(=O)O",
+                          "NC(=O)c1c[n+]([O-])c2ccccc2[n+]1[O-]", "C1C[N+]2([O-])CC[N+]1([O-])CC2"),
+    "ylidene-sulfamic-acids-and-sulfates": (
+        "CCC(C)=NS(=O)(=O)O", "CCC(SC)=NOS(=O)(=O)O", "C1CCCC1=NOS(=O)(=O)CC", "OC(=O)CC(C)=NOS(=O)(=O)O",
+        "C=CC/C(S[C@@H]1OCC[C@H](O)[C@H]1O)=N/OS(=O)(=O)O"),
+    "acyloxy-prefixes-of-alkenoic-acids": ("CC=CC(=O)OCC1CCCC1C(=O)O", "CC(CO)C(=O)Oc1ccc(C(=O)O)cc1",
+                                           "O=C(CC1CC1)OCCC(=O)O"),
+    "configured-ylidene-diones": ("C[C@H](Cl)/C(O)=C1/C(=O)NCC1=O", "CC[C@@H](F)/C(C)=C1/C(=O)OCC1=O"),
+    "diazo-esters": ("[N-]=[N+]=CC(=O)CNC(=O)CNC(=O)OCC", "[N-]=[N+]=CC(=O)[C@H](C)NC(=O)OCc1ccccc1"),
+    "configured-links-of-ureas-and-guanidines": (
+        "NC(=O)NC1C(O)C(C)C(O)C(NC(=O)N)C1O", "NC(=O)N[C@H]1CC[C@@H](NC(=O)N)[C@@H](C)C1",
+        "NC(=N)NC[C@@H](O)CCCNC(=N)N", "NC(=N)N[C@@H]1C[C@H](NC(=N)N)[C@@H](OC2CCCO2)[C@H](O)C1",
+        "NC(=N)Nc1ccc(NC(=N)N)cc1C=O"),
+    "linked-amidines": ("CC(=N)NCC(O)CCNC(C)=N", "CCC(=N)NCC(=O)CNC(=N)CC", "c1ccccc1C(=N)NCCCNC(=N)c1ccccc1"),
+    "bridged-ring-imines": ("O=C1NCCCCCCC2=NC1CO2", "O=C1CC2=NC(CCCC1)CS2", "OC(=O)C1CCCC2=NC(CO2)CC1",
+                            "OCCC1CCCC2=NC(CS2)CC1", "OC(=O)CCC1=CC2=CC3=NC(=CC4=NC(=CC5=NC(=CC1=N2)C=C5)C=C4)C=C3"),
+    "macrocyclic-dilactones": ("C12C3=CCN1CCC2OC(=O)CCC1OC1C(=O)OC3", "C12C3=CCN1CCC2OC(=O)CCC1OC1CC(=O)OC3"),
 }
 
 

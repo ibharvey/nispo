@@ -162,15 +162,17 @@ def _through(root, paths):
 
 
 def configured_chain_prefix(mol, Chem, root, blocked):
-    """(prefix, atoms) of a configured alkyl branch that no other writer cites in full."""
+    """(prefix, atoms) of a configured alkyl or alkylidene branch that no other writer cites in full."""
     from .branch_rules import collect_subtree
     from .component_mapping import mapped_general_branch
 
     atoms, bond = frozenset(collect_subtree(mol, root, blocked)), mol.GetBondBetweenAtoms(root, blocked)
     atom = mol.GetAtomWithIdx(root)
-    if (blocked in atoms or bond.GetBondTypeAsDouble() != 1 or atom.GetAtomicNum() != 6 or atom.IsInRing()
+    double = bond.GetBondTypeAsDouble() == 2 and not bond.GetStereo()
+    if (blocked in atoms or bond.GetBondTypeAsDouble() != 1 and not double or atom.GetAtomicNum() != 6 or atom.IsInRing()
             or not _ordinary(mol, atoms) or not any(b.GetStereo() and b.GetBeginAtomIdx() in atoms
-                                                   and b.GetEndAtomIdx() in atoms for b in mol.GetBonds())):
+                                                   and b.GetEndAtomIdx() in atoms for b in mol.GetBonds())
+            and not (double and any(int(mol.GetAtomWithIdx(i).GetChiralTag()) for i in atoms))):
         return '', frozenset()
     flat = Chem.Mol(mol)
     Chem.RemoveStereochemistry(flat)
