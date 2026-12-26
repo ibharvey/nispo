@@ -548,6 +548,82 @@ def modified_acid_anion(mol, Chem):
     return replace(decision, name=match[1] + 'ate' + (match[2] or ''))
 
 
+def _oxamic_as_acetic(mol, Chem, sites, located):
+    """amino(oxo)acetic acid: oxamic acid (P-65.1.6.1) has no imidic or thioic form."""
+    from .centre_operations import _engine_name
+    from .configuration_presentation import _omit_acetic_prefix_locants
+
+    copy = _copy_with_acid(mol, Chem, sites)
+    rows = copy.GetSubstructMatches(Chem.MolFromSmarts('[OX2H1][CX3]=O')) if copy is not None else ()
+    if len(rows) != 1:
+        return ''
+    ester = Chem.RWMol(copy)
+    ester.AddBond(rows[0][0], ester.AddAtom(Chem.Atom(6)), Chem.BondType.SINGLE)
+    ester.GetAtomWithIdx(rows[0][0]).SetNumExplicitHs(0)
+    ester = ester.GetMol()
+    if Chem.SanitizeMol(ester, catchErrors=True):
+        return ''
+    name = _engine_name(ester)
+    if not re.match('methyl .*acetate$', name):
+        return ''
+    # The raw name has the locant 2, which is needed beside those of N only.
+    return (name if located else _omit_acetic_prefix_locants(name))[len('methyl '):-len('ate')] + 'ic acid'
+
+
+def _with_alpha_locants(name):
+    """P-31.1.4.2.4: a substituted acetic acid with the locant 2, for a suffix that needs N locants."""
+    from .senior_class_repairs import _unlocanted
+
+    split = _unlocanted(re.sub(r'^amino(?=\(|acetic)', '(amino)', name))
+    if split is None or not split[0] or split[1] != 'acetic acid':
+        return name
+    return format_prefixes([('2', text) for _locant, text in split[0]], hierarchical_enclosures=True) + split[1]
+
+
+def _imidic_descriptor(mol, Chem, site):
+    """E or Z of the C=N bond of an imidic or hydrazonic group, '' without configuration, None if unknown."""
+    if site.double not in {'N', 'NN'} or not mol.GetBondBetweenAtoms(site.center, site.double_atom).GetStereo():
+        return ''
+    from .stereochemistry import assigned_bond_stereochemistry
+    return next((d for a, b, d in assigned_bond_stereochemistry(mol, Chem)
+                 if {a, b} == {site.center, site.double_atom}), None)
+
+
+def _with_descriptor(name, label):
+    """P-91.3, P-93.4.2.1: the descriptor in front of the name, or '' beside others that need its locant."""
+    if not re.match(r'\((?:\d*[RSEZrs],?)+\)-', name):
+        # The locant 1 stands beside the other locants of the chain.
+        numbered = re.search(r'\d', re.sub(r'\([^()]*\)|\[[^\[\]]*\]', '', re.sub(r'\([^()]*\)', '', name)))
+        located = numbered and re.search(r'(?:an|en|yn)e?(?:imid|hydrazon)[a-z]*ic$', name)
+        return f"({'1' if located else ''}{label})-{name}"
+    chain = re.search(r'(?:an|en|yn)e?(?:imid|hydrazon)[a-z]*ic$', name)
+    if chain is None:
+        return ''
+    head, rest = name[1:].split(')-', 1)
+    rows = [*head.split(','), '1' + label]
+    return f"({','.join(sorted(rows, key=lambda row: int(re.match(r'[0-9]*', row)[0] or 0)))})-{rest}"
+
+
+def configured_imidic_ester(mol, Chem):
+    """The imidic or hydrazonic ester or acid when double bonds are configured, else None."""
+    from .component_mapping import _general_branch_stereo_is_cited
+    from .branch_rules import collect_subtree
+
+    if _unmodelled(mol) and not _nitro_only(mol):
+        return None
+    sites = [s for s in (read_site(mol, a) for a in mol.GetAtoms()) if s is not None]
+    if not sites:
+        return None
+    first = min(sites, key=_seniority)
+    if first.double not in {'N', 'NN'} or first.single in {'N', 'NN'}:
+        return None
+    for root, blocked in [(r, b) for _slot, r, b in first.arms] + ([first.ester[::-1]] if first.ester else []):
+        atoms = frozenset(collect_subtree(mol, root, blocked))
+        if not _general_branch_stereo_is_cited(mol, Chem, atoms, _arm_name(mol, Chem, root, blocked)):
+            return None
+    return modified_acid_decision(mol, Chem)
+
+
 def modified_acid_decision(mol, Chem):
     """Name ``mol`` on a modified carbon acid, ester, amide or hydrazide."""
     if mol.GetNumHeavyAtoms() > 100 or mol.GetStereoGroups():
@@ -580,6 +656,10 @@ def modified_acid_decision(mol, Chem):
                 for b in mol.GetAtomWithIdx(root).GetBonds()) for root in arms_of):
         return None  # P-41: the amide of the acyl group is senior to the imidamide
     ranked = set().union(*(s.atoms for s in sites))
+    if first.ester and first.double in {'N', 'NN'}:
+        # P-42.1 before P-42.2: an imidic ester is senior to a carbamate, and O-acyl oximes are pseudoketones.
+        from .polyol_ester_words import acylated_oximes, junior_esters
+        ranked |= junior_esters(mol) | acylated_oximes(mol)
     if _competes(mol, senior, ranked, rank[0]) or len(Chem.GetMolFrags(mol)) != 1:
         return None
     if len(senior) > 1 and (arms_of or first.ester):
@@ -601,6 +681,11 @@ def modified_acid_decision(mol, Chem):
         from .centre_operations import _engine_name
         copy = _copy_with_acid(mol, Chem, senior, amide=True)
         ordinary = _engine_name(copy) if copy is not None else ''
+    if first.single not in {'N', 'NN'} and ordinary.endswith('oxamic acid'):
+        ordinary = _oxamic_as_acetic(mol, Chem, senior, bool(arms_of))
+    if (first.single not in {'N', 'NN'} and first.double in {'N', 'NN'} and arms_of
+            and ordinary.endswith('acetic acid') and ordinary != 'acetic acid'):
+        ordinary = _with_alpha_locants(ordinary)
     if not ordinary or ' ' in ordinary.removesuffix(' acid'):
         return None
     if ordinary.count('carboxy') > ordinary.count('carboxylic acid'):
@@ -616,6 +701,9 @@ def modified_acid_decision(mol, Chem):
         extra.append((locants[slot], text))
     name = merge_prefixes(name, extra)
     if not name:
+        return None
+    label = _imidic_descriptor(mol, Chem, first)
+    if label is None or label and (len(senior) > 1 or not (name := _with_descriptor(name, label))):
         return None
     if first.single not in {'N', 'NN'}:
         if first.ester:

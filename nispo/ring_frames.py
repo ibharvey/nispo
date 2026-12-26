@@ -10,6 +10,7 @@ principal suffix and the substituent prefixes.
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import lru_cache
 from itertools import combinations
@@ -19,6 +20,8 @@ from .shape_stereochemistry import SHAPE, cumulene_path, has_shape
 
 _LOCANT = re.compile(r"(\d+)('*)([a-z]?)('*)(?:\^(.*))?$")
 _MAX_STATES = 4000
+# When set, the locants of the atoms of each parent, by name.
+LOCATED = ContextVar('LOCATED', default=None)
 
 
 @lru_cache(maxsize=8192)
@@ -776,6 +779,8 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
         if not name:
             return (), ''
         names.add(name)
+        if (table := LOCATED.get()) is not None:
+            table[name] = dict(located)
     return (tuple(criteria), min(names, key=lambda text: (len(text), text))) if names else ((), '')
 
 
