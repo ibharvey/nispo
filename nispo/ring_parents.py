@@ -507,6 +507,33 @@ def _in_hydrazine(mol, center, ring_atoms):
                for n in mol.GetAtomWithIdx(center).GetNeighbors())
 
 
+def _with_fluorinated_heterones(mol, doubled):
+    """A copy with CF or CF2 for each ring atom X(=O) or X(=O)2, or None.
+
+    P-31.1.4.2.4: these =O are 'one' suffixes, so the other groups are ranked against the ketones (P-41).
+    """
+    from rdkit import Chem
+
+    copy = Chem.RWMol(mol)
+    if any(mol.GetAtomWithIdx(group.center).GetIsAromatic() for group in doubled):
+        Chem.Kekulize(copy, clearAromaticFlags=True)
+    for group in doubled:
+        center, oxygen = group.atoms
+        copy.GetAtomWithIdx(center).SetAtomicNum(6)
+        copy.GetAtomWithIdx(center).SetNoImplicit(False)
+        copy.GetAtomWithIdx(center).SetNumExplicitHs(0)
+        copy.GetAtomWithIdx(center).SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+        copy.GetAtomWithIdx(oxygen).SetAtomicNum(9)
+        copy.GetBondBetweenAtoms(center, oxygen).SetBondType(Chem.BondType.SINGLE)
+        for linker in mol.GetAtomWithIdx(center).GetNeighbors():
+            if linker.GetAtomicNum() == 8 and linker.GetDegree() == 2 and not linker.IsInRing() and all(
+                    bond.GetBondTypeAsDouble() < 2 for n in linker.GetNeighbors() if n.GetIdx() != center
+                    for bond in n.GetBonds()):
+                copy.GetAtomWithIdx(linker.GetIdx()).SetAtomicNum(6)  # an alkoxy prefix, no ester of the copy
+    copy = copy.GetMol()
+    return None if Chem.SanitizeMol(copy, catchErrors=True) else copy
+
+
 def _without_hydroxy_on_heterone(mol, doubled):
     """A copy with halogen for the OH on a ring sulfur atom that has the -one suffix, or None.
 
@@ -553,6 +580,13 @@ def principal_groups(mol, ring_atoms):
         if any(group.kind == 'imine' for group in inventory.principal) and _cyanoimino(mol):
             return None             # P-66.1.6.2: an ylidenecyanamide
         return inventory.principal
+    if doubled and (plain := _with_fluorinated_heterones(mol, doubled)) is not None:
+        inventory = selection_inventory(_with_ring_ketones(plain, ring_atoms))
+        rank = CharacteristicGroup('ketone', -1, ()).seniority
+        if inventory.supported:
+            if inventory.principal and inventory.principal[0].seniority < rank:
+                return inventory.principal
+            return tuple(g for g in inventory.principal if g.kind == 'ketone') + doubled
     if doubled and (plain := _without_hydroxy_on_heterone(mol, doubled)) is not None:
         return principal_groups(plain, ring_atoms)
     if (plain := without_sulfonyl_between_rings(mol)) is not None:
@@ -581,7 +615,8 @@ def principal_groups(mol, ring_atoms):
         if number in _HYDRIDE_ATOMS and all(b.GetBondTypeAsDouble() == 1 for b in atom.GetBonds()):
             continue
         if number in {8, 16, 34, 52} and atom.GetDegree() == 2 and atom.GetTotalValence() == 2 and all(
-                n.GetAtomicNum() == 6 for n in atom.GetNeighbors()):
+                n.GetAtomicNum() == 6 or n.GetAtomicNum() == 7 and n.GetIdx() in ring_atoms  # sulfanyl on ring N
+                for n in atom.GetNeighbors()):
             if not any(b.GetBondTypeAsDouble() != 1 for n in atom.GetNeighbors() if n.GetIdx() not in ring_atoms
                        for b in n.GetBonds()):
                 continue
@@ -814,6 +849,9 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
 _UNSETTLED_HYDROGEN = re.compile(r'[a-z]e-[0-9]+\([0-9]+H\)-one$')
 _RING_FORMO = re.compile(r'yl[)\]}]-?form(?:onitrile|ic acid)$')
 _RING_STEM = re.compile(r's-triazol$|(?:aza|oxa|thia)cyclo(?:pent|hex|hept)(?:an|ane|-[0-9]+-ene)$')
+_HYDROGENOUS = re.compile(r'(?:pyrrole|pyrazole|imidazole|triazole|tetrazole|indole|indazole|carbazole|purine|indene|'
+                          r'fluorene|phenothiazine|phenoxazine|pyran|xanthene)$')
+_INDICATED = re.compile(r'[0-9][a-z]?H')
 _CHAIN_SUFFIX = re.compile(r'(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec|cos)a?'
                            r'(?:n|-[0-9,]+-(?:di|tri|tetra|penta)?(?:en|yn))'
                            r'(?:-[0-9,]+-(?:di|tri)?yn)?-[0-9]+-(ol|amine)$')
@@ -832,6 +870,14 @@ def _equal_groups_on_ring(mol):
     on_ring = [g for g in inventory.principal if mol.GetAtomWithIdx(g.center).IsInRing()
                or g.kind == 'amine' and any(n.IsInRing() for n in mol.GetAtomWithIdx(g.center).GetNeighbors())]
     return bool(on_ring) and 2 * len(on_ring) >= len(inventory.principal)
+
+
+def _without_enclosed(name):
+    """The name without its enclosed prefixes, whose hydrogen is their own."""
+    for pattern in (r'\([^()]*\)', r'\[[^\[\]]*[a-z]yl[a-z]*\]', r'\{[^{}]*\}'):
+        while (shorter := re.sub(pattern, '', name)) != name:
+            name = shorter
+    return name
 
 
 def von_baeyer_suffix_name(mol, Chem, name):
@@ -856,7 +902,9 @@ def von_baeyer_suffix_name(mol, Chem, name):
         new = ring_parent_name(mol, Chem, None, last_resort=True)
         return new if new.endswith((chain[1], 'aniline' if chain[1] == 'amine' else chain[1])) else ''
     # P-22.2.1 and P-22.2.2.1.1: a retained or Hantzsch-Widman name, not a stem or a small replacement name.
-    broken = _RING_STEM.search(name) is not None
+    # P-31.1.4.2.4: a mancude ring that needs indicated hydrogen cites it.
+    broken = _RING_STEM.search(name) is not None or (
+        _HYDROGENOUS.search(name) is not None and _INDICATED.search(_without_enclosed(name)) is None)
     if not unsettled and not broken and (name_suffix_class(name) not in {None, (HYDRIDE, 0)}
                           or name.endswith((' acid', 'ate', 'ide', 'yl'))):
         return ''

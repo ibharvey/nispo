@@ -25,6 +25,29 @@ AZOLES = ("n1cccc1", "n1cncn1", "n1nccn1", "n1cnnn1", "n1ncnn1", "n1c(C)ncc1", "
           "c1c(C)nc[nH]1", "c1ccn[nH]1", "c1nnn(C)n1", "c1cc(C)nn1C")
 AZOLE_CHAINS = ("CC(=O)NC{}", "OC(=O)CC{}", "CNCC{}", "OCC{}")
 FAMILIES = {
+    "hydrogen-in-ring-arms": (
+        "OCCN1CCN(CCCN2c3ccccc3Sc3ccc(Cl)cc32)CC1", "OCCN1CCN(CCn2c3ccccc3c3ccc(Cl)cc32)CC1",
+        "COC(=O)NCCc1cccc(=O)o1", "O=c1ccc(C2CCCCC2C=O)co1", "CCOC(=O)COCc1cc(=O)c(O)co1",
+        "CCOP(=S)(OCC)Oc1ccc(=O)n(C)n1", "O=C1CCc2ccccc2N1COC(C)=O", "O=C1C(CCOC(C)=O)=C(O)C(=O)c2ccccc12",
+        "CC(=O)OCCn1c(=O)c2ccccc2n(C)c1=O", "OCCN1CCN(CCN2CCc3sccc3C2)CC1", "OCCN1CCN(CCC2=Cc3ccccc3C2)CC1",
+        "CC(=O)OC1CCN2CCc3ccccc3C2C1", "OCCN1CCN(C[C@H]2Oc3ccccc3C=C2)CC1",
+        "OC(=O)CNS(=O)(=O)N1CCc2ccccc2C1", "OC(=O)CNC(=O)N1c2ccccc2Sc2ccccc21", "OC(=O)CNC(=O)n1ccccc1=O"),
+    "low-locant-for-free-valence": (
+        "O=C(O)CSc1nnc(C)s1", "O=C(O)CSc1nnc(C)n1C", "O=C(O)CCSc1nnc(C)s1", "O=C(O)CSc1nnc(C)o1",
+        "O=C1OC(CNC(C)=O)CC=CCCCCCCC=C1", "O=C1OC(CNC(C)=O)C/C=C/CCCCCC/C=C/1"),
+    "ring-heterones-beside-lower-groups": (
+        "Nc1ncnc2n(cnc12)[C@@H]1O[C@@H]2COP(O)(=O)O[C@H]2[C@H]1O", "Nc1nc2n(cnc2c(=O)[nH]1)C1OC2COP(O)(=O)OC2C1O",
+        "O=P1(O)OCC2OC(n3cnc4ccccc43)CC2O1", "CP1(=O)OCC(n2cnc3c(O)ncnc32)CO1", "OP1(=O)OCC2CCCCC2O1",
+        "COP1(=O)OCC2OCCC2O1", "CC(=O)CN1CCCCS1(=O)=O", "OCCN1CCCCS1(=O)=O", "O=S1(=O)CCCN1c1ccc(O)cc1",
+        "Cc1cc(=O)[nH]s(=O)(=O)o1", "OCCN1CCN(CCCN2c3ccccc3S(=O)c3ccc(Cl)cc32)CC1"),
+    "isothiocyanates-beside-suffixes": (
+        "OCC1CCCC(N=C=S)C1", "OCc1ccc(N=C=S)cc1", "OCC1CCCC(N=C=O)C1", "S=C=NCCc1ccccc1", "O=C=NCC1CCC(CO)CC1"),
+    "bridged-arms": (
+        "CC(=O)OCC1CN2CCC1CC2", "CC(=O)OCC1CC2CCC1C2", "CC(=O)OC[C@H]1C[C@@H]2CC[C@H]1C2", "OC(=O)CCN=C1CN2CCC1CC2",
+        "OC(=O)c1ccc(CC2CN3CCC2CC3)cc1"),
+    "sulfur-on-ring-nitrogen": (
+        "O=S(n1ccnc1)n1cccc1", "O=S(c1ccccc1)n1ccnc1", "c1ccc2c(c1)CCN2SC1COc2ccccc2O1",
+        "ClC(Cl)(Cl)SN1C(=O)C2CC=CCC2C1=O"),
     "esters-on-separate-parents": (
         "CC(=O)OC[C@H]1OC[C@@H](O)[C@H]2OC(=O)C(=C)[C@H]12", "CC(=O)OCC1CC2(OC(=O)CC)CCC1O2",
         "[H][C@@]12C[C@H](C)[C@](OC(=O)CC)(C(=O)COC(=O)CC)[C@@]1(C)C[C@H](O)[C@@]1(Cl)[C@@]2([H])CCC2=CC(=O)C=C[C@@]21C",

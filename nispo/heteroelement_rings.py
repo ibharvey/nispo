@@ -69,9 +69,18 @@ def ring_parent_decision(mol, Chem):
     if not _plain(mol, Chem, _ALLOWED) or mol.GetNumHeavyAtoms() > 60:
         return None
     try:
-        return _decide(mol, Chem)
+        found = _decide(mol, Chem)
     except (Declined, KeyError, IndexError):
         return None
+    if found is not None and any(mol.GetRingInfo().NumAtomRings(i) > 1 for i in range(mol.GetNumAtoms())):
+        # P-31.1.4.2.4, P-31.1.4.3.4: a fused parent needs its hydrogen states ranked as a whole.
+        from dataclasses import replace
+
+        from .ring_parents import ring_parent_name
+
+        name = ring_parent_name(mol, Chem, None, last_resort=True)
+        found = replace(found, name=name) if name else found
+    return found
 
 
 def _decide(mol, Chem):

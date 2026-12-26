@@ -29,7 +29,8 @@ def selection_inventory(mol):
                     ordinary = ordinary if ordinary.supported else _inventory(plain, extended=True)
             if not ordinary.supported:
                 ordinary = (_beside_sulfur_imide(mol) or _beside_chalcogen_amide(mol)
-                            or _beside_thiocarbonic_ester(mol) or beside_ring_sulfonyl_link(mol) or ordinary)
+                            or _beside_thiocarbonic_ester(mol) or beside_ring_sulfonyl_link(mol)
+                            or _beside_isocyanate(mol) or ordinary)
             if ordinary.principal and all(g.kind == 'sulfamide' for g in ordinary.principal):
                 linked = beside_ring_sulfonyl_link(mol)
                 ordinary = linked if linked is not None and linked.principal else ordinary
@@ -64,6 +65,29 @@ def _beside_sulfur_imide(mol):
     if not found.supported or not found.principal or any(g.center in sulfurs for g in found.principal):
         return None
     return found
+
+
+def _beside_isocyanate(mol):
+    """The inventory of a molecule with OCH2F for its N=C=O and N=C=S groups, or None.
+
+    Isocyanates and their chalcogen analogues are named by prefixes only (P-61.8), as an ether is.
+    """
+    from rdkit import Chem
+
+    found = mol.GetSubstructMatches(Chem.MolFromSmarts('[#6;!$([#6]=[!#6])][NX2;!R;+0]=[CX2;+0]=[O,S,Se,Te;X1;+0]'))
+    if not found:
+        return None
+    copy = Chem.RWMol(mol)
+    for owner, nitrogen, carbon, chalcogen in found:
+        copy.GetAtomWithIdx(nitrogen).SetAtomicNum(8)
+        copy.GetAtomWithIdx(chalcogen).SetAtomicNum(9)
+        copy.GetBondBetweenAtoms(nitrogen, carbon).SetBondType(Chem.BondType.SINGLE)
+        copy.GetBondBetweenAtoms(carbon, chalcogen).SetBondType(Chem.BondType.SINGLE)
+    plain = copy.GetMol()
+    if Chem.SanitizeMol(plain, catchErrors=True):
+        return None
+    inventory = selection_inventory(plain)
+    return inventory if inventory.supported else None
 
 
 def beside_ring_sulfonyl_link(mol):

@@ -12,7 +12,7 @@ import re
 
 from .constants import ROOTS
 
-_LOCANTED = re.compile(r"(?P<stem>.*[a-z\])])-(?P<locant>\d+[a-z]?'*)-yl")
+_LOCANTED = re.compile(r"(?P<stem>.*[a-z\])])-(?P<locant>\d+[a-z]?'*(?:\(\d+[a-z]?H\))?)-yl")
 _ALKYL = re.compile(rf"(?P<head>.*?)(?P<parent>(?:cyclo)?(?:{'|'.join(sorted(ROOTS.values(), key=len, reverse=True))}))yl")
 _CITED = re.compile(r"(?:\([^()]*\)-)?\d")
 # These parents have no final e that the organyl prefix would drop.

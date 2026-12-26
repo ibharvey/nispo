@@ -158,6 +158,9 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
     elif _TRIVIAL_FUSED_ARM.search(prefix):
         # P-64.3, P-31.1.4.2.4: 9,10-dioxo-9,10-dihydroanthracen-2-yl and 9H-fluoren-4-yl.
         prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
+    elif _TRIVIAL_BRIDGED_ARM.search(prefix):
+        # P-23.7, P-52.2.4.3: quinuclidine and norbornane are general names.
+        prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None, last_resort=True)[0] or prefix
     elif replaced_small_ring(prefix) or 'lambda' not in prefix and unmarked_bonding_number(mol, attachment_idx):
         prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
     elif not prefix or _VON_BAEYER_OR_TRIVIAL.search(prefix):
@@ -166,9 +169,55 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
         if fused and not _VON_BAEYER_OR_TRIVIAL.search(fused):
             prefix = fused
     else:
-        prefix = linear_phane_prefix(mol, Chem, attachment_idx, parent_idx)[0] or prefix
+        prefix = (linear_phane_prefix(mol, Chem, attachment_idx, parent_idx)[0]
+                  or _with_stated_hydrogen(mol, attachment_idx, parent_idx, prefix))
     cache[cache_key] = prefix
     return prefix
+
+
+_HYDRO = re.compile(r"hydro(?!xy|gen)")
+_HYDROGEN_LOCANT = re.compile(r"[0-9][a-z]?(?:\^[0-9]+)?['′]*H")
+
+
+def _with_stated_hydrogen(mol, root, host, prefix):
+    """Cite the indicated or added hydrogen a mancude ring needs in a prefix (P-31.1.4.2.4, P-31.1.4.3.4).
+
+    A ring atom that could share a double bond with a ring neighbour but does not is a hydrogen (or oxo,
+    or free valence) position. A saturated or carbocyclic monocycle has its own hydride name and needs none.
+    """
+    hydro = _HYDRO.search(prefix) is not None
+    marked = _HYDROGEN_LOCANT.search(prefix) is not None
+    if hydro and marked:
+        return prefix
+    from ..mapped_ring_parents import ring_systems
+
+    core = next((system for system in ring_systems(mol) if root in system), frozenset())
+    atoms = [mol.GetAtomWithIdx(i) for i in core]
+    inner = {atom.GetIdx(): [bond for bond in atom.GetBonds() if bond.GetOtherAtomIdx(atom.GetIdx()) in core]
+             for atom in atoms}
+
+    def doubled(atom):
+        if any(bond.GetBondTypeAsDouble() == 2 for bond in atom.GetBonds()
+               if bond.GetOtherAtomIdx(atom.GetIdx()) not in core):
+            return False
+        if atom.GetIsAromatic():
+            return atom.GetAtomicNum() == 6 or atom.GetAtomicNum() == 7 and atom.GetTotalDegree() < 3
+        return any(bond.GetBondTypeAsDouble() > 1 for bond in inner[atom.GetIdx()])
+
+    single = [atom for atom in atoms if atom.GetAtomicNum() in (6, 7)
+              and len(inner[atom.GetIdx()]) + (atom.GetAtomicNum() == 7) < 4 and not doubled(atom)]
+    monocycle = all(len(bonds) == 2 for bonds in inner.values())
+    if not single or monocycle and (
+            len(single) == len([atom for atom in atoms if atom.GetAtomicNum() in (6, 7)])
+            or all(atom.GetAtomicNum() == 6 for atom in atoms)):
+        return prefix
+    if marked and len(single) < (3 if 'H)-yl' in prefix else 2):
+        return prefix               # the hydrogen cited covers every such position
+    from ..ring_parents import ring_branch_prefix
+
+    stated = ring_branch_prefix(mol, Chem, root, host, None)[0]
+    return stated if (_HYDROGEN_LOCANT.search(stated) and not marked
+                      or _HYDRO.search(stated) and not hydro) else prefix
 
 
 def _proved_fused_ring_substituent_prefix(mol, attachment_idx, parent_idx):
@@ -455,6 +504,7 @@ def _carbohydrate_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: 
 # (P-25.4.2.3.2), so the arm keeps the von Baeyer name that can be verified.
 _TRIVIAL_FUSED_ARM = re.compile(
     r"(?:(?:iso)?flavon|anthraquinon|(?:^|[^H]-|[])}a-z])(?:fluoren|thioxanthen|xanthen))-[0-9]+-yl(?:idene)?$")
+_TRIVIAL_BRIDGED_ARM = re.compile(r"(?:quinuclidin|norborn(?:an|en))(?:-|\(|yl)[^a-z]*yl(?:idene)?$")
 _VON_BAEYER_OR_TRIVIAL = re.compile(
     r"cyclo\[\d|decalin|tetralin|indan|\((?=[a-z]*(?:azano|sulfano|selano|tellano))[a-z]+ano\)")
 
@@ -631,8 +681,9 @@ def _di_ring_methyl_prefix(mol, idx: int, parent_idx: int) -> str:
         if name == "phenyl":
             return "diphenylmethyl"
         return f"bis({_methyl_ligand_unit(name)})methyl"
-    ordered = sorted(names)
-    first, second = ordered
+    from ..formatting import prefix_alphabetization_key
+
+    first, second = sorted(names, key=lambda text: (prefix_alphabetization_key(text), text))
     return _methyl_ligand_unit(first, first=True) + _methyl_ligand_unit(second) + "methyl"
 
 
@@ -1026,9 +1077,6 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
             prefix = _with_ring_branch_atom_stereo_prefix(mol, nidx, ring_idx, prefix)
             raw_subs.append((ring_idx, prefix))
 
-    attachment_numbering = raw_subs and _mancude_attachment_numbering(
-        mol, ordered, attachment_idx, parent_idx, candidates
-    )
     # P-31.1.4.2.4: indicated hydrogen takes the low locant before the free
     # valence does, as in 1H-imidazol-4-yl for either drawn tautomer.
     pyrrolic = [i for i in ordered if mol.GetAtomWithIdx(i).GetAtomicNum() == 7
@@ -1050,11 +1098,6 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
         carbocycle = parent_name.startswith("cyclo") and all(
             mol.GetAtomWithIdx(idx).GetAtomicNum() == 6 for idx in seq
         )
-        # P-14.4: the free valence takes the low locant, before any oxo prefix.
-        saturated = not carbocycle and all(
-            not mol.GetAtomWithIdx(i).GetIsAromatic() for i in seq) and all(
-            bond.GetBondTypeAsDouble() == 1 for bond in iter_bonds(mol)
-            if bond.GetBeginAtomIdx() in pos and bond.GetEndAtomIdx() in pos)
         multiple, double = [], []
         for bond in iter_bonds(mol) if carbocycle else ():
             left, right = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
@@ -1065,11 +1108,9 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
                 multiple.append(bond_loc)
                 if order == 2:
                     double.append(bond_loc)
-        # Heterocyclic template candidates have their own fixed numbering and
-        # carbonyl/H-state conventions. Retain their established ordering.
-        numbering_key = (tuple(pos[i] for i in pyrrolic),
-                         (loc if carbocycle or attachment_numbering or saturated
-                          else 0 if loc == 1 else 1),
+        # P-31.1.4.3.1: after heteroatoms and indicated hydrogen the free
+        # valence takes the low locant, before multiple bonds and prefixes.
+        numbering_key = (tuple(pos[i] for i in pyrrolic), loc,
                          tuple(sorted(multiple)), tuple(sorted(double)), tuple(locants))
         # The rendered text is only the final tie breaker. Keep every tied
         # numbering, including its stereo descriptors, in the original order.
@@ -1133,68 +1174,6 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
             best_key = key
             best = name
     return best
-
-
-_MANCUDE_NUMBERING_ORBITS = {
-    # Ring size, heteroatom positions, and size of the fixed-numbering orbit.
-    "furan": (5, ((1, 8),), 2),
-    "thiophene": (5, ((1, 16),), 2),
-    "pyridine": (6, ((1, 7),), 2),
-    "pyridazine": (6, ((1, 7), (2, 7)), 2),
-    "pyrimidine": (6, ((1, 7), (3, 7)), 2),
-    "pyrazine": (6, ((1, 7), (4, 7)), 4),
-}
-
-
-def _mancude_attachment_numbering(mol, ordered, attachment, parent, candidates):
-    """P-14.4(c) on neutral mancude monocycles with equivalent orientations.
-
-    The existing writer pairs each already rendered child with its original
-    ring atom. Only the choice of numbering changes. Check the ring and its
-    bonds before ranking the complete orientations; child locants and stereo
-    belong to the separately rendered children.
-    """
-    name = candidates[0][0]
-    spec = _MANCUDE_NUMBERING_ORBITS.get(name)
-    if spec is None:
-        return False
-    size, heteroatoms, orbit_size = spec
-    if len(ordered) != size:
-        return False
-    accepted_names = {name, 'furane'} if name == 'furan' else {name}
-    if any(word not in accepted_names for word, _ in candidates):
-        return False
-    numberings = {tuple(seq) for _, seq in candidates}
-    if len(numberings) != orbit_size:
-        return False
-    core = set(ordered)
-    cut = mol.GetBondBetweenAtoms(attachment, parent)
-    if (parent in core or attachment not in core or cut is None
-            or cut.GetBondTypeAsDouble() != 1
-            or mol.GetAtomWithIdx(attachment).GetAtomicNum() != 6
-            or ring_system_extends_core(mol, core)):
-        return False
-    for idx in ordered:
-        atom = mol.GetAtomWithIdx(idx)
-        if (atom.GetFormalCharge() or atom.GetIsotope() or atom.GetNumRadicalElectrons()
-                or int(atom.GetChiralTag())
-                or atom.GetAtomicNum() != 6 and atom.GetTotalNumHs(includeNeighbors=True)
-                or any(bond.GetBondTypeAsDouble() != 1 or bond.GetStereo()
-                       for bond in atom.GetBonds() if bond.GetOtherAtomIdx(idx) not in core)):
-            return False
-    # The admitted ring-parent candidates describe the same mancude parent.
-    # Derive the entire dihedral orbit independently of the resource matches.
-    sequence = tuple(ordered)
-    orientations = set()
-    for direction in (sequence, sequence[::-1]):
-        for offset in range(size):
-            path = direction[offset:] + direction[:offset]
-            positions = tuple((loc, mol.GetAtomWithIdx(idx).GetAtomicNum())
-                              for loc, idx in enumerate(path, 1)
-                              if mol.GetAtomWithIdx(idx).GetAtomicNum() != 6)
-            if positions == heteroatoms:
-                orientations.add(path)
-    return numberings == orientations
 
 
 _AZOLES = frozenset({"imidazole", "1,2,3-triazole", "1,2,4-triazole", "tetrazole"})

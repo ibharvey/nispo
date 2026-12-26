@@ -2873,14 +2873,14 @@ def _alkoxycarbonyl_prefix(mol, oxygen_idx: int, carbonyl_idx: int, *, parent_id
     return oxy + "carbonyl"
 
 
-_HETERO_YL = re.compile(r"(?P<stem>.*[a-z])(?P<locant>-\d+[a-z]?)-yl")
+_HETERO_YL = re.compile(r"(?P<stem>.*[a-z])(?P<locant>-\d+[a-z]?(?:\(\d+[a-z]?H\))?)-yl")
 
 
 def ring_acyl_spelling(ring: str, suffix: str) -> str:
     """P-65.1.7.4.2, P-65.3.2.2.2: piperidin-1-yl becomes piperidine-1-carbonyl or -1-sulfonyl.
 
-    Only the free valence of the complete ring prefix is respelled. A name with
-    other endings, such as an added hydrogen, is returned as ''.
+    Only the free valence of the complete ring prefix is respelled; added hydrogen stays at its
+    locant, as in 3,4-dihydroquinoline-1(2H)-carbonyl (P-31.1.4.3.4). Other endings give ''.
     """
     match = _HETERO_YL.fullmatch(ring)
     if match is None or ring[0] == "(" and ring.endswith(")"):
