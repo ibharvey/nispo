@@ -22,6 +22,7 @@ from .polycyclic_rules import (
 from .resource_templates import build_generated_fused_parent_templates_from_records
 from .route_plan import RoutePlan, plan_routes
 from .structural_profile import StructuralProfile, structural_profile
+from .stereoparents import is_named_by_fusion
 from .template_access import template_record_mol, template_record_name
 from .template_index import molecule_features
 from .template_index import (
@@ -307,6 +308,8 @@ class MoleculeContext:
 
     def template_matches(self, template: dict) -> tuple[tuple[int, ...], ...]:
         key = id(template)
+        if template.get("stereochemical") and is_named_by_fusion(template):
+            return ()
         cached = self.cache.template_matches.get(key)
         if cached is not None:
             return cached

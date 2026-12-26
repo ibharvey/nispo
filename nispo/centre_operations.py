@@ -698,8 +698,8 @@ def _cation_in_parent(mol, Chem, anion):
         return None
     match = found[0]
     start, end = match.start(), match.end()
-    if name[start - 1:start] == '(':
-        return None
+    if any(sum(map(name[:start].count, pair)) != 2 * name[:start].count(pair[0]) for pair in ('()', '[]', '{}')):
+        return None  # the anionic group stands on a branch, not on the onium parent
     before, after = name[:start], name[end:]
     if after.startswith('-'):
         after = after[1:]
@@ -1044,6 +1044,10 @@ def centre_operation_name(mol, Chem):
         return None
     if _configured(mol):
         return _configured_ion(mol, Chem)
+    return _unconfigured_name(mol, Chem)
+
+
+def _unconfigured_name(mol, Chem):
     if any(a.GetFormalCharge() for a in mol.GetAtoms()):
         if all(a.GetFormalCharge() <= 0 for a in mol.GetAtoms()):
             found = _anion(mol, Chem)
@@ -1067,9 +1071,20 @@ def _configured_ion(mol, Chem):
     if plain is None:
         return None
     cumulative = _cumulative(flat, Chem)
-    if cumulative is None or cumulative.name != plain.name:
+    if cumulative is not None and cumulative.name == plain.name:
+        found = _cumulative(mol, Chem)
+        if found is not None:
+            return found
+    # The other operations name related neutral structures. Their result counts
+    # when it is the name of the constitution with every descriptor added.
+    from .configuration_census import cites_configuration
+    from .configured_parent_choice import without_configuration
+    from .ylidene_configuration import _bare_enclosures
+    found = _unconfigured_name(mol, Chem)
+    if (found is None or not cites_configuration(mol, Chem, found.name)
+            or _bare_enclosures(without_configuration(found.name)) != _bare_enclosures(plain.name)):
         return None
-    return _cumulative(mol, Chem)
+    return found
 
 
 def _cumulative(mol, Chem):

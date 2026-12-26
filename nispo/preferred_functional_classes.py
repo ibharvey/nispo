@@ -8,6 +8,7 @@ from collections import Counter
 from .molecule_iteration import iter_atoms
 from .bluebook_lambda_amine_methods import _plain, _out, _sanitize
 from .component_mapping import mapped_branch
+from .configuration_census import cites_configuration
 from .constants import MULT, ROOTS
 from .formatting import format_prefixes, enclose_name_unit
 
@@ -490,13 +491,21 @@ def _acid_class(mol, Chem, numbers):
 
 def _related_name_routes(mol, Chem, numbers):
     """Names derived from a related compound; the most specific class first."""
+    if any(int(b.GetStereo()) > 1 for b in mol.GetBonds()) and not any(a.GetIsotope() for a in iter_atoms(mol)):
+        decision = _related_routes(mol, Chem, numbers)
+        if decision is not None and cites_configuration(mol, Chem, decision.name):
+            return decision
     if any(a.GetIsotope() for a in iter_atoms(mol)) or any(int(b.GetStereo()) > 1 for b in mol.GetBonds()):
-        # The other routes do not carry nuclides and double bond descriptors over.
+        # The other routes do not carry nuclides over, nor every double bond descriptor.
         decision = _acid_class(mol, Chem, numbers)
         if decision is None and numbers[7] and any(numbers[x] for x in (9, 17, 35, 53)):
             from .stand_in_names import stand_in_decision
             decision = stand_in_decision(mol, Chem, numbers)    # the halogen imines alone
         return decision
+    return _related_routes(mol, Chem, numbers)
+
+
+def _related_routes(mol, Chem, numbers):
     if numbers[7] and numbers[8] >= 3 and any(a.GetFormalCharge() == 1 and a.GetDegree() == 2 for a in iter_atoms(mol)):
         from .amine_oxide_names import nitrile_oxide_prefix_decision
         decision = nitrile_oxide_prefix_decision(mol, Chem)

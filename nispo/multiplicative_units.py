@@ -97,8 +97,10 @@ def _chain_exit(mol, center, others, systems):
         previous, current = current, ahead.GetIdx()
 
 
-def _joints(mol, Chem, inventory, systems):
-    """One (root, connector) per unit, or None."""
+def _joints(mol, Chem, inventory, systems, configured=False):
+    """One (root, connector) per unit, or None.
+
+    Primary amines on rings have a writer of their own, which cites no configuration."""
     groups = inventory.principal
     ring_of = {i: s for s in systems for i in s}
     if not groups:
@@ -116,7 +118,9 @@ def _joints(mol, Chem, inventory, systems):
     if len({g.kind for g in groups}) != 1:
         return None
     if groups[0].kind == 'amine':
-        return _amine_joints(mol, groups, ring_of)
+        joints = _amine_joints(mol, groups, ring_of)
+        if joints or not configured or any(mol.GetAtomWithIdx(g.center).GetDegree() != 1 for g in groups):
+            return joints
     cores = {}
     for group in groups:
         center = group.center
@@ -467,10 +471,10 @@ def _carbon_word(mol, Chem, inner, outer, before, after):
         if inner != outer or mol.GetAtomWithIdx(inner).GetDegree() != 2:
             return ''
         return 'methanylylidene' if sorted(bonds) == [1, 2] else ''
-    unit, maps = _unit_with_locants(mol, Chem, [(before, inner), (after, outer)])
+    record = _LINKER.get()
+    unit, maps = _unit_with_locants(mol, Chem, [(before, inner), (after, outer)], every=record is not None)
     if not unit:
         return ''
-    record = _LINKER.get()
     members = _own(mol, [inner, outer], before, after) if record is not None else ()
     if inner == outer:
         if record is None:
@@ -484,7 +488,8 @@ def _carbon_word(mol, Chem, inner, outer, before, after):
     if _key(best[inner]) < _key(best[outer]):
         flipped = _flip_chain(unit, best[outer])
         if flipped:
-            unit, best = flipped, {inner: best[outer], outer: best[inner]}
+            size = int(best[outer]) + 1
+            unit, best = flipped, {i: str(size - int(loc)) for i, loc in best.items() if str(loc).isdigit()}
     pair = f'{best[inner]},{best[outer]}'
     unit = re.sub(r"[\d,a-z']+(?=-(?:diyl|phenylene)$)", pair, unit)
     return unit if record is None else record.write(mol, unit, best, members)
@@ -559,12 +564,14 @@ def _central(mol, Chem, cuts, scope):
     if record is None:
         return _one_carbon(_multivalent_prefix(mol, Chem, cuts) or _substituted_carbon(mol, Chem, cuts))
     from .polyester_names import _unit_with_locants
-    unit, maps = _unit_with_locants(mol, Chem, cuts)
+    unit, maps = _unit_with_locants(mol, Chem, cuts, every=True)
     members = set(collect_subtree(mol, inside[0], cuts[0][0]))
     for outer, inner in cuts:
         members -= set(collect_subtree(mol, outer, inner))
     if unit and maps:
-        located = min(maps, key=lambda row: sorted((_key(loc), record.atoms.get(i, '')) for i, loc in row.items()))
+        ends = {i for _o, i in cuts}
+        located = min(maps, key=lambda row: (sorted(_key(row[i]) for i in ends), sorted(
+            (_key(loc), record.atoms.get(i, '')) for i, loc in row.items())))
         return record.write(mol, unit, located, members)
     return record.write(mol, unit, {}, members) if unit else ''
 
@@ -798,7 +805,8 @@ def _acyl_core(mol, Chem, atoms, before, after):
 def _outward(center, words, count):
     """Join the central group and its ``count`` equal arms."""
     center = _one_carbon(center)
-    if split_prefixes(center) and split_prefixes(center)[0] or center.endswith(')methylene') or (
+    split = split_prefixes(split_front(center)[1])
+    if split and split[0] or center.endswith(')methylene') or (
             center.endswith('methylene') and center != 'methylene'):
         center = enclose_name_unit(center)
     if len(words) == 1 and words[0].endswith('methylene') and words[0] != 'methylene':
@@ -1179,7 +1187,7 @@ def multiplicative_decision(mol, Chem):
     if any(g.kind not in _KINDS for g in inventory.principal):
         return None
     systems = _ring_systems(mol)
-    joints = _joints(mol, Chem, inventory, systems)
+    joints = _joints(mol, Chem, inventory, systems, labels is not None)
     row = _assembled(mol, Chem, inventory, systems, joints, labels)
     if row is None:
         row = _assembled(mol, Chem, inventory, systems, _nitrogen_joints(mol, inventory), labels)

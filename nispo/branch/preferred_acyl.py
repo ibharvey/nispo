@@ -1,5 +1,5 @@
 """Carbon-chain prefix parents for substituted acyl and alkanoate groups."""
-
+import re
 
 from ..molecule_iteration import iter_atoms
 from ..formatting import complete_parent_name, format_prefixes, join_prefix_parent
@@ -448,7 +448,69 @@ def ring_n_attached_ester_ethyl_prefix(mol, root_idx, parent_idx):
     return mol_cache_set(mol, key, result)
 
 
+def configured_ring_carbonyl(mol, carbonyl_idx, parent_idx):
+    """P-65.1.7.4.2: a configured ring-CO- prefix, by the name of its carboxylic acid, or ''."""
+    from rdkit import Chem
+
+    from ..analogue_configuration import _ORIGIN, mark_origins, with_original_descriptors
+    from ..centre_operations import _engine_name
+    from ..component_mapping import _general_branch_stereo_is_cited, has_annotations
+    from ..output_typography import inside_naming
+    from .functional_groups import collect_subtree
+
+    carbonyl = mol.GetAtomWithIdx(carbonyl_idx)
+    if not inside_naming() or carbonyl.GetAtomicNum() != 6 or carbonyl.IsInRing() or carbonyl.GetDegree() != 3:
+        return ''
+    kinds = {(n.GetAtomicNum(), mol.GetBondBetweenAtoms(carbonyl_idx, n.GetIdx()).GetBondTypeAsDouble(), n.IsInRing())
+             for n in carbonyl.GetNeighbors() if n.GetIdx() != parent_idx}
+    if kinds != {(8, 2.0, False), (6, 1.0, True)} or mol.GetBondBetweenAtoms(
+            carbonyl_idx, parent_idx).GetBondTypeAsDouble() != 1:
+        return ''
+    scope = frozenset(collect_subtree(mol, carbonyl_idx, parent_idx))
+    if parent_idx in scope or not has_annotations(mol, scope) or mol.GetStereoGroups() or any(
+            a.GetIsotope() or a.GetFormalCharge() or a.GetNumRadicalElectrons()
+            for a in map(mol.GetAtomWithIdx, scope)):
+        return ''
+    key = ('configured_ring_carbonyl', carbonyl_idx, parent_idx)
+    cached = mol_cache_get(mol, key)
+    if cached is not None:
+        return cached
+    copy = Chem.RWMol(mol)
+    mark_origins(copy)
+    hydroxy = Chem.Atom(8)
+    hydroxy.SetIntProp(_ORIGIN, parent_idx)
+    copy.ReplaceAtom(parent_idx, hydroxy)
+    for i in sorted(set(range(mol.GetNumAtoms())) - scope - {parent_idx}, reverse=True):
+        copy.RemoveAtom(i)
+    acid = copy.GetMol()
+    text = ''
+    if not Chem.SanitizeMol(acid, catchErrors=True):
+        acid = with_original_descriptors(mol, acid, Chem)
+        name = _engine_name(acid) if acid is not None else ''
+        if name.endswith('carboxylic acid') and not name.endswith(('dicarboxylic acid', 'tricarboxylic acid')):
+            text = name.removesuffix('carboxylic acid') + 'carbonyl'
+            if ' ' in text or not _general_branch_stereo_is_cited(mol, Chem, scope, text):
+                text = ''
+    if not text:
+        # A second acid group may be senior in that acid. The atom on -CO- has locant 1 all the same.
+        from ..component_mapping import mapped_general_branch
+
+        ring, = (n.GetIdx() for n in carbonyl.GetNeighbors() if n.IsInRing() and n.GetIdx() != parent_idx)
+        branch, _atoms = mapped_general_branch(mol, Chem, ring, carbonyl_idx)
+        match = re.fullmatch(r'(.*\d.*[a-z)\]}])(cyclo(?:prop|but|pent|hex|hept|oct)an)(?:-1-)?yl|(.*\d.*[a-z)\]}])'
+                             r'(cyclo(?:prop|but|pent|hex|hept|oct))yl', branch)
+        if match and _general_branch_stereo_is_cited(mol, Chem, scope, branch):
+            text = (match[1] or match[3]) + (match[2] or match[4] + 'an') + 'e-1-carbonyl'
+    return mol_cache_set(mol, key, text)
+
+
 def ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, *, allow_azido=False):
+    """The acid-derived prefix of a ring acyl group; a configured one by the name of the acid."""
+    return (_ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, allow_azido=allow_azido)
+            or configured_ring_carbonyl(mol, carbonyl_idx, parent_idx))
+
+
+def _ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, *, allow_azido=False):
     """Use the acid-derived prefix on a completely mapped ring acyl group.
 
     P-65.1.7.4.2 derives the prefix from the ring carboxylic acid. The
@@ -467,8 +529,9 @@ def ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, *, allow_azido=False):
     if (len(neighbors) != 2 or len(oxygens) != 1 or len(rings) != 1
             or carbonyl.GetIsotope() or oxygens[0].GetIsotope()):
         return ''
-    from ..component_mapping import decorate_component, has_annotations
+    from ..component_mapping import _general_branch_stereo_is_cited, decorate_component, has_annotations
     from ..mapped_ring_parents import records, ring_systems
+    from ..output_typography import inside_naming
     from .functional_groups import collect_subtree
     scope = frozenset(collect_subtree(mol, carbonyl_idx, parent_idx))
     ligand_idx = rings[0].GetIdx()
@@ -497,7 +560,9 @@ def ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, *, allow_azido=False):
         return ''
     carbocycle = all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in core)
     if carbocycle:
-        if len(core) > 8 or has_annotations(mol, scope):
+        configured = has_annotations(mol, scope)
+        if len(core) > 8 or configured and (
+                not inside_naming() or any(mol.GetAtomWithIdx(i).GetIsotope() for i in scope)):
             return ''
         for i in core:
             atom = mol.GetAtomWithIdx(i)
@@ -516,8 +581,6 @@ def ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, *, allow_azido=False):
             or component.atoms | component.embedded_atoms != ligand_atoms):
         return ''
     if charged:
-        from ..component_mapping import _general_branch_stereo_is_cited
-
         if (any(not any(set(proof.atoms) <= owned and proof.attachment_atom in owned | {host}
                         for _, host, owned, _ in component.prefix_branch_ownership)
                 for proof in proofs)
@@ -528,13 +591,16 @@ def ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, *, allow_azido=False):
         parent = 'cyclo' + ROOTS[len(core)] + 'ane'
         if record.parent != parent or dict(component.atom_locants).get(ligand_idx) != '1':
             return ''
-        text = parent + 'carbonyl'
+        text = parent + ('-1-carbonyl' if component.prefixes else 'carbonyl')  # P-31.1.4.3.4
     else:
         text = ring_acid_derivative_parent(record, ligand_idx, 'carbonyl')
         if not text:
             return ''
     from dataclasses import replace
-    return decorate_component(mol, Chem, replace(component, parent=text))
+    name = decorate_component(mol, Chem, replace(component, parent=text))
+    if carbocycle and configured and not _general_branch_stereo_is_cited(mol, Chem, ligand_atoms, name):
+        return ''
+    return name
 
 
 def alkanoate_amino_ligand(mol, root_idx, nitrogen_idx):

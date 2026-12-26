@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 
 from .amine_oxide_names import _nested, _run, fused_marker, marker_left
+from .configuration_census import configuration_cited
 from .formatting import format_prefixes, prefix_alphabetization_key
 from .modified_acid_names import arm_text, order, split_prefixes
 from .naming_methods import MethodDecision
@@ -207,10 +208,10 @@ def _cuts(mol, atoms):
     return found, seen
 
 
+@configuration_cited
 def hetero_prefix_decision(mol, Chem):
     if (mol.GetNumHeavyAtoms() > 70 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
-            or any(a.GetIsotope() or a.GetNumRadicalElectrons() or int(a.GetChiralTag()) for a in mol.GetAtoms())
-            or any(int(b.GetStereo()) > 1 for b in mol.GetBonds())):
+            or any(a.GetIsotope() or a.GetNumRadicalElectrons() for a in mol.GetAtoms())):
         return None
     if any(a.GetFormalCharge() and a.GetAtomicNum() != 7 and not any(
             n.GetFormalCharge() == 1 for n in a.GetNeighbors()) for a in mol.GetAtoms()):

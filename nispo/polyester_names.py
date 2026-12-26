@@ -14,7 +14,9 @@ import re
 from dataclasses import dataclass
 
 from .acid_class_seniority import _nitro_charges
+from .analogue_configuration import _ORIGIN, mark_origins, with_original_descriptors
 from .branch_rules import collect_subtree
+from .configuration_census import cites_configuration, configured
 from .constants import MULT, ROOTS
 from .formatting import (
     COMPLEX_MULT,
@@ -99,6 +101,7 @@ def _components(mol, sites):
 def _acid_molecule(mol, Chem, sites, scope):
     """The senior component as free acid, its other ester groups kept."""
     copy, removed = Chem.RWMol(mol), set()
+    mark_origins(copy)
     for site in sites:
         removed |= set(collect_subtree(mol, site.root, site.oxygen))
     if removed & scope:
@@ -110,6 +113,9 @@ def _acid_molecule(mol, Chem, sites, scope):
         copy.RemoveAtom(idx)
     out = copy.GetMol()
     if Chem.SanitizeMol(out, catchErrors=True):
+        return None, {}
+    out = with_original_descriptors(mol, out, Chem)
+    if out is None:
         return None, {}
     return out, {a.GetIntProp('_acyl'): a.GetIdx() for a in out.GetAtoms() if a.HasProp('_acyl')}
 
@@ -163,6 +169,8 @@ def _multiplied_anion(anion, count):
             anion in _SIMPLE_ANION or anion.endswith('carboxylate')) else f'({anion})'
     if anion in _SIMPLE_ANION:
         return MULT[count] + anion
+    if re.fullmatch(r'\((?:\d+[EZ],?)+\)-[a-z]+(?:-[\d,]+-[a-z]+)+', anion):
+        return f'{MULT[count]}({anion})'  # P-16.3.4: an unsubstituted acid is no compound unit
     return f'{COMPLEX_MULT[count]}({anion})' if count in COMPLEX_MULT else ''
 
 
@@ -180,13 +188,16 @@ def _organyl_words(texts):
     return words
 
 
-def _unit_with_locants(mol, Chem, cuts):
-    """(multivalent unit name, {acid link: locant}) for one polyol part."""
+def _unit_with_locants(mol, Chem, cuts, *, every=False):
+    """(multivalent unit name, {carbon atom: locant} rows) for one polyol part.
+
+    ``every`` adds the other atoms of the parent to the rows."""
     from .acid_class_seniority import _multivalent_prefix
     unit = _multivalent_prefix(mol, Chem, cuts)
     if not unit:
         return '', []
     copy, removed = Chem.RWMol(mol), set()
+    mark_origins(copy)
     for link, _carbon in cuts:
         removed |= set(collect_subtree(mol, link, _carbon))
     sulfurs = []
@@ -204,18 +215,28 @@ def _unit_with_locants(mol, Chem, cuts):
     acid = copy.GetMol()
     if Chem.SanitizeMol(acid, catchErrors=True):
         return unit, []
+    acid = with_original_descriptors(mol, acid, Chem)
+    if acid is None:
+        return unit, []
     hosts = {a.GetIdx(): a.GetIntProp('_host') for a in acid.GetAtoms() if a.HasProp('_host')}
+    kept = {a.GetIdx(): a.GetIntProp(_ORIGIN) for a in acid.GetAtoms() if a.HasProp(_ORIGIN)}
     for atom in acid.GetAtoms():
         atom.ClearProp('_host')
         atom.ClearProp('_link')
     from .api import _engine
     _result, mapping = _engine().name_mapped_result(Chem.Mol(acid.ToBinary()))
+    if not set(hosts) <= {i for i, _loc in mapping}:
+        from .labelled_locants import ring_locants
+        mapping = tuple(ring_locants(acid, hosts).items())
     located = {hosts[i]: loc for i, loc in mapping if i in hosts}
     if len(located) != len(set(hosts.values())):
         return unit, []
+    if every:
+        hosts = {i: kept[i] for i, _loc in mapping if i in kept}
+        located = {hosts[i]: loc for i, loc in mapping if i in hosts}
     maps = []
     query = Chem.Mol(acid)
-    for match in acid.GetSubstructMatches(query, uniquify=False, maxMatches=64):
+    for match in acid.GetSubstructMatches(query, uniquify=False, maxMatches=256, useChirality=True):
         row = {hosts[i]: located.get(hosts.get(match[i], -1)) for i in hosts}
         if all(row.values()) and row not in maps:
             maps.append(row)
@@ -224,9 +245,7 @@ def _unit_with_locants(mol, Chem, cuts):
 
 def polyester_decision(mol, Chem):
     if (mol.GetNumHeavyAtoms() > 110 or mol.GetStereoGroups()
-            or any(a.GetIsotope() or a.GetNumRadicalElectrons() or int(a.GetChiralTag()) or a.HasQuery()
-                   for a in mol.GetAtoms())
-            or any(int(b.GetStereo()) for b in mol.GetBonds())):
+            or any(a.GetIsotope() or a.GetNumRadicalElectrons() or a.HasQuery() for a in mol.GetAtoms())):
         return None
     sites = ester_sites(mol)
     if not sites or not 2 <= len(sites) <= 8:
@@ -262,7 +281,7 @@ def polyester_decision(mol, Chem):
             or _multiplied(mol, Chem, sites, owner, parts, acids, senior)
             or _mixed_polyol(mol, Chem, sites, owner, parts, acids, senior, ranked)
             or _single(mol, Chem, owner, parts, acids, senior))
-    if not name:
+    if not name or configured(mol) and not cites_configuration(mol, Chem, name):
         return None
     heavy = frozenset(a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1)
     return MethodDecision(name, 'functional-class',

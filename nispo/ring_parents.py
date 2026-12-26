@@ -789,7 +789,7 @@ _RING_FORMO = re.compile(r'yl[)\]}]-?form(?:onitrile|ic acid)$')
 _RING_STEM = re.compile(r's-triazol$|(?:aza|oxa|thia)cyclo(?:pent|hex|hept)(?:an|ane|-[0-9]+-ene)$')
 _CHAIN_SUFFIX = re.compile(r'(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec|cos)a?'
                            r'(?:n|-[0-9,]+-(?:di|tri|tetra|penta)?(?:en|yn))'
-                           r'(?:-[0-9,]+-(?:di|tri)?yn)?-[0-9]+-(ol|amine)$')
+                           r'(?:-[0-9,]+-(?:di|tri)?yn)?-[0-9]+-(ol|amine|one)$')
 _ONE_AMINE = re.compile(r'amino.*(?:an|en|yn)(?:-[0-9]+-)?amine$|amino.*aniline$')
 _MORE_AMINES = re.compile(r'(?:di|tri|tetra)amine$')
 _GROUP_PREFIX = re.compile(r'ox[oy]|carb|amin|cyan|sulf')

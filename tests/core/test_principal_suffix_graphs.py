@@ -7,6 +7,8 @@ thiocarbonic ester or a configured imine, or beside a nitro, azido or nitrooxy
 group. Azole arms, whose indicated hydrogen is cited, are drawn on such chains.
 """
 
+import re
+
 import pytest
 
 RINGS = ("c1ccc2c(c1)S(=O)(=O)NCN2", "c1ccc2c(c1)S(=O)(=O)CC2", "C1CCS(=O)(=O)CC1", "c1cnc2ccccc2c1",
@@ -122,6 +124,37 @@ FAMILIES = {
         "CCOP(=O)(OCC)OP(=O)(O)OCC", "CCOP(=O)(O)OP(=O)(O)OP(=O)(O)O", "CC(C)=CCOP(=O)(O)OP(=O)(O)OC[C@H](O)CO",
         "CCOP(=O)(O)NP(=O)(O)OC"),
     "repeated-azoles": ("O=C(O)C(n1cccn1)n1cccn1", "S=C(n1cccc1)n1cccc1", "OC(c1c[nH]cn1)c1c[nH]cn1"),
+    "configured-purine-arms": (
+        "CCC(=O)OP(=O)(O)OC[C@H]1O[C@@H](n2cnc3c(N)ncnc32)C[C@@H]1O",
+        "CC[S+](CCC(=O)[O-])C[C@@H]1CC[C@H](n2cnc3c(N)ncnc32)O1",
+        "C[C@H](Cn1cnc2c(N)ncnc21)OP(=O)(O)OC(C)=O"),
+    "configured-esters-of-polyols": (
+        "CCC(=O)O[C@@H]1CCC[C@H]1OC(=O)CC", "CC(=O)O[C@H]1CC2OC(=O)CC2[C@H](OC(C)=O)CCCCCC1",
+        "O=P(O)(O)O[C@H]1CCC[C@@H]1OP(=O)(O)O", "O=P(O)(O)OC[C@@H](O)[C@H](O)COP(=O)(O)O",
+        "COC(=O)C[C@@H]1CCC[C@H]1OC(=O)/C(C)=C/C"),
+    "configured-unlike-ester-groups": (
+        "CCOC(=O)C1=C(C)NC(C)=C(C(=O)OC)[C@@H]1c1ccccc1", "CCOC(=O)[C@H](CCC(=O)OC)c1ccccc1",
+        "C[Si](C)(C)OC(=O)/C=C/c1ccco1", "CCNP(=S)(OCC)O/C(C)=C/C(=O)OCC"),
+    "configured-multiplied-parents": (
+        "C[C@@H]1[C@H](C)[C@@H](c2ccc(N)cc2)O[C@@H]1c1ccc(N)cc1", "C[C@H](Cc1ccc(O)cc1)[C@H](C)Cc1ccc(O)cc1",
+        "O=C(O)c1ccc(O[C@H]2CC[C@@H](Oc3ccc(C(=O)O)cc3)[C@@H]2C)cc1",
+        "Oc1ccc([C@@H]2OC[C@@H]3[C@H]2CO[C@H]3c2ccc(O)cc2)cc1"),
+    "configured-diazenyl": (
+        "OS(=O)(=O)c1cccc(/N=N/c2ccccc2)c1", "Nc1ccc(/N=N/c2ccccc2)c(N)n1", "CC[C@@H](C)c1ccc(/N=N/c2ccccc2)cc1",
+        "OS(=O)(=O)c1ccc(/N=N/c2ccc(/N=N/c3ccccc3)cc2)cc1"),
+    "configured-ylidenes": (
+        "OC(=O)CC1=C(C)/C(=C/c2ccccc2)c2ccc(F)cc21", "OC(=O)c1ccc(CO/N=C(/C2CC2)c2ccccc2)cc1",
+        "C[N+]1=C(/C=C/C=C2/N(CCCS(=O)(=O)[O-])c3ccccc3C2(C)C)C(C)(C)c2ccccc21"),
+    "configured-ring-acyls": (
+        "OC(=O)Cc1ccccc1OC(=O)[C@H]1CC[C@H](C)CC1", "OC(=O)Cc1ccccc1NC(=O)[C@H]1CC[C@H](CN)CC1"),
+    "configured-chains-on-oxygen": (
+        "OC(=O)c1ccccc1OC[C@@H](CO)C", "OC(=O)c1ccccc1OC[C@@H](O)CNC(C)C", "OC(=O)c1ccccc1OC[C@@H](C)C(=O)O"),
+    "steroids-with-oxo-groups": (
+        "O=C1C=C[C@]2(C)C(=C1)CC[C@@H]1[C@@H]2CC[C@]2(C)[C@@H](C(=O)CO)CC[C@@H]12",
+        "C[C@H](CCC(=O)O)[C@H]1CC[C@H]2[C@@H]3CC[C@@H]4C[C@H](O)CC[C@]4(C)[C@H]3CC[C@]12C"),
+    "onium-arms-beside-carboxylates": (
+        "O=C([O-])C1=C(C[n+]2ccc(C(N)=O)cc2)CSC2C(NC(=O)C)C(=O)N12",
+        "O=C([O-])C1=C(C[n+]2ccccc2)CS[C@@H]2[C@H](NC(=O)C)C(=O)N12", "C[n+]1ccccc1C(=O)[O-]"),
 }
 
 
@@ -167,3 +200,18 @@ def test_senior_group_round_trips(naming, assert_graphs, structures):
 def test_mark_on_bridgehead_nitrogen_changes_no_name(naming, marked, plain):
     first, second = naming.names((marked, plain))
     assert first and first == second
+
+
+CONFIGURED = tuple(s for family, rows in FAMILIES.items()
+                   if family.startswith("configured-") and family not in {
+                       "configured-steroid-arms", "configured-exocyclic-double-bonds"}
+                   for s in rows)
+
+
+@pytest.mark.parametrize("structure", CONFIGURED)
+def test_configuration_only_adds_descriptors(naming, structure):
+    """P-91.3: descriptors join the name of the constitution, whose parent and suffix stay."""
+    flat = re.sub(r"[@/\\]", "", structure).replace("[CH]", "C").replace("[C]", "C")
+    configured, plain = naming.names((structure, flat))
+    bare = re.sub(r"\((?:\d*[a-z]?[RSrsEZ],?)+\)-", "", configured)
+    assert re.sub(r"[-()\[\]{}]", "", bare) == re.sub(r"[-()\[\]{}]", "", plain)

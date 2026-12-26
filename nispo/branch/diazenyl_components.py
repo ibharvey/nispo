@@ -1,9 +1,8 @@
-"""Source-owned geometrical diazenyl prefixes under a ketone suffix.
+"""Diazenyl prefixes that hold the descriptor of their own N=N bond.
 
-P-68.3.1.3 describes diazenyl prefix nomenclature when a principal
-characteristic group is present. This deliberately limited construction
-requires the original graph's sole recognized principal group to be an
-acyclic ketone and accepts one specified azo stereobond only.
+P-68.3.1.3.2: diazenyl is a prefix beside a principal characteristic group.
+P-93.4: its E or Z stands in front of the prefix. Outside full names only the
+azo bond of a diaryl ketone is written in this way.
 """
 
 
@@ -36,10 +35,12 @@ def mapped_diazenyl_prefix(mol, Chem, root, blocked, atoms):
             or mol.GetBondBetweenAtoms(far.GetIdx(), distal[0].GetIdx()).GetBondTypeAsDouble() != 1):
         return None
     from ..acyclic_diaryl_ketone import diaryl_methanone_scope
-    source_scope = diaryl_methanone_scope(mol, Chem)
-    if (source_scope is None or len(source_scope[3]) != 1
-            or source_scope[3][0].GetIdx() != pair.GetIdx()):
-        return None
+    from ..output_typography import inside_naming
+    if not inside_naming():
+        source_scope = diaryl_methanone_scope(mol, Chem)
+        if (source_scope is None or len(source_scope[3]) != 1
+                or source_scope[3][0].GetIdx() != pair.GetIdx()):
+            return None
     labels = [(a, b, label) for a, b, label in assigned_bond_stereochemistry(mol, Chem)
               if {a, b} == {root, far.GetIdx()}]
     if len(labels) != 1 or labels[0][2] not in {'E', 'Z'}:

@@ -13,6 +13,7 @@ from itertools import combinations
 
 from .bluebook_ionic_acid_methods import _out, _plain
 from .branch_rules import collect_subtree
+from .configuration_census import configuration_cited
 from .constants import MULT, ROOTS
 from .formatting import enclose_name_unit, format_prefixes, prefix_alphabetization_key
 from .heteroatom_hydrides import (
@@ -182,10 +183,11 @@ def _carbon_core(mol, group):
     return frozenset(seen)
 
 
+@configuration_cited
 def single_parent_decision(mol, Chem):
     """One carbon chain or ring that carries the senior suffixes, with
     substituent prefixes that hold rarer elements: (silolan-3-yl)acetic acid."""
-    if not _plain(mol, Chem, _ALLOWED, (-1, 0, 1)) or any(
+    if not _plain(mol, Chem, _ALLOWED, (-1, 0, 1), configured=True) or any(
             a.GetFormalCharge() and not any(is_nitro(mol, n) for n in (a, *a.GetNeighbors()))
             for a in mol.GetAtoms()):
         return None

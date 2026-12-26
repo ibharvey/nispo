@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from .configuration_census import configuration_cited
 from .constants import MULT
 from .formatting import enclose_name_unit, prefix_alphabetization_key
 from .modified_acid_names import _competes, _nitro_only, _unmodelled, order
@@ -212,11 +213,10 @@ def _number(locant):
     return int(match[1] or 0), match[2]
 
 
+@configuration_cited
 def anhydride_decision(mol, Chem):
     if (mol.GetNumHeavyAtoms() > 90 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
-            or _unmodelled(mol) and not _nitro_only(mol)
-            or any(int(a.GetChiralTag()) for a in mol.GetAtoms())
-            or any(int(b.GetStereo()) > 1 for b in mol.GetBonds())):
+            or _unmodelled(mol) and not _nitro_only(mol)):
         return None
     bridges = _bridges(mol)
     if not bridges or len(bridges) > 6:

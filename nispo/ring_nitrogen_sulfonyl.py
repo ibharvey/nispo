@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from .branch_rules import collect_subtree
+from .configuration_census import configuration_cited
 from .modified_acid_names import _competes, _nitro_only, arm_text, merge_prefixes, order
 from .naming_methods import MethodDecision
 
@@ -42,11 +43,11 @@ def _ring_acid(mol, Chem, sulfur, other):
     return found.group(1) if found else ''
 
 
+@configuration_cited
 def ring_nitrogen_sulfonyl_decision(mol, Chem):
     if (mol.GetNumHeavyAtoms() > 70 or not _nitro_only(mol) or mol.GetStereoGroups()
             or len(Chem.GetMolFrags(mol)) != 1
-            or any(a.GetIsotope() or int(a.GetChiralTag()) for a in mol.GetAtoms())
-            or any(int(b.GetStereo()) > 1 for b in mol.GetBonds())):
+            or any(a.GetIsotope() for a in mol.GetAtoms())):
         return None
     site = _site(mol)
     if site is None:

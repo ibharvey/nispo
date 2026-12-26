@@ -1192,14 +1192,20 @@ def mapped_branch(mol, Chem, root, blocked):
             text = hydride_run_prefix(mol, Chem, root, blocked)
             atoms = frozenset(collect_subtree(mol, root, blocked)) if text else atoms
         if not text:
-            text, atoms = _mapped_branch(mol, Chem, root, blocked)
+            text, atoms = _configured_ring_acyl(mol, root, blocked)
+            if not text:
+                text, atoms = _mapped_branch(mol, Chem, root, blocked)
         if text in {'carbamyl', 'methylcarbamyl', 'dimethylcarbamyl'}:
             from .carboxamide_prefixes import preferred_carbamoyl_prefix
             preferred = preferred_carbamoyl_prefix(mol, root, blocked, text, atoms)
             if preferred is not None:
                 text = preferred
         if not text:
-            text, atoms = _configured_carbon_branch(mol, Chem, root, blocked)
+            writers = _configured_carbon_branch, _isolated_configured_branch
+            for writer in writers[::-1] if mol.GetAtomWithIdx(root).IsInRing() else writers:
+                text, atoms = writer(mol, Chem, root, blocked)
+                if text:
+                    break
         elif text.isalpha():
             from .modified_acid_prefixes import enclosed_single_ligand
             text = enclosed_single_ligand(mol, root, blocked, text)
@@ -1268,6 +1274,66 @@ def _configured_carbon_branch(mol, Chem, root, blocked):
     return '', frozenset()
 
 
+def _configured_ring_acyl(mol, root, blocked):
+    from .branch.preferred_acyl import configured_ring_carbonyl
+    from .branch_rules import collect_subtree
+
+    text = configured_ring_carbonyl(mol, root, blocked)
+    return text, frozenset(collect_subtree(mol, root, blocked)) if text else frozenset()
+
+
+def _isolated_configured_branch(mol, Chem, root, blocked, *, general=False):
+    """A configured ring branch beside a parent whose groups the writers do not read.
+
+    The branch is named on a methyl or chloro group in the place of its parent. The
+    arrangement is set so that the centres keep their labels (P-91.3).
+    """
+    from .analogue_configuration import _ORIGIN, mark_origins, with_original_descriptors
+    from .branch_rules import collect_subtree
+    from .mapped_ring_parents import ring_systems
+
+    none = '', frozenset()
+    atoms = frozenset(collect_subtree(mol, root, blocked))
+    around = [mol.GetAtomWithIdx(i) for i in atoms]
+    if (blocked in atoms or mol.GetStereoGroups()
+            or mol.GetBondBetweenAtoms(root, blocked).GetBondTypeAsDouble() != 1
+            or not any(int(a.GetChiralTag()) or any(int(b.GetStereo()) > 1 for b in a.GetBonds()) for a in around)
+            or not any(a.IsInRing() for a in around)
+            or any(a.GetFormalCharge() or a.GetIsotope() or a.GetNumRadicalElectrons() or a.GetAtomicNum() == 1
+                   for a in around)):
+        return none
+    if any(root in system and any(mol.GetRingInfo().NumAtomRings(i) > 1 for i in system)
+           for system in ring_systems(mol)):
+        from .ring_parents import ring_branch_prefix
+        text, owned = ring_branch_prefix(mol, Chem, root, blocked, None)
+        if text and owned == atoms and _general_branch_stereo_is_cited(mol, Chem, atoms, text):
+            return text, atoms
+    if mol.GetNumAtoms() == len(atoms) + 1:
+        return none
+    for cap in (6, 17):  # chlorine, where a methyl group would equal another ligand of a centre
+        copy = Chem.RWMol(mol)
+        mark_origins(copy)
+        host = Chem.Atom(cap)
+        host.SetIntProp(_ORIGIN, blocked)
+        copy.ReplaceAtom(blocked, host)
+        for i in sorted(set(range(mol.GetNumAtoms())) - atoms - {blocked}, reverse=True):
+            copy.RemoveAtom(i)
+        part = copy.GetMol()
+        if Chem.SanitizeMol(part, catchErrors=True):
+            return none
+        part = with_original_descriptors(mol, part, Chem)
+        if part is None:
+            continue
+        place = {a.GetIntProp(_ORIGIN): a.GetIdx() for a in part.GetAtoms()}
+        text, owned = mapped_branch(part, Chem, place[root], place[blocked])
+        if not text and general:
+            text, owned = mapped_general_branch(part, Chem, place[root], place[blocked])
+        if text and owned == frozenset(place[i] for i in atoms) and _general_branch_stereo_is_cited(
+                mol, Chem, atoms, text):
+            return text, atoms
+    return none
+
+
 def mapped_general_branch(mol, Chem, root, blocked):
     """Bind an existing general prefix to its complete original branch."""
     key = (id(Chem), root, blocked, naming_cache_state(mol),
@@ -1275,7 +1341,11 @@ def mapped_general_branch(mol, Chem, root, blocked):
     cache = mol_cache_dict(mol, "mapped_general_branch")
     if key not in cache:
         from .modified_acid_prefixes import acyl_from_oxoalkyl
-        text, atoms = _mapped_general_branch(mol, Chem, root, blocked)
+        text, atoms = _configured_ring_acyl(mol, root, blocked)
+        if not text and not mapped_branch(mol, Chem, root, blocked)[0]:
+            text, atoms = _isolated_configured_branch(mol, Chem, root, blocked, general=True)
+        if not text:
+            text, atoms = _mapped_general_branch(mol, Chem, root, blocked)
         if not text:
             from .ylidene_configuration import configured_chain_prefix
             text, atoms = configured_chain_prefix(mol, Chem, root, blocked)
