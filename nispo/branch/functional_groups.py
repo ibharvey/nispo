@@ -1457,6 +1457,21 @@ def _imino_n_substituent_name(mol, nidx: int, sulfur_idx: int) -> str | None:
     return name
 
 
+def _hydrazinecarbonyl(mol, near, carbon):
+    """P-66.3.2.1: hydrazinecarbonyl and 2-methylhydrazine-1-carbonyl, or ''."""
+    from ..formatting import enclose_name_unit
+    from ..hetero_prefix_names import prefix_text
+
+    far = [n for n in mol.GetAtomWithIdx(near).GetNeighbors() if n.GetAtomicNum() == 7 and not n.IsInRing()]
+    if len(far) != 1 or mol.GetBondBetweenAtoms(near, far[0].GetIdx()).GetBondType() != Chem.BondType.SINGLE:
+        return ""
+    if mol.GetAtomWithIdx(near).GetDegree() == 2 and far[0].GetDegree() == 1 and not far[0].GetFormalCharge():
+        return "(hydrazinecarbonyl)"
+    text = prefix_text(mol, Chem, near, carbon)
+    return enclose_name_unit(text[:-len("hydrazin-1-yl")] + "hydrazine-1-carbonyl") if (
+        text.endswith("hydrazin-1-yl")) else ""
+
+
 def _carbamoyl_substituent_name(
     mol,
     cidx: int,
@@ -1507,6 +1522,9 @@ def _carbamoyl_substituent_name(
             return ring + "carbonyl"
         return f"{ring}carbonyl"
     nitrogen = mol.GetAtomWithIdx(amine)
+    acyl = _hydrazinecarbonyl(mol, amine, cidx)
+    if acyl:
+        return acyl
     if (nitrogen.GetDegree() in {2, 3}
             or nitrogen.GetDegree() == 1 and mol.GetAtomWithIdx(nidx).GetAtomicNum() in {7, 8}):
         # P-65.1.6/P-65.2.1.5: construct the subordinate amide from its

@@ -78,6 +78,45 @@ FAMILIES = {
     "cyclopentanaphthalenes": ("OCCC1CCC2C1CCC1CC(O)CCC12", "OCC1CCC2CC3CC(O)CCC3CC12", "NCc1ccc2c(ccc3c2CCC3)c1"),
     "mandelanilides-and-benzimidazolethiones": ("CCC(=O)NC(C(=O)Nc1ccccc1)c1ccccc1", "OC(C(=O)Nc1ccccc1)C1CCC1",
                                                 "CNC(=O)c1ccc2[nH]c(=S)[nH]c2c1"),
+    "configured-exocyclic-double-bonds": (
+        "OC(=O)CCC/C=C1/CC2CCCC2O1", "CC/C(NC)=C1\\C(=O)Nc2ccc(C(C)=O)cc21", "O[C@H]1CCC(=C)/C(=C\\C=C2/CCCCC2C)C1",
+        "CC/C(NN(C)C)=C1\\C(=O)Nc2ccccc21"),
+    "bridgehead-nitrogen": ("O[C@@H]1CN2CCC1CC2", "C=C[C@H]1CN2CC[C@H]1C[C@H]2[C@H](O)c1ccnc2ccccc12"),
+    "polycycles-named-by-von-baeyer": (
+        "COC(=O)C1=C2Nc3ccccc3C23CCN2CCCC(CC)(C1)C23", "OC1CC2CC3CCC2(C1)C1CCCC31", "N#CC1CC2CC3CCC2(C1)C1CCCC31"),
+    "senior-esters-beside-junior-groups": (
+        "O=C1CCCC1OC(=O)OCC", "CC(=O)NCCOS(C)(=O)=O", "NC(=O)C1CCCN1OS(=O)(=O)O",
+        "CCCCN(CCCC)SN(C)C(=O)OC1CCCC1"),
+    "carboxylic-beside-boronic-acids": ("OC(=O)C1CNCC1CB(O)O", "OC(=O)CCCB(O)O", "OB(O)c1cccc(c1)C(=O)O"),
+    "amides-on-n-amino-heterocycles": ("O=C(NN1CCS(=O)(=O)CC1)c1ccccc1", "Cc1c(C(=O)NN2CCS(=O)(=O)CC2)nn(-c2ccccc2)c1-c1ccccc1",
+                                       "O=C(NN1CCCCC1)c1cc[nH]n1"),
+    "benzopyran-and-benzofuran-arms": ("CCC(=O)NC1CCOc2ccccc21", "CNC(=O)Oc1cccc2c1OC(C)(C)C2", "OC(=O)CCc1ccc2c(c1)CCCO2",
+                                       "CC(O)Cn1c2ccccc2c2ccccc21", "O=C1CCCCN1Nc1ccccc1"),
+    "carboxyalkanoylamino-arms": ("OC(=O)C(N)CCCC(=O)NC1CSCC1C(=O)O", "OC(=O)[C@@H](N)CCC(=O)NC(CS)C(=O)NCC(=O)O"),
+    "ylidene-chains-of-two-and-three-carbons": (
+        "O[C@H]1COC(=O)/C1=C/C[C@H]1C(=C)CC[C@H]2C1(C)CCCC2", "O=C1OCC/C1=C/C[C@H]1C(=C)CC[C@H]2C1CCCC2",
+        "O=C1CNC(=O)N1N=CC=Cc1ccc([N+](=O)[O-])o1"),
+    "configured-carbon-nitrogen-double-bonds": (
+        "O=C1CNC(=O)N1/N=C/C=C/c1ccc([N+](=O)[O-])o1", "O=C1CNC(=O)N1/N=C(C)/C=C/c1ccccc1", "O=C1CNC(=O)N1/N=C/[C@H](C)Cl",
+        "O=C1CNC(=O)N1/N=C/C(C)Cl", "OC(=O)CN/N=C/C=C/C", "CC(=O)N/N=C/C(C)Cl"),
+    "enehydrazides": ("CC=CC(=O)NNc1cnccn1", "O=C(/C=C\\CCC)NN(C)c1ccccc1", "CC(C)=CC(=O)NNC", "C#CCC(=O)NNC1CCC1"),
+    "hydrazinylidene-and-hydrazinecarbonyl-arms": (
+        "OC(=O)c1ccccc1/C=N/Nc1nccs1", "CN(C)N=C1CCCC(C(=O)O)C1", "NNC(=O)c1ccc(C(=O)O)cc1", "CNNC(=O)c1ccc(C(=O)O)cc1",
+        "CC=NN=C1NCC(C)CN1", "CCC(C)=NN=C1CCC(C(=O)O)CC1"),
+    "acids-beside-ring-thiones": ("OC(=O)c1ccc(=S)[nH]c1", "OC(=O)c1cc(=S)[nH]c(=S)[nH]1", "OC(=O)CCn1c(=S)sc2ccccc21",
+                                  "OC(=O)CN1C(=O)/C(=C/c2ccco2)SC1=S"),
+    "cyclic-amidine-amines": ("CCNC1=NCCO1", "CCCNC1=NCCS1", "CN(C)C1=NCCCN1C", "CC1=NC(NC2CCCC2)=NC1",
+                              "CCNC1=Nc2ccccc2NC12CCNCC2", "CNc1ccc(NC2=NCCS2)cc1", "c1ccc(Nc2ncnc3ccc(NC4=NCCO4)cc23)cc1"),
+    "ylidenecyanamides": ("N#CN=C1CCCC1", "N#C/N=C1\\SCCN1Cc1ccncc1", "N#CN=C(SCC)SCC", "N#CN=C1CCCC(=O)C1", "N#CN=C(C)CCO"),
+    "imines-beside-ring-suffixes": ("CC(C)N=C1CCC(C#N)CC1", "OCCN=C1CCCC(C#N)C1", "N#CN=C1CCCC(C#N)C1"),
+    "sulfonyl-azoles-beside-suffixes": (
+        "CCN(CC)S(=O)(=O)c1ncn(S(C)(=O)=O)n1", "OS(=O)(=O)c1cnn(S(=O)(=O)CC)c1", "OCCc1ccn(S(=O)(=O)c2ccccc2)c1",
+        "CN(C)S(=O)(=O)n1cnc(S(=O)(=O)N2CCCC2)n1", "NS(=O)(=O)c1ccc(S(=O)(=O)n2cccc2)cc1"),
+    "oxo-and-hydro-fused-arms": (
+        "O=c1cc(-c2ccccc2)oc2cc(OCCC(=O)O)ccc12", "OC(=O)CCc1ccc2c(c1)C(=O)c1ccccc1C2=O", "OC(=O)CCc1cc(Cl)cc2c1-c1ccccc1C2",
+        "OC(=O)CCC=C1c2ccccc2Sc2ccc(Cl)cc21"),
+    "ring-alcohols-beside-branched-chains": (
+        "CC[C@@H](O)CC/C=C(C)/CCc1cc(O)ccc1", "O[C@@H](CC/C=C(C)/CCc1cc(O)ccc1)CC1CCCCC1"),
     "repeated-azoles": ("O=C(O)C(n1cccn1)n1cccn1", "S=C(n1cccc1)n1cccc1", "OC(c1c[nH]cn1)c1c[nH]cn1"),
 }
 
@@ -115,3 +154,12 @@ def test_azole_arm_round_trips(naming, assert_graphs, azole):
 @pytest.mark.parametrize("structures", FAMILIES.values(), ids=FAMILIES)
 def test_senior_group_round_trips(naming, assert_graphs, structures):
     assert_graphs(structures, naming.names(structures), raw_only=True)
+
+
+@pytest.mark.parametrize("marked, plain", (
+    ("O[C@@H]1C[N@]2CC[C@H]1CC2", "O[C@@H]1CN2CCC1CC2"),
+    ("O[C@H](c1ccnc2ccccc12)[C@@H]1C[C@@H]2CC[N@]1C[C@@H]2C=C", "C=C[C@H]1CN2CC[C@H]1C[C@H]2[C@H](O)c1ccnc2ccccc12"),
+))
+def test_mark_on_bridgehead_nitrogen_changes_no_name(naming, marked, plain):
+    first, second = naming.names((marked, plain))
+    assert first and first == second

@@ -1247,9 +1247,9 @@ def _carbamoyloxy_methyl_prefix(mol, oxygen_idx: int, methylene_idx: int, parent
     if len(ligand_names) > 2:
         return ""
     if not ligand_names:
-        return "carbamoyloxymethyl"
+        return "(carbamoyloxy)methyl"
     ligand_text = "".join(f"({name})" for name in sorted(ligand_names))
-    return f"({ligand_text}carbamoyloxy)methyl"
+    return f"[({ligand_text}carbamoyl)oxy]methyl"
 
 
 def _terminal_carboxymethyl_prefix(mol, carbonyl_idx: int, methylene_idx: int, parent_idx: int) -> str:
@@ -2311,6 +2311,7 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
             return "propan-2-ylidene"
         substituent_names = []
         from ..formatting import enclose_name_unit
+        from ..modified_acid_names import _enclosed_end
         for nidx in heavy:
             symbol = mol.GetAtomWithIdx(nidx).GetSymbol()
             if symbol in HALO:
@@ -2324,7 +2325,8 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
                 if not ring or ring.endswith("ylidene"):
                     substituent_names = []
                     break
-                substituent_names.append(f"({ring})" if not ring.startswith("(") else ring)
+                enclosed = _enclosed_end(ring, 0) == len(ring) if ring.startswith("(") else False
+                substituent_names.append(ring if enclosed else f"({ring})")
                 continue
             oxygen = (_oxygen_prefix(mol, nidx, idx) if symbol == "O"
                       and not mol.GetAtomWithIdx(nidx).GetNumRadicalElectrons() else "")
@@ -2469,7 +2471,20 @@ def _halo_functionalized_carbon_methylidene_prefix(
 def _functionalized_carbon_methylidene_prefix(mol, carbon_idx: int, ylidene_idx: int) -> str:
     name = _functionalized_carbon_methylidene_substituent(mol, carbon_idx, ylidene_idx)
     from ..formatting import methylidene_of
-    return methylidene_of(name) if name else ""
+    return _lengthened_ylidene(name) or (methylidene_of(name) if name else "")
+
+
+def _lengthened_ylidene(name: str) -> str:
+    """P-46.1: the carbon atom of '(X)methyl' or '2-(X)ethenyl' belongs to the ylidene chain."""
+    match = re.fullmatch(r"(?:2-)?(?P<unit>[(\[{].*[)\]}])(?P<chain>methyl|ethen(?:-1-)?yl)", name)
+    if match is None or name.startswith("2-") != match["chain"].startswith("ethen"):
+        return ""
+    depth, unit = 0, match["unit"]
+    for place, mark in enumerate(unit, 1):
+        depth += (mark in "([{") - (mark in ")]}")
+        if not depth and place < len(unit):
+            return ""
+    return f"2-{unit}ethylidene" if match["chain"] == "methyl" else f"3-{unit}prop-2-en-1-ylidene"
 
 
 def _functionalized_carbon_methylidene_substituent(mol, carbon_idx: int, ylidene_idx: int) -> str:

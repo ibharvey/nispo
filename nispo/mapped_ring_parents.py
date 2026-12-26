@@ -685,9 +685,10 @@ def _fast_rooted_carbon_ring(mol, scope, attachment, core, principal, nitrogen_a
 def _records(mol,Chem,*,scope=None,attachment=None,core_filter=None,principal=None,
              nitrogen_attachment=None,ester_arms=(),general_branches=False,local_inventory=False,
              multiplicative_root=None):
+    from .extended_inventory import sulfoxide
     from .naming_context import MoleculeContext
     if mol.GetStereoGroups() or any(a.GetNumRadicalElectrons()
-        or int(a.GetChiralTag()) and a.GetAtomicNum()!=6 for a in iter_atoms(mol)):return ()
+        or int(a.GetChiralTag()) and a.GetAtomicNum()!=6 and not sulfoxide(a) for a in iter_atoms(mol)):return ()
     if any(atom.GetFormalCharge() for atom in iter_atoms(mol)):
         from .extended_inventory import selection_inventory
         from .neutral_charge_components import validate_neutral_charge_role_proofs
@@ -850,10 +851,10 @@ def parent_facts(mol,record,principal_class):
         unsaturation_locants=multiple_locations(), double_locants=multiple_locations(2))
 
 
-def rooted_prefix(mol,Chem,root,blocked,atoms):
+def rooted_prefix(mol, Chem, root, blocked, atoms, *, shared_bond_cited=False):
     order = mol.GetBondBetweenAtoms(root,blocked).GetBondTypeAsDouble()
     if order not in {1, 2}:return '',frozenset()
-    if order == 2:
+    if order == 2 and not shared_bond_cited:
         # The first two-free-valence construction covers undecorated junction
         # stereochemistry. Cross-component E/Z needs its own locant proof.
         from .component_mapping import has_annotations

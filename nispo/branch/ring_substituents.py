@@ -151,7 +151,14 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
         prefix = _localize_attachment_stereo(mol, attachment_idx, parent_idx, prefix)
     from ..ring_parents import linear_phane_prefix, replaced_small_ring, ring_branch_prefix, unmarked_bonding_number
 
-    if replaced_small_ring(prefix) or 'lambda' not in prefix and unmarked_bonding_number(mol, attachment_idx):
+    if ('sulfanylidene' in prefix or 'thioxo' in prefix) and 'H-' not in prefix and 'H)' not in prefix and mol.GetAtomWithIdx(
+            attachment_idx).GetIsAromatic():
+        # P-31.1.4.3.4: 2-sulfanylidenepyridin-1(2H)-yl cites its added hydrogen.
+        prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
+    elif _TRIVIAL_FUSED_ARM.search(prefix):
+        # P-64.3, P-31.1.4.2.4: 9,10-dioxo-9,10-dihydroanthracen-2-yl and 9H-fluoren-4-yl.
+        prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
+    elif replaced_small_ring(prefix) or 'lambda' not in prefix and unmarked_bonding_number(mol, attachment_idx):
         prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
     elif not prefix or _VON_BAEYER_OR_TRIVIAL.search(prefix):
         # P-52.2.4: a fused name is senior to a von Baeyer name, as in a parent.
@@ -446,6 +453,8 @@ def _carbohydrate_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: 
 
 # No parser reads a composite bridge that starts from -NH- or a chalcogen
 # (P-25.4.2.3.2), so the arm keeps the von Baeyer name that can be verified.
+_TRIVIAL_FUSED_ARM = re.compile(
+    r"(?:(?:iso)?flavon|anthraquinon|(?:^|[^H]-|[])}a-z])(?:fluoren|thioxanthen|xanthen))-[0-9]+-yl(?:idene)?$")
 _VON_BAEYER_OR_TRIVIAL = re.compile(
     r"cyclo\[\d|decalin|tetralin|indan|\((?=[a-z]*(?:azano|sulfano|selano|tellano))[a-z]+ano\)")
 
@@ -704,6 +713,12 @@ def _iminomethyl_prefix(mol, idx: int, parent_idx: int) -> str:
     if len(distal) != 1:
         return ""
     didx = distal[0]
+    if mol.GetAtomWithIdx(didx).GetAtomicNum() == 7 and not mol.GetAtomWithIdx(didx).IsInRing():
+        from ..formatting import enclose_name_unit
+        from .hetero_atoms import _imino_prefix
+        term = _imino_prefix(mol, nidx, idx)       # P-68.3.1.2.1: hydrazinylidene, not aminoimino
+        if term.endswith("hydrazinylidene"):
+            return (term if term.isalpha() and term == "hydrazinylidene" else enclose_name_unit(term)) + "methyl"
     if mol.GetAtomWithIdx(didx).IsInRing():
         name = _ring_substituent_prefix(mol, didx, nidx)
     else:

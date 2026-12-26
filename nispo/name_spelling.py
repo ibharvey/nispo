@@ -29,6 +29,46 @@ _REPLACEMENT_SPIRO_JOIN = re.compile(r"(?<=aza)-(?=spiro\[)")
 _INDOLE_ALIAS = re.compile(r"(?<![a-z\]])(?<!\dH-)(?:1H-)?benzo\[1,2-b\]pyrrol(e?)\b(?!\[)")
 
 
+# P-25.2.1 and P-31.1.4.3.4: chromene, chromane and their analogues are names of
+# general nomenclature. The systematic names have the same locants.
+_CHROMENE = re.compile(r"(?<![a-z])(?P<fused>(?:[0-9]+[a-z]?H-)?benzo\[[a-z]\]|)(?P<iso>iso)?(?P<chalcogen>thio|seleno|telluro)?chromen(?:e\b|\b)")
+_CHROMANYL = re.compile(r"(?<!thio)(?<!seleno)(?<!telluro)(iso)?chroman(?=-[0-9]+[a-z]?-yl)")
+_COUMARANYL = re.compile(r"coumaran(?=-[2-7]-yl)")
+_BENZISOTHIAZOLE = re.compile(r"(?<![a-z\]])benzo\[1,2-d\]isothiazol(?=-[3-7]-yl)")
+_BARE_CARBAZOLYL = re.compile(r"(?<![a-z])(?<!H-)carbazol(?=-9-yl)")
+_CARBOXYALKANOYL = re.compile(
+    r"(?P<stereo>\([0-9][RS]\)-)?(?P<head>(?:[0-9]-amino-)?)(?P<place>[2-4])-carboxy(?P<stem>eth|prop|but)ylcarbonyl")
+_LONGER = {"eth": "prop", "prop": "but", "but": "pent"}
+
+
+def _systematic_chromene(match):
+    text = f"{match['chalcogen'] or ''}pyran"
+    number = "2" if match["iso"] else "1"
+    fused = match["fused"]
+    preceding = match.string[match.start() - 1:match.start()]
+    if fused:
+        return f"{fused}[{number}]benzo{text}"
+    return ("-" if preceding and preceding in ")]}" else "") + f"{number}-benzo{text}"
+
+
+def _hydro(match, hydride):
+    """A hydro name after its other prefixes, with a hyphen before the locant (P-16.2.4)."""
+    preceding = match.string[match.start() - 1:match.start()]
+    return ("-" if preceding and (preceding.isalpha() or preceding in ")]}") else "") + hydride
+
+
+_LEADING_HYDROXY = re.compile(r"(?<=[\[({])\(hydroxy\)(?=[\[({])")
+
+
+def _carboxyalkanoyl(match):
+    """P-65.1.7.3.2: the carbonyl group of a chain is C-1 of an alkanoyl prefix."""
+    size = {"eth": 2, "prop": 3, "but": 4}[match["stem"]]
+    if int(match["place"]) != size:
+        return match[0]
+    shift = lambda text: re.sub(r"[0-9]", lambda digit: str(int(digit[0]) + 1), text or "")
+    return (shift(match["stereo"]) + shift(match["head"]) + f"{size + 1}-carboxy" + _LONGER[match["stem"]] + "anoyl")
+
+
 def _systematic_triazine(match):
     locants = _TRIAZINE_LOCANTS[match["alias"]]
     preceding = match.string[match.start() - 1:match.start()]
@@ -79,4 +119,24 @@ def systematic_component_spelling(name: str) -> str:
         name += "e"
     if "aza-spiro[" in name:
         name = _REPLACEMENT_SPIRO_JOIN.sub("", name)
+    if "chroman" in name:
+        name = _CHROMANYL.sub(lambda m: _hydro(
+            m, "3,4-dihydro-1H-2-benzopyran" if m[1] else "3,4-dihydro-2H-1-benzopyran"), name)
+    if "chromen" in name:
+        name = _CHROMENE.sub(_systematic_chromene, name)
+    if "coumaran" in name:
+        name = _COUMARANYL.sub(lambda m: _hydro(m, "2,3-dihydro-1-benzofuran"), name)
+    if "isothiazol" in name:
+        name = _BENZISOTHIAZOLE.sub("1,2-benzothiazol", name)
+    if "(hydroxy)" in name:
+        # P-16.5.1.1: a simple prefix cited first in its unit is not enclosed.
+        fixed = _LEADING_HYDROXY.sub("hydroxy", name)
+        if fixed != name:
+            from .prefix_presentation import normalize_enclosing_marks
+
+            name = normalize_enclosing_marks(fixed)
+    if "carbazol-9-yl" in name:
+        name = _BARE_CARBAZOLYL.sub("9H-carbazol", name)
+    if "ylcarbonyl" in name:
+        name = _CARBOXYALKANOYL.sub(_carboxyalkanoyl, name)
     return retained_indole_spelling(name)

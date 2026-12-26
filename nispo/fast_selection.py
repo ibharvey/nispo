@@ -88,6 +88,7 @@ _HALOGEN = re.compile('F|Cl|Br|I')
 _GROUP13 = re.compile(r'B(?!r)|\[(?:Al|Ga|In|Tl)')
 _GROUP14 = re.compile(r'\[(?:Si|Ge|Sn|Pb)')
 _GROUP14_PAIR = re.compile(r'\[(Si|Ge|Sn|Pb)[^]]*\].*?\[\1')
+_ALKENOYL = re.compile(r'C[0-9)]*[(/\\]*(?:=C|#C)')
 _N_OR_O = re.compile('[NnOo]')
 _INORGANIC_ACID = re.compile(r'\[(?:As|Sb|Si|Cl\+|Br\+|I\+)')
 
@@ -190,7 +191,7 @@ def _shared_component(mol, Chem, canonical=None):
     if canonical is None or 'N' in canonical and '=' in canonical:
         imine = canonical is None or ('N=' in canonical or '=N' in canonical) and canonical.count('N') >= 2
         if ((canonical is None or ('NN' in canonical or 'N(' in canonical)
-                and (canonical.count('O') >= 2 or imine and 'O' in canonical))
+                and (canonical.count('O') >= 2 or 'O' in canonical and (imine or _ALKENOYL.search(canonical))))
                 and mol.HasSubstructMatch(acylhydrazide_query(Chem))):
             from .acylhydrazide_parents import acylhydrazide_decision
             decision = acylhydrazide_decision(mol, Chem)

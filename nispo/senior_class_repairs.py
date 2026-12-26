@@ -36,7 +36,7 @@ _SENIOR_ATOMS = {
 }
 # Classes that `graph_senior_class` does not rank before the acids.
 _UNRANKED = ('[#6][CX3](=[OX1])[O,S][O,S]', '[NX3][CX3](=[O,S])[OX2H1]', '[*]=[NX3+,OX2+]',
-             '[P,S,As,Se,Te,Si,B]([O,S;H1])')
+             '[P,S,As,Se,Te,Si,$([B;!R])]([O,S;H1])')
 _UNLOCANTED_PARENT = re.compile(
     r'(?:acet(?:ic acid|yl|amide|onitrile|aldehyde)|formic acid|methyl(?:idene)?|(?:prop|but|pent)anedi|oxy|amino|sulfanyl)')
 _MULTIPLIER = re.compile(r'(?:bis|tris)(?=\()|(?:di|tri)(?=[a-z(])(?!azo)')
@@ -285,8 +285,13 @@ def senior_class_name(mol, Chem, name):
             or sum(a.GetFormalCharge() for a in mol.GetAtoms())):
         return ''
     senior = graph_senior_class(mol, Chem)
+    unranked = _UNRANKED
+    if _matches(mol, _SENIOR_ATOMS[ACID]) and _matches(mol, '[#6]B([OX2H1])[OX2H1]'):
+        senior, unranked = (ACID, 0), _UNRANKED[:-1]    # P-42.1 and P-42.3: carboxylic before boronic acid
+        if _matches(mol, '[P,S,As,Se,Te,Si]([O,S;H1])'):
+            return ''
     if senior is None or senior[1] or cited not in {None, (HYDRIDE, 0)} and not (
-            cited[0] in {KETONE, ALDEHYDE} and cited[1]) or senior[0] not in _SUFFIX or any(_matches(mol, q) for q in _UNRANKED):
+            cited[0] in {KETONE, ALDEHYDE} and cited[1]) or senior[0] not in _SUFFIX or any(_matches(mol, q) for q in unranked):
         return ''
     diazo = _matches(mol, '[#6;!R]=[NX2+]=[NX1-]')
     if {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - {i for row in diazo for i in row[1:]}:
@@ -317,6 +322,50 @@ _ESTER = '[CX4,c;!$(C=[O,S,N])][OX2;!R][CX3;!R;$([CX3][#6])](=[OX1])'
 _STANDARD_ESTER = re.compile(r'(?P<organyl>[^ ]+yl(?:ene)?) (?P<count>di|tri|tetra)butanoate')
 _UNSATURATED_ACID = re.compile(r'(?:\((?:\d+[EZ],?)+\)-)?[a-z]+-[\d,]+-(?:di|tri|tetra|penta|hexa)?enoate')
 _BIS = {'di': 'bis', 'tri': 'tris', 'tetra': 'tetrakis'}
+
+
+def ylidene_on_nitrogen(mol, Chem, carbon, nitrogen):
+    """P-31.1.4.2.4 and P-93.4.2.1: the ylidene prefix, with its descriptor, of C in C=N, or ''."""
+    from .branch.hetero_atoms import _imine_carbon_ylidene
+    from .parent_rules import _with_ylidene_descriptor
+    from .ring_parents import ring_branch_prefix
+    from .stereochemistry import assigned_bond_stereochemistry
+
+    ring = mol.GetAtomWithIdx(carbon).IsInRing()
+    text = (ring_branch_prefix(mol, Chem, carbon, nitrogen, None, last_resort=True)[0] if ring
+            else _imine_carbon_ylidene(mol, carbon, nitrogen))
+    if not text.endswith('ylidene'):
+        return ''
+    if mol.GetBondBetweenAtoms(carbon, nitrogen).GetStereo():
+        label = next((d for a, b, d in assigned_bond_stereochemistry(mol, Chem) if {a, b} == {carbon, nitrogen}), '')
+        if not label or re.search(r'\([0-9]+H\)-ylidene$', text):
+            return ''
+        text = _with_ylidene_descriptor(text, label)
+    return text
+
+
+def ylidene_cyanamide_name(mol, Chem, name):
+    """P-66.1.6.2 and P-41: NC-N=C is an ylidene derivative of cyanamide, senior to an imine."""
+    from .class_followups import _matches
+    from .formatting import enclose_name_unit
+
+    if 'cyano' not in name:
+        return ''
+    rows = _matches(mol, '[CX3;+0]=[NX2;+0;!R][CX2;!R]#[NX1;+0]')
+    if len(rows) != 1 or len(_matches(mol, 'C#N')) != 1 or len(Chem.GetMolFrags(mol)) != 1 or any(
+            a.GetFormalCharge() or a.GetIsotope() or a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
+        return ''
+    carbon, nitrogen = rows[0][:2]
+    cited = name_suffix_class(name)
+    if cited is not None and cited[0] <= AMIDE or cited is None and not name.endswith(('imine', 'ane', 'ene')):
+        return ''
+    if not mol.GetAtomWithIdx(carbon).IsInRing() and any(
+            n.GetAtomicNum() == 7 and n.GetIdx() != nitrogen for n in mol.GetAtomWithIdx(carbon).GetNeighbors()):
+        return ''                   # an amidine or guanidine, itself senior
+    text = ylidene_on_nitrogen(mol, Chem, carbon, nitrogen)
+    if not text:
+        return ''
+    return (text if text.isalpha() else enclose_name_unit(text)) + 'cyanamide'
 
 
 def equal_ester_name(mol, Chem, name):

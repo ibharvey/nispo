@@ -82,13 +82,15 @@ _ENDINGS = {
 }
 _GROUPS = _ENDINGS.keys() - {'yl', 'ylidene'}
 _ON_CARBON = {'acid', 'amide', 'nitrile', 'aldehyde', 'sulfonic-acid', 'sulfinic-acid', 'sulfonamide'}
-_WITH_NITROGEN = {'amide', 'sulfonamide'}
+_WITH_NITROGEN = {'amide', 'sulfonamide', 'amine', 'imine'}
 
 
 def suffix_site(mol, group, atoms):
     """(kind, ring atom, atoms of the suffix), or None when it is not a plain suffix."""
     if group.kind == 'urea':
         return _ring_nitrogen_carboxamide(mol, group, atoms)
+    if group.kind == 'hydrazide':
+        return _ring_amino_carboxamide(mol, group, atoms)
     if group.kind not in _ENDINGS or group.kind in {'yl', 'ylidene'}:
         return None
     if group.kind in _ON_CARBON:
@@ -120,10 +122,25 @@ def _plain_suffix_atoms(mol, kind, site, owned):
         if atom.GetFormalCharge() or atom.GetIsotope() or atom.IsInRing() and atom.GetAtomicNum() == 7:
             return False
         if any(n.GetIdx() not in owned and n.GetIdx() != site and n.GetAtomicNum() > 1
-               and not (kind in _WITH_NITROGEN and atom.GetAtomicNum() == 7 and n.GetAtomicNum() == 6)
+               and not (kind in _WITH_NITROGEN and atom.GetAtomicNum() == 7 and (
+                   n.GetAtomicNum() == 6 or n.GetAtomicNum() == 7 and n.IsInRing()))
                for n in atom.GetNeighbors()):
             return False  # Ester words and N-hetero groups have writers of their own.
     return True
+
+
+def _ring_amino_carboxamide(mol, group, atoms):
+    """P-66.1.1.3.1.1: C(=O)-NH-N(ring) is an amide whose nitrogen atom carries a ring, not a hydrazide."""
+    outside = [i for i in group.atoms if mol.GetAtomWithIdx(i).GetAtomicNum() == 7
+               and mol.GetAtomWithIdx(i).IsInRing()]
+    site = group.owner
+    if len(outside) != 1 or site not in atoms or group.center in atoms:
+        return None
+    owned = (frozenset(group.atoms) | {group.center}) - set(outside)
+    bond = mol.GetBondBetweenAtoms(site, group.center)
+    if bond is None or bond.GetBondTypeAsDouble() != 1 or not _plain_suffix_atoms(mol, 'amide', site, owned):
+        return None
+    return 'amide', site, owned
 
 
 def _ring_nitrogen_carboxamide(mol, group, atoms):
@@ -141,7 +158,7 @@ def _ring_nitrogen_carboxamide(mol, group, atoms):
 
 
 def _nitrogen_prefixes(mol, Chem, suffix, owned, atoms):
-    """(texts, atoms) on the nitrogen atom of the only suffix, or None."""
+    """((suffix atom or None, text) rows, atoms) on the nitrogen atoms of the suffixes, or None."""
     rows = [(i, bond.GetOtherAtomIdx(i), bond) for i in sorted(owned)
             if mol.GetAtomWithIdx(i).GetAtomicNum() == 7
             for bond in mol.GetAtomWithIdx(i).GetBonds()
@@ -149,8 +166,20 @@ def _nitrogen_prefixes(mol, Chem, suffix, owned, atoms):
                 mol.GetAtomWithIdx(i)).GetAtomicNum() > 1]
     if not rows or suffix[0][0] not in _WITH_NITROGEN:
         return (), frozenset()
-    if len(suffix) != 1:
-        return None  # Several amide suffixes need numbered N locants.
+    single = len(suffix) == 1
+    if not single and len({site for _, site in suffix}) != len(suffix):
+        return None  # Two suffixes on one atom need primes as well.
+
+    def site_of(nitrogen):
+        """P-62.2.4.1.2: the ring atom whose locant follows N."""
+        if single:
+            return None
+        near = [n for n in mol.GetAtomWithIdx(nitrogen).GetNeighbors()]
+        found = [n.GetIdx() for n in near if n.GetIdx() in atoms and any(n.GetIdx() == site for _, site in suffix)]
+        found = found or [m.GetIdx() for n in near if n.GetIdx() in owned for m in n.GetNeighbors()
+                          if m.GetIdx() in atoms]
+        return found[0]
+
     texts, used = [], set()
     for host, root, bond in rows:
         if bond.GetStereo():
@@ -159,7 +188,7 @@ def _nitrogen_prefixes(mol, Chem, suffix, owned, atoms):
         if not text or root not in members or members & (atoms | owned | used) or any(c.isspace() for c in text):
             return None
         used |= members
-        texts.append(text)
+        texts.append((site_of(host), text))
     return tuple(texts), frozenset(used)
 
 
@@ -575,7 +604,27 @@ def branch_prefix(mol, Chem, root, host):
         text, atoms = ring_branch_prefix(mol, Chem, root, host)
         if text:
             return text, atoms
-    return mapped_general_branch(mol, Chem, root, host)
+    text, atoms = mapped_general_branch(mol, Chem, root, host)
+    if not text and mol.GetAtomWithIdx(root).IsInRing():
+        return ring_branch_prefix(mol, Chem, root, host, None, last_resort=True)
+    if not text:
+        return _alkylimino_prefix(mol, root, host)
+    return text, atoms
+
+
+def _alkylimino_prefix(mol, root, host):
+    """P-62.3.1.2: (methylimino) on a ring atom, without an E/Z descriptor of its own."""
+    from .branch.functional_groups import collect_subtree
+    from .branch.hetero_atoms import _imino_prefix
+
+    bond, atom = mol.GetBondBetweenAtoms(root, host), mol.GetAtomWithIdx(root)
+    if atom.GetAtomicNum() != 7 or atom.IsInRing() or bond.GetBondTypeAsDouble() != 2 or bond.GetStereo():
+        return '', frozenset()
+    far = [n for n in atom.GetNeighbors() if n.GetIdx() != host]
+    if len(far) != 1 or far[0].GetAtomicNum() not in {6, 7}:
+        return '', frozenset()
+    text, atoms = _imino_prefix(mol, root, host), frozenset(collect_subtree(mol, root, host))
+    return (text, atoms) if text.endswith(('imino', 'hydrazinylidene')) else ('', frozenset())
 
 
 def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=None):
@@ -702,6 +751,9 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
     order = {text: prefix_alphabetization_key(text) for _, text, _ in chemistry.prefixes}
     expanded = keep(expanded, lambda r: tuple(loc for _, _, loc in sorted(
         (order[text], text, r[2][host]) for host, text, _ in chemistry.prefixes)))
+    if any(site is not None for site, _ in chemistry.nitrogen):
+        expanded = keep(expanded, lambda r: tuple(loc for _, _, loc in sorted(
+            (prefix_alphabetization_key(text), text, r[2][site]) for site, text in chemistry.nitrogen)))
     if any(a.GetIsotope() for a in mol.GetAtoms()):
         expanded = keep(expanded, lambda r: isotope_numbering_key(mol, dict(r[0].locants)))
     if len(expanded) > 1 and Chem.FindMolChiralCenters(mol, useLegacyImplementation=False) or any(
@@ -714,7 +766,8 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
             return (), ''
         atoms = skeleton.atoms
         component = MappedComponent(
-            parent, frame.locants, atoms, (*(('N', text) for text in chemistry.nitrogen),
+            parent, frame.locants, atoms, (*(('N' if site is None else f'N^{located[site]}', text)
+                                             for site, text in chemistry.nitrogen),
                                            *((located[host], text) for host, text, _ in chemistry.prefixes)),
             chemistry.embedded, systematic_parent=True, ring_frame=True,
             nitrogen_site_locants=bool(chemistry.nitrogen),

@@ -7774,11 +7774,17 @@ def _acyl_hydrazide_records(mol, Chem) -> list[tuple[str, str]]:
             in _acyl_hydrazide_function_records(mol, Chem)]
 
 
+_SUBSTITUTED_ALKYLIDENE = re.compile(
+    r"(?:\((?:\d+[RSrsEZ],?)+\)-)?\d.*[a-z)\]}](?:eth|prop|but|pent|hex|hept|oct|non|dec)ylidene")
+
+
 def _with_ylidene_descriptor(ylidene: str, descriptor: str | None) -> str:
     """P-93.5.1.4.2.1: (2E)-butan-2-ylidene; no locant where the name cites none (P-93.4.2)."""
     if not descriptor:
         return ylidene
     place = re.search(r"-(\d+)-ylidene$", ylidene)
+    if place is None and _SUBSTITUTED_ALKYLIDENE.fullmatch(ylidene):
+        place = re.match("(1)", "1")   # (1E)-2-chloropropylidene: other locants are cited
     cited = re.match(r"\((\d+[RSrsEZ](?:,\d+[RSrsEZ])*)\)-", ylidene)
     if place and cited:
         rows = {*cited.group(1).split(","), place.group(1) + descriptor}

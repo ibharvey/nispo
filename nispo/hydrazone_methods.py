@@ -309,8 +309,10 @@ def _ylidene_geometry(mol, Chem, site, yname, yloc):
     # P-93.5.1.4.2.1 gives [(2E)-butan-2-ylidene] as the ylidene-prefix
     # form. If the terminal ylidene locant is omitted from its name, P-93.4.2
     # likewise omits a descriptor locant.
-    stereo = f"({yloc}{descriptor})" if yloc != "1" else f"({descriptor})"
-    return stereo + "-" + yname
+    if yloc == "1":
+        from .parent_rules import _with_ylidene_descriptor
+        return _with_ylidene_descriptor(yname, descriptor)
+    return f"({yloc}{descriptor})-{yname}"
 
 
 def mapped_ylidene_prefix(mol, Chem, carbon, nitrogen, terminal_nitrogen=None, *, general=False):

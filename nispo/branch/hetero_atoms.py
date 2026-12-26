@@ -1494,6 +1494,16 @@ def _imino_prefix(mol, idx: int, parent_idx: int) -> str:
         if (not ligands and other.GetDegree() == 1 and other.GetTotalNumHs(includeNeighbors=True) == 2
                 and not other.GetNumRadicalElectrons() and not atom.GetNumRadicalElectrons()):
             return "hydrazinylidene"
+        if (len(ligands) == 1 and mol.GetAtomWithIdx(ligands[0]).GetAtomicNum() == 6
+                and mol.GetBondBetweenAtoms(attached, ligands[0]).GetBondTypeAsDouble() == 2
+                and not mol.GetBondBetweenAtoms(idx, parent_idx).GetStereo()):
+            # P-68.3.1.2.3.2: an azine beside a senior parent is an (ylidene)hydrazinylidene prefix.
+            from ..formatting import enclose_name_unit
+            from ..senior_class_repairs import ylidene_on_nitrogen
+
+            unit = ylidene_on_nitrogen(mol, Chem, ligands[0], attached)
+            if unit:
+                return (unit if unit.isalpha() else enclose_name_unit(unit)) + "hydrazinylidene"
         if len(ligands) == 1 and other.GetTotalNumHs() == 1:
             # P-68.3.1.2.5: when a more senior characteristic group owns
             # the parent, an N-acyl semicarbazone is expressed as a
@@ -1513,6 +1523,12 @@ def _imino_prefix(mol, idx: int, parent_idx: int) -> str:
                 from ..formatting import enclose_name_unit
                 unit = ligand if ligand.isalpha() and 'carbam' not in ligand else enclose_name_unit(ligand)
                 return unit + "hydrazinylidene"
+        if len(ligands) == 2 and all(
+                mol.GetAtomWithIdx(i).GetAtomicNum() == 6
+                and mol.GetBondBetweenAtoms(attached, i).GetBondType() == Chem.BondType.SINGLE for i in ligands):
+            amino = _nitrogen_prefix(mol, attached, idx)     # dimethylhydrazinylidene
+            if amino.endswith("amino"):
+                return amino.removesuffix("amino") + "hydrazinylidene"
     if _nitro_branch_predicate(mol, attached, idx):
         return "nitroimino" if _nitroimino_parent_site_supported(mol, parent_idx) else ""
     if mol.GetAtomWithIdx(attached).IsInRing():
@@ -1523,6 +1539,9 @@ def _imino_prefix(mol, idx: int, parent_idx: int) -> str:
             if _is_nitrile_carbon(mol, attached)
             else substituent_from_root(mol, attached, idx)
         )
+        if name.startswith(("1-methyl-", "1-ethyl-")):
+            # P-29.3.2.2: propan-2-yl, not 1-methylethyl.
+            name = branch_prefix(mol, attached, idx) or name
     if not name:
         return ""
     if (host.GetAtomicNum() == 7 and not host.IsInRing() and not atom.IsInRing()
@@ -1831,7 +1850,10 @@ def _imino_amino_prefix(mol, idx: int, parent_idx: int) -> str:
         ylidene = _imine_carbon_ylidene(mol, carbon, idx)
     if not ylidene:
         return ""
-    if (not ylidene.endswith("methylidene") or ylidene.startswith(("(E)-", "(Z)-"))
+    if ylidene.endswith((")methylidene", "]methylidene", "}methylidene")):
+        from ..ylidene_configuration import configured_ylidene_chain
+        ylidene = configured_ylidene_chain(mol, Chem, carbon, idx) or ylidene
+    if (mol.GetAtomWithIdx(carbon).IsInRing() or ylidene.startswith(("(E)-", "(Z)-"))
             or not mol.GetBondBetweenAtoms(carbon, idx).GetStereo()):
         return enclose_name_unit(ylidene) + "amino"
     # The mononuclear geometry belongs to the imine branch even when its
@@ -1843,7 +1865,9 @@ def _imino_amino_prefix(mol, idx: int, parent_idx: int) -> str:
                        if {a, b} == {carbon, idx}), None)
     if descriptor is None:
         return ""
-    text = enclose_name_unit(f"({descriptor})-{ylidene}") + "amino"
+    from ..parent_rules import _with_ylidene_descriptor
+    ylidene = _with_ylidene_descriptor(ylidene, descriptor)
+    text = enclose_name_unit(ylidene) + "amino"
     scope = frozenset(collect_subtree(mol, idx, parent_idx))
     mol_cache_dict(mol, "rendered_mapped_branch_bond_stereo")[carbon, idx, text, scope] = descriptor
     return text

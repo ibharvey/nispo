@@ -56,6 +56,7 @@ from .prefix_presentation import preferred_prefix_presentation, primed_ring_asse
 from .ring_template_presentation import locanted_fused_component_presentation
 from .biaryl_axis_names import biaryl_axis_name
 from .oxosulfur_isotopes import labelled_acid_name, labelled_oxosulfur_name
+from .bridgehead_nitrogen import without_implied_nitrogen_marks
 from .shape_stereochemistry import SHAPE, has_shape, helix_presentation, with_shape
 from .stereochemistry import (
     apply_locanted_stereochemical_prefix,
@@ -464,7 +465,7 @@ class NamingEngine:
     def name(self, mol, *, telemetry: CandidateTelemetry | None = None) -> str:
         with outermost_name() as outermost:
             if outermost:
-                mol = with_shape(mol, self._Chem)
+                mol = with_shape(without_implied_nitrogen_marks(mol, self._Chem), self._Chem)
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
         if outermost and not name:
             return self._annotated_component_name(mol)
@@ -487,7 +488,7 @@ class NamingEngine:
         state = _SelectionState()
         with outermost_name() as outermost:
             if outermost:
-                mol = with_shape(mol, self._Chem)
+                mol = with_shape(without_implied_nitrogen_marks(mol, self._Chem), self._Chem)
             source = self._Chem.Mol(mol)
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry, result_state=state))
         name = locanted_fused_component_presentation(mol, name)
@@ -680,6 +681,9 @@ class NamingEngine:
                     if (len(sites) == 1 and sites[0].kind == 'acid' and sites[0].owner >= 0
                             and recovery_graph.GetAtomWithIdx(sites[0].owner).IsInRing()):
                         mapped = mapped_principal_decision(recovery_graph, self._Chem)
+                        if mapped is not None and mapped.name.endswith('formic acid'):
+                            # P-65.1.2.2.2: the ring on the carboxy group is the parent.
+                            mapped = ring_parent_decision(recovery_graph, self._Chem, None) or mapped
                         if mapped is not None and mapped.principal_centers == {sites[0].center}:
                             return _commit_general_method(mapped, 'mapped-principal',
                                 telemetry=telemetry, result_state=result_state)
@@ -823,8 +827,14 @@ class NamingEngine:
                         result_state, 'general:senior-acid-class', 'functional-class', 'P-41/P-65.6.3.3.1',
                         'The senior acid or ester group is cited as the suffix of its own parent.')
                     return repaired
-                from .senior_class_repairs import equal_ester_name, fused_ring_name, senior_class_name
-                repaired = (fused_ring_name(recovery_graph, self._Chem, name)
+                from .ring_parents import von_baeyer_suffix_name
+                from .senior_class_repairs import (equal_ester_name, fused_ring_name, senior_class_name,
+                                                   ylidene_cyanamide_name)
+                from .senior_inorganic_esters import senior_ester_name
+                repaired = (senior_ester_name(recovery_graph, self._Chem, name)
+                            or ylidene_cyanamide_name(recovery_graph, self._Chem, name)
+                            or fused_ring_name(recovery_graph, self._Chem, name)
+                            or von_baeyer_suffix_name(recovery_graph, self._Chem, name)
                             or senior_class_name(recovery_graph, self._Chem, name)
                             or equal_ester_name(recovery_graph, self._Chem, name))
                 if repaired:
@@ -832,6 +842,9 @@ class NamingEngine:
                         result_state, 'general:senior-class', 'functional-class', 'P-41',
                         'The senior class is cited as the suffix and every other group as a prefix.')
                     return repaired
+            if not name and not depth:
+                from .senior_inorganic_esters import senior_ester_name
+                name = senior_ester_name(recovery_graph, self._Chem, name)
             if name or depth:
                 return name
             if any(bond.GetStereo() in self._axial_bond_stereo

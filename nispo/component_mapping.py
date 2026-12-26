@@ -1276,6 +1276,9 @@ def mapped_general_branch(mol, Chem, root, blocked):
     if key not in cache:
         from .modified_acid_prefixes import acyl_from_oxoalkyl
         text, atoms = _mapped_general_branch(mol, Chem, root, blocked)
+        if not text:
+            from .ylidene_configuration import configured_chain_prefix
+            text, atoms = configured_chain_prefix(mol, Chem, root, blocked)
         cache[key] = (acyl_from_oxoalkyl(mol, root, blocked, text) if text else text), atoms
     return cache[key]
 

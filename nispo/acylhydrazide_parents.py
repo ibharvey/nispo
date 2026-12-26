@@ -244,6 +244,7 @@ def _polyhydrazide_name(mol, Chem, sites, oxygen, backbone, branches):
     framework = backbone - {oxygen[c] for c in centers}
     if external:
         framework -= centers
+    single = len(sites) == 1        # P-66.3.1.2.1: N and N' need no numeral with one suffix
     suffix = multiplied_suffix(len(sites), 'carbohydrazide' if external else 'hydrazide')
     if not suffix:
         return None
@@ -265,15 +266,16 @@ def _polyhydrazide_name(mol, Chem, sites, oxygen, backbone, branches):
         if prefixes is None:
             continue
         parent = attach_suffix(hydride, suffix, sorted(positions, key=locant_key) if external else ())
-        if not external and hydride == 'ethane':
+        if not external and hydride == 'ethane' and len(sites) == 2:
             parent = 'oxalohydrazide'
         for order in grouped_site_orders(sites, positions):
             mapping = dict(base_mapping)
             for loc, group in order:
+                tag = '' if single else loc
                 for j, (c, _, n, other) in enumerate(group):
-                    mapping[n] = 'N' + "'" * (2*j) + loc
-                    mapping[other] = 'N' + "'" * (2*j + 1) + loc
-                    mapping[oxygen[c]] = 'O' + "'" * j + loc
+                    mapping[n] = 'N' + "'" * (2*j) + tag
+                    mapping[other] = 'N' + "'" * (2*j + 1) + tag
+                    mapping[oxygen[c]] = 'O' + "'" * j + tag
                     if external:
                         mapping[c] = 'C' + "'" * j + loc
             mapping = hydrogen_bindings(mol, mapping)
@@ -298,6 +300,44 @@ def _polyhydrazide_name(mol, Chem, sites, oxygen, backbone, branches):
     return None
 
 
+def _unsaturated_hydrazide(mol, Chem, pair, matches):
+    """P-66.3.1.1: the hydrazide of one acid whose chain has double or triple bonds."""
+    if len(matches) != 1:
+        return None                 # a sulfonohydrazide has two oxo atoms and no chain here
+    (oxo, center, near, far), = matches
+    if mol.GetStereoGroups() or any(a.GetFormalCharge() or a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
+        return None
+    inventory = selection_inventory(mol)
+    if (not inventory.supported or {g.center for g in inventory.principal} != {center}
+            or mol.GetAtomWithIdx(center).GetAtomicNum() != 6):
+        return None
+    branches, taken = [], set(pair)
+    for n in pair:
+        atom = mol.GetAtomWithIdx(n)
+        if atom.GetTotalValence() != 3 or atom.GetChiralTag():
+            return None
+        for bond in atom.GetBonds():
+            root = bond.GetOtherAtomIdx(n)
+            if root in pair or root == center or mol.GetAtomWithIdx(root).GetAtomicNum() == 1:
+                continue
+            if bond.GetBondTypeAsDouble() != 1 or mol.GetAtomWithIdx(root).GetAtomicNum() != 6:
+                return None
+            word, atoms = mapped_general_branch(mol, Chem, root, n)
+            if not word or atoms & taken or center in atoms:
+                return None
+            branches.append((n, word))
+            taken |= atoms
+    backbone = frozenset(range(mol.GetNumAtoms())) - taken
+    owner = [a.GetIdx() for a in mol.GetAtomWithIdx(center).GetNeighbors() if a.GetIdx() not in {oxo, near}]
+    if len(owner) != 1 or mol.GetAtomWithIdx(owner[0]).GetAtomicNum() != 6 or mol.GetAtomWithIdx(owner[0]).IsInRing():
+        return None
+    if not any(b.GetBondTypeAsDouble() in {2, 3} and not b.IsInRing()
+               and {b.GetBeginAtomIdx(), b.GetEndAtomIdx()} <= backbone - {oxo}
+               and b.GetBeginAtom().GetAtomicNum() == b.GetEndAtom().GetAtomicNum() == 6 for b in mol.GetBonds()):
+        return None
+    return _polyhydrazide_name(mol, Chem, [(center, owner[0], near, far)], {center: oxo}, backbone, branches)
+
+
 def acylhydrazide_decision(mol, Chem):
     matches = mol.GetSubstructMatches(acylhydrazide_query(Chem))
     attachments = {(c, n) for _, c, n, _ in matches}
@@ -310,7 +350,7 @@ def acylhydrazide_decision(mol, Chem):
     imidoyls = {(c, n): im for im, c, n in mol.GetSubstructMatches(amidine_query(Chem))
                 if n in pair and im not in pair and mol.GetAtomWithIdx(c).GetAtomicNum() == 6}
     if len(attachments) + len(imidoyls) < 2:
-        return None
+        return _unsaturated_hydrazide(mol, Chem, pair, matches) if len(attachments) == 1 else None
     if mol.GetStereoGroups() or any(a.GetFormalCharge() or a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
         return None
     centers = {c for c, _ in attachments}

@@ -20,6 +20,8 @@ SUBSTITUENT_VOCABULARY = {
     # OPSIN resource aliases; do not rewrite arbitrary assembled names.
     "amidino": ComponentTerm("carbamimidoyl", "not-recommended"),
     "guanyl": ComponentTerm("carbamimidoyl", "not-recommended"),
+    # P-62.2.1.1.1: the retained prefix of unsubstituted aniline.
+    "phenylamino": ComponentTerm("anilino", "general-nomenclature"),
     # P-65.2.1.5, for complete carbonyl-attached amide units.
     "carbamyl": ComponentTerm("carbamoyl", "parser-alias"),
     "methylcarbamyl": ComponentTerm("methylcarbamoyl", "parser-alias"),

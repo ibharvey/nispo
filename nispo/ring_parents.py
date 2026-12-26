@@ -16,7 +16,7 @@ import re
 from .functional_inventory import CharacteristicGroup
 from .ring_frames import Frame, Skeleton, locant_key, ranked_name, suffix_site
 from .shape_stereochemistry import has_shape
-from .ring_units import HETERO, RING_ION, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit
+from .ring_units import HETERO, RING_ION, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
 
 _MAX_ATOMS = 120
@@ -86,12 +86,13 @@ def ring_components(mol):
     return tuple(sorted(systems, key=lambda row: min(row[0])))
 
 
-def ring_system(mol, atoms, blocks):
+def ring_system(mol, atoms, blocks, last_resort=False):
     core = core_graph(mol, atoms)
     if core is None:
         return None
     cores = tuple(core_graph(mol, block) for block in blocks)
-    units = tuple(ring_unit(mol, part) for part in cores)
+    units = tuple(ring_unit(mol, part) or last_resort and len(cores) == 1 and von_baeyer_unit(part) or None
+                  for part in cores)
     if len(units) == 1 and (units[0] is None or units[0].kind == 'von-baeyer') and mol.GetNumHeavyAtoms() == len(atoms):
         units = (unnumbered_fused_unit(mol, core) or units[0],)
     if len(units) > 1:
@@ -322,12 +323,12 @@ def _alike(mol, parts, link):
     return texts[0] == texts[1]
 
 
-def _systems(mol, components):
+def _systems(mol, components, last_resort=False):
     """Each ring system read as a phane, or else as a unit or spiro system."""
     from .phane_frames import cyclic_phanes
 
     phanes = tuple(cyclic_phanes(mol, atoms) for atoms, _ in components)
-    return tuple(None if phane is not None else ring_system(mol, atoms, blocks)
+    return tuple(None if phane is not None else ring_system(mol, atoms, blocks, last_resort)
                  for phane, (atoms, blocks) in zip(phanes, components)), phanes
 
 
@@ -528,6 +529,14 @@ def _without_hydroxy_on_heterone(mol, doubled):
     return None if Chem.SanitizeMol(copy, catchErrors=True) else copy
 
 
+def _cyanoimino(mol):
+    return any(bond.GetBondTypeAsDouble() == 3 and {bond.GetBeginAtom().GetAtomicNum(), bond.GetEndAtom().GetAtomicNum()}
+               == {6, 7} and any(n.GetAtomicNum() == 7 and n.GetDegree() == 2 and not n.IsInRing()
+                                 for end in (bond.GetBeginAtom(), bond.GetEndAtom()) for n in end.GetNeighbors()
+                                 if n.GetIdx() not in (bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()))
+               for bond in mol.GetBonds())
+
+
 def principal_groups(mol, ring_atoms):
     """Principal characteristic groups, or None when they are not settled."""
     from .extended_inventory import selection_inventory
@@ -541,6 +550,8 @@ def principal_groups(mol, ring_atoms):
         if inventory.principal and all(group.kind == 'amine' and _in_hydrazine(mol, group.center, ring_atoms)
                                        for group in inventory.principal):
             return ()
+        if any(group.kind == 'imine' for group in inventory.principal) and _cyanoimino(mol):
+            return None             # P-66.1.6.2: an ylidenecyanamide
         return inventory.principal
     if doubled and (plain := _without_hydroxy_on_heterone(mol, doubled)) is not None:
         return principal_groups(plain, ring_atoms)
@@ -557,7 +568,7 @@ def principal_groups(mol, ring_atoms):
                                              (next(n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors()), i))
                          for i in sorted(thioxo))
     outer = {i for group in doubled for i in group.atoms}
-    outer |= _sulfonyl_link_atoms(mol, ring_atoms)
+    outer |= _sulfonyl_link_atoms(mol, ring_atoms) | _azine_atoms(mol, ring_atoms)
     # Without an inventory only groups that never become suffixes are safe.
     for atom in mol.GetAtoms():
         i, number = atom.GetIdx(), atom.GetAtomicNum()
@@ -574,6 +585,23 @@ def principal_groups(mol, ring_atoms):
                 continue
         return None
     return doubled
+
+
+def _azine_atoms(mol, ring_atoms):
+    """N of C=N-N=C on a ring that holds nitrogen: a prefix beside that ring (P-44.1.2.2, P-68.3.1.2.3)."""
+    found = set()
+    for bond in mol.GetBonds():
+        ends = (bond.GetBeginAtom(), bond.GetEndAtom())
+        if any(a.GetAtomicNum() != 7 or a.GetIdx() in ring_atoms or a.GetFormalCharge() or a.GetDegree() != 2
+               for a in ends) or bond.GetBondTypeAsDouble() != 1:
+            continue
+        far = [next(b for b in a.GetBonds() if b.GetIdx() != bond.GetIdx()) for a in ends]
+        carbons = [b.GetOtherAtom(a) for a, b in zip(ends, far)]
+        if all(b.GetBondTypeAsDouble() == 2 for b in far) and all(c.GetAtomicNum() == 6 for c in carbons) and any(
+                c.GetIdx() in ring_atoms and any(n.GetAtomicNum() == 7 and n.GetIdx() in ring_atoms
+                                                 for n in c.GetNeighbors()) for c in carbons):
+            found |= {a.GetIdx() for a in ends}
+    return found
 
 
 def _sulfonyl_link_atoms(mol, ring_atoms):
@@ -693,8 +721,12 @@ def _worth(mol, components):
     return False
 
 
-def ring_parent_name(mol, Chem, accept=in_scope):
-    """Name of the whole molecule on its senior ring parent, or ''."""
+def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
+    """Name of the whole molecule on its senior ring parent, or ''.
+
+    ``last_resort`` gives a system without a constructed fusion name its von
+    Baeyer name (P-23), a general name that keeps the principal group.
+    """
     if not _supported(mol) or len(Chem.GetMolFrags(mol)) != 1:
         return ''
     components = ring_components(mol)
@@ -705,7 +737,7 @@ def ring_parent_name(mol, Chem, accept=in_scope):
     if accept is in_scope and not _worth(mol, components):
         return ''
     ring_atoms = frozenset().union(*(atoms for atoms, _ in components))
-    systems, phanes = _systems(mol, components)
+    systems, phanes = _systems(mol, components, last_resort)
     ionic = any(atom.HasProp(RING_ION) for atom in mol.GetAtoms())
     groups = _groups_beside_ring_ions(mol, ring_atoms) if ionic else principal_groups(mol, ring_atoms)
     if groups is None:
@@ -723,7 +755,7 @@ def ring_parent_name(mol, Chem, accept=in_scope):
     winners = [row for row in counted if row[0] == first]
     count = -first[0]
     if groups and (not count or len(groups) - count >= count and len(groups) != count
-                  and not (has_shape(mol) and 2 * count == len(groups))):
+                  and not ((has_shape(mol) or last_resort) and 2 * count == len(groups))):
         return ''
     if any(system is None and phane is None and not any(atoms <= row[1].atoms for row in winners)
            for system, phane, (atoms, _) in zip(systems, phanes, components)):
@@ -749,6 +781,129 @@ def ring_parent_name(mol, Chem, accept=in_scope):
             return ''
         names.setdefault(rank, set()).add(name)
     return min(names[min(names)], key=lambda text: (len(text), text)) if names else ''
+
+
+# An older spelling of added hydrogen with the ending of the parent kept: indole-2(1H)-one.
+_UNSETTLED_HYDROGEN = re.compile(r'[a-z]e-[0-9]+\([0-9]+H\)-one$')
+_RING_FORMO = re.compile(r'yl[)\]}]-?form(?:onitrile|ic acid)$')
+_RING_STEM = re.compile(r's-triazol$|(?:aza|oxa|thia)cyclo(?:pent|hex|hept)(?:an|ane|-[0-9]+-ene)$')
+_CHAIN_SUFFIX = re.compile(r'(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec|cos)a?'
+                           r'(?:n|-[0-9,]+-(?:di|tri|tetra|penta)?(?:en|yn))'
+                           r'(?:-[0-9,]+-(?:di|tri)?yn)?-[0-9]+-(ol|amine)$')
+_ONE_AMINE = re.compile(r'amino.*(?:an|en|yn)(?:-[0-9]+-)?amine$|amino.*aniline$')
+_MORE_AMINES = re.compile(r'(?:di|tri|tetra)amine$')
+_GROUP_PREFIX = re.compile(r'ox[oy]|carb|amin|cyan|sulf')
+
+
+def _equal_groups_on_ring(mol):
+    """Whether one ring system holds at least half of the hydroxy or amino principal groups."""
+    from .extended_inventory import selection_inventory
+
+    inventory = selection_inventory(mol)
+    if not inventory.supported or len(inventory.principal) < 2:
+        return False
+    on_ring = [g for g in inventory.principal if mol.GetAtomWithIdx(g.center).IsInRing()
+               or g.kind == 'amine' and any(n.IsInRing() for n in mol.GetAtomWithIdx(g.center).GetNeighbors())]
+    return bool(on_ring) and 2 * len(on_ring) >= len(inventory.principal)
+
+
+def von_baeyer_suffix_name(mol, Chem, name):
+    """The von Baeyer name with the principal group as suffix when ``name`` has none, or ''.
+
+    P-31.1.4.3.4 and P-41: the principal characteristic group is a suffix of the
+    parent, whichever nomenclature names the ring system. A bridged fused system
+    whose fusion name is not constructed was given as a hydride with prefixes only.
+    """
+    from .principal_class_gate import HYDRIDE, name_suffix_class
+
+    # P-65.1.2.2.2 and P-66.5.1.1.3: a ring on the carbon atom makes it a carboxylic acid or carbonitrile.
+    unsettled = _UNSETTLED_HYDROGEN.search(name) is not None or _RING_FORMO.search(name) is not None
+    if _ONE_AMINE.search(name) and mol.GetRingInfo().NumRings() and mol.GetNumHeavyAtoms() <= 100:
+        # P-44.1.1: the parent has the maximum number of principal groups.
+        new = ring_parent_name(mol, Chem, None, last_resort=True)
+        return new if _MORE_AMINES.search(new) else ''
+    if ((chain := _CHAIN_SUFFIX.search(name)) is not None and _RING_WORD_START.search(name[:chain.start()]) is None
+            and mol.GetRingInfo().NumRings() and mol.GetNumHeavyAtoms() <= 100
+            and _equal_groups_on_ring(mol)):
+        # P-44.1.2.2: with as many principal groups on a ring, the ring is senior to the chain.
+        new = ring_parent_name(mol, Chem, None, last_resort=True)
+        return new if new.endswith((chain[1], 'aniline' if chain[1] == 'amine' else chain[1])) else ''
+    # P-22.2.1 and P-22.2.2.1.1: a retained or Hantzsch-Widman name, not a stem or a small replacement name.
+    broken = _RING_STEM.search(name) is not None
+    if not unsettled and not broken and (name_suffix_class(name) not in {None, (HYDRIDE, 0)}
+                          or name.endswith((' acid', 'ate', 'ide', 'yl'))):
+        return ''
+    if not unsettled and not broken and not _GROUP_PREFIX.search(name):
+        return ''                   # a retained natural product name covers its groups (P-101.2)
+    if not mol.GetRingInfo().NumRings() or mol.GetNumHeavyAtoms() > 100:
+        return ''
+    new = ring_parent_name(mol, Chem, None, last_resort=True)
+    if new:
+        return new if broken or name_suffix_class(new) not in {None, (HYDRIDE, 0)} else ''
+    return _ester_on_polycycle(mol, Chem)
+
+
+def _senior_ester(mol, esters):
+    """The ester whose acid is senior: on a ring, then with the longer chain (P-44.1), or None in a tie."""
+    from .class_followups import _side
+
+    rows = []
+    for group in esters:
+        if group.ligand is None or mol.GetBondBetweenAtoms(group.ligand, group.center).IsInRing():
+            return None
+        acid = _side(mol, group.center, group.ligand)
+        on_ring = group.owner >= 0 and mol.GetAtomWithIdx(group.owner).IsInRing()
+        root = next(n for n in mol.GetAtomWithIdx(group.ligand).GetNeighbors() if n.GetIdx() != group.center)
+        if len(esters) > 1 and not on_ring and any(
+                mol.GetAtomWithIdx(i).GetAtomicNum() != 6 or mol.GetAtomWithIdx(i).IsInRing()
+                for i in acid - set(group.atoms)):
+            return None
+        chain = 0 if on_ring else -len(_carbon_path(mol, group.center, acid))
+        rows.append(((not on_ring, chain, not root.IsInRing()), group))
+    rows.sort(key=lambda row: row[0])
+    return None if len(rows) > 1 and rows[0][0] == rows[1][0] else rows[0][1]
+
+
+def _carbon_path(mol, start, atoms):
+    """The longest carbon path from ``start`` in an acyclic branch."""
+    def grow(path):
+        best = path
+        for n in mol.GetAtomWithIdx(path[-1]).GetNeighbors():
+            if n.GetAtomicNum() == 6 and n.GetIdx() in atoms and n.GetIdx() not in path:
+                best = max(best, grow((*path, n.GetIdx())), key=len)
+        return best
+    return grow((start,))
+
+
+def _ester_on_polycycle(mol, Chem):
+    """P-65.6.3.3.1: the one ester whose acid or organyl part is such a ring system, or ''."""
+    from .class_followups import _ester_words, _name, _side
+    from .extended_inventory import selection_inventory
+    from .modified_acid_names import arm_text
+
+    inventory = selection_inventory(mol)
+    if not inventory.supported or {group.kind for group in inventory.principal} != {'ester'}:
+        return ''
+    group = _senior_ester(mol, inventory.principal)
+    if group is None:
+        return ''
+    link, carbon = group.ligand, group.center
+    root = next(n.GetIdx() for n in mol.GetAtomWithIdx(link).GetNeighbors() if n.GetIdx() != carbon)
+    organyl = ''
+    if mol.GetAtomWithIdx(root).IsInRing():
+        organyl, _atoms = ring_branch_prefix(mol, Chem, root, link, None, last_resort=True)
+    organyl, gone = organyl or arm_text(mol, Chem, root, link), _side(mol, root, link)
+    if not organyl or ' ' in organyl or carbon in gone:
+        return ''
+    copy = Chem.RWMol(mol)
+    copy.GetAtomWithIdx(link).SetNoImplicit(False)
+    for i in sorted(gone, reverse=True):
+        copy.RemoveAtom(i)
+    acid = copy.GetMol()
+    if Chem.SanitizeMol(acid, catchErrors=True):
+        return ''
+    words = _ester_words(ring_parent_name(acid, Chem, None, last_resort=True), organyl)
+    return words or _ester_words(_name(Chem.RWMol(acid), Chem), organyl)
 
 
 @lru_cache(maxsize=1)
@@ -840,7 +995,7 @@ def linear_phane_prefix(mol, Chem, root, blocked):
     return ring_branch_prefix(mol, Chem, root, blocked, lambda skeleton, kind: kind == 'linear-phane')
 
 
-def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope):
+def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort=False):
     """(prefix, atoms) of a substituent whose attachment atom lies in a ring parent."""
     from .branch_rules import collect_subtree
 
@@ -851,7 +1006,7 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope):
     components = tuple(row for row in ring_components(mol) if row[0] <= atoms)
     if accept is not None and not _worth(mol, components):
         return '', frozenset()
-    systems, phanes = _systems(mol, components)
+    systems, phanes = _systems(mol, components, last_resort)
     rows = [row for row in candidates(mol, systems, phanes, components) if root in row[1].atoms]
     if not rows:
         return '', frozenset()

@@ -69,11 +69,15 @@ def _without_ring_sulfonamides(mol, found):
     P-64.1.2.1 treats an acyl group on a ring nitrogen as a 'hidden amide',
     outside the amide class, and so the sulfonyl group cannot outrank others. Alone, it is left to its own writers.
     """
+    from dataclasses import replace
+
     kept = [i for i, g in enumerate(found.groups)
             if g.kind != 'sulfonamide' or not mol.GetAtomWithIdx(g.ligand).IsInRing()]
+    if found.supported and found.groups and not kept and any(
+            mol.GetAtomWithIdx(g.ligand).GetIsAromatic() for g in found.groups):
+        return replace(found, groups=(), supported=False)
     if not found.supported or not kept or len(kept) == len(found.groups):
         return found
-    from dataclasses import replace
     facts = found.source_group_facts
     return replace(found, groups=tuple(found.groups[i] for i in kept),
                    source_group_facts=(tuple(facts[i] for i in kept)
@@ -120,9 +124,9 @@ def _beside_chalcogen_amide(mol):
                  *mol.GetSubstructMatches(chalcogen_lactam_query(Chem)))}
     if not sites or any(mol.GetAtomWithIdx(i).GetIsotope() for i in sites.values()):
         return None
-    if any(sum(n.GetAtomicNum() in _CHALCOGENS for n in mol.GetAtomWithIdx(carbon).GetNeighbors()) != 1
-           for carbon in sites):
-        return None  # A dithiocarbamate is an ester, not an amide.
+    if any(sum(n.GetAtomicNum() in _CHALCOGENS and not (n.IsInRing() and mol.GetAtomWithIdx(carbon).IsInRing())
+               for n in mol.GetAtomWithIdx(carbon).GetNeighbors()) != 1 for carbon in sites):
+        return None  # A dithiocarbamate is an ester, not an amide; a ring sulfur atom belongs to the heterocycle.
     copy = Chem.RWMol(mol)
     for chalcogen in sites.values():
         copy.GetAtomWithIdx(chalcogen).SetAtomicNum(8)
@@ -196,6 +200,12 @@ def _bare_hydride_atom(atom):
     same = [n for n in neighbors if n.GetAtomicNum() == number]
     return bool(same) and (number == 15 or len(same) > 1 or any(
         m.GetAtomicNum() == number and m.GetIdx() != atom.GetIdx() for m in same[0].GetNeighbors()))
+
+
+def sulfoxide(atom):
+    """P-65.3.2.2.2: an acyclic sulfoxide is always a prefix, which cites its own configuration."""
+    bonds = [(b.GetOtherAtom(atom).GetAtomicNum(), b.GetBondTypeAsDouble()) for b in atom.GetBonds()]
+    return atom.GetAtomicNum() == 16 and not atom.IsInRing() and sorted(bonds) == [(6, 1.0), (6, 1.0), (8, 2.0)]
 
 
 def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subordinate_heterones=None):
@@ -314,7 +324,7 @@ def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subor
             atom.IsInRing()
             or atom.GetFormalCharge()
             or atom.GetIsotope()
-            or int(atom.GetChiralTag())
+            or int(atom.GetChiralTag()) and not sulfoxide(atom)
         ):
             return (), set(), set(), False
         neighbors = tuple(atom.GetNeighbors())
@@ -379,6 +389,17 @@ def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subor
                             and not a.GetFormalCharge()
                             for a in neighbors if a.GetIdx() != carbon[0])):
                 continue  # Carbon-bound pentafluorosulfanyl is cited as a prefix.
+            azole = [i for i in nitrogen if mol.GetAtomWithIdx(i).GetIsAromatic() and any(
+                a.GetAtomicNum() == 7 and a.GetIsAromatic() for a in mol.GetAtomWithIdx(i).GetNeighbors())]
+            if len(azole) == 1 and len(double_o) == len(nitrogen) == 2 and len(neighbors) == 4:
+                amino = mol.GetAtomWithIdx(next(i for i in nitrogen if i != azole[0]))
+                if not amino.IsInRing() and all(b.GetBondTypeAsDouble() == 1 for b in amino.GetBonds()) and all(
+                        n.GetAtomicNum() in {1, 6} or n.GetIdx() == idx for n in amino.GetNeighbors()):
+                    # P-66.1.1.1.1.3: 1H-1,2,4-triazole-1-sulfonamide.
+                    groups.append(CharacteristicGroup(
+                        "sulfonamide", idx, (idx, *double_o, amino.GetIdx()), azole[0], amino.GetIdx()))
+                    used_n.add(amino.GetIdx())
+                    continue
             if (len(double_o) == len(nitrogen) == 2 and len(neighbors) == 4
                     and all(mol.GetAtomWithIdx(i).GetDegree() == 1
                             and not mol.GetAtomWithIdx(i).GetFormalCharge() for i in double_o)
@@ -441,6 +462,11 @@ def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subor
                                 "sulfonamide", idx, (idx, *double_o, guanidine.imino), carbon[0], guanidine.imino))
                             used_n.update((guanidine.imino, *guanidine.amino))
                             continue
+                        if mol.GetAtomWithIdx(nitrogen[0]).GetIsAromatic():
+                            # P-64.1.2.1: on an azole nitrogen, a sulfonyl prefix beside another group.
+                            groups.append(CharacteristicGroup(
+                                "sulfonamide", idx, (idx, *double_o, nitrogen[0]), carbon[0], nitrogen[0]))
+                            continue
                     return (), set(), set(), False
                 n_atom = mol.GetAtomWithIdx(nitrogen[0])
                 n_nitroso = [a for a in n_atom.GetNeighbors()
@@ -450,7 +476,7 @@ def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subor
                     from .hydrazide_components import recognize_hydrazides
                     site = next((site for site in recognize_hydrazides(mol)
                                  if site.center == idx), None)
-                    if site is None:
+                    if site is None and not n_atom.IsInRing():
                         return (), set(), set(), False
                     groups.append(CharacteristicGroup(
                         "hydrazide", idx, site.atoms, carbon[0], nitrogen[0],

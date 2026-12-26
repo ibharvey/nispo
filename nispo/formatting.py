@@ -473,7 +473,8 @@ def prefix_alphabetization_key(name: str) -> tuple:
     text = re.sub(r"(?<=\d)H(?=-)", "", text)
     text = re.sub(r"(?<![A-Za-z])(?:[HNOSP][0-9'^]*,)*[HNOSP](?:[0-9'^]*)-(?=[([{a-z])", "", text)
     text = re.sub(r"(?<![a-z])(?:tert|sec|t|as|s)-", "", text)
-    letters = re.sub(r"[^a-zA-Z]", "", text).lower()
+    # The letter of a fusion locant such as 8a is no letter of the name.
+    letters = re.sub(r"[^a-zA-Z]", "", re.sub(r"(?<=\d)[a-z]{1,2}(?=[-,'′)])", "", text)).lower()
     locants = tuple(int(loc) for loc in re.findall(r"\d+", text))
     # P-14.5.2: amino(methyl)silyl goes before (aminomethyl)silyl.
     order = _configuration_order(name)

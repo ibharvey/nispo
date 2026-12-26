@@ -1,0 +1,93 @@
+"""Esters of carbonic, carbamic, sulfonic and sulfuric acid beside junior groups.
+
+P-41 ranks every ester (class 9) before amides, ketones, hydroxy compounds and
+all hydrides, whatever its acid. The general routes knew carboxylic esters, and
+gave a carbonate or sulfonate on a ring with another group as a prefix.
+Functional class names follow P-65.6.3.2.1 and P-65.6.3.3.1.
+"""
+from __future__ import annotations
+
+_CARBONATE = '[#6;!$([CX3]=[O,S,N])][OX2;!R][CX3;!R](=[OX1])[OX2;!R][#6;!$([CX3]=[O,S,N])]'
+_SULFONATE = '[#6;!$([CX3]=[O,S,N])][OX2;!R][SX4;!R](=[OX1])(=[OX1])[#6]'
+_SULFATE = '[#6,#7;!$([CX3]=[O,S,N])][OX2;!R][SX4](=[OX1])(=[OX1])[OX2H1]'
+_CARBAMATE = '[#6;!$([CX3]=[O,S,N])][OX2;!R][CX3;!R](=[OX1])[NX3;!R]([#6;!$([CX3]=[O,S,N])])[SX2]'
+# Centres of every acid, ester and anhydride outside a ring.
+_ACID_CENTRES = ('[CX3;!R](=[O,S,Se,Te,N])[O,S,Se,Te;!$([OX1,SX1])]', '[CX3](=[O,S,Se,Te,N])[O,S,Se,Te;H1,-]',
+                 '[S,Se,Te,P,As,Sb;!R](=[O,S,N])[O,S,N]', '[B,Si,Ge][O,S]', '[P,As,Sb][O,S]',
+                 '[N+](=O)([O-])[O,S]', '[S,Se,Te;!R](=[O,S])[O,S;H1,-]')
+
+
+def senior_ester_name(mol, Chem, name):
+    """The functional class name of the one ester that ``name`` cites as a prefix, or ''."""
+    from .class_followups import _matches
+    from .modified_acid_names import _nitro_only
+
+    if ' ' in name or mol.GetNumHeavyAtoms() > 90 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1:
+        return ''
+    if any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms()) or not _nitro_only(mol):
+        return ''
+    writers = ((_CARBONATE, _carbonate), (_SULFONATE, _sulfonate), (_SULFATE, _sulfate), (_CARBAMATE, _carbamate))
+    found = [(row, writer) for query, writer in writers for row in _matches(mol, query)]
+    if not found:
+        return ''
+    centres = {row[0] for query in _ACID_CENTRES for row in _matches(mol, query)}
+    row, writer = found[0]
+    if centres != {row[2]}:
+        return ''
+    return writer(mol, Chem, row)
+
+
+def _arm(mol, Chem, root, link):
+    """An organyl prefix whose text cites every configuration of the arm, or ''."""
+    from .branch_rules import collect_subtree
+    from .component_mapping import _general_branch_stereo_is_cited
+    from .modified_acid_names import arm_text
+    from .ring_parents import ring_branch_prefix
+
+    atoms = frozenset(collect_subtree(mol, root, link))
+    if link in atoms:
+        return ''
+    texts = [arm_text(mol, Chem, root, link)]
+    if mol.GetAtomWithIdx(root).IsInRing():
+        texts.append(ring_branch_prefix(mol, Chem, root, link, None, last_resort=True)[0])
+    return next((text for text in texts if text and ' ' not in text
+                 and _general_branch_stereo_is_cited(mol, Chem, atoms, text)), '')
+
+
+def _carbonate(mol, Chem, row):
+    from .formatting import prefix_alphabetization_key
+
+    one, two = _arm(mol, Chem, row[0], row[1]), _arm(mol, Chem, row[5], row[4])
+    if not one or not two:
+        return ''
+    if one == two:
+        from .formatting import enclose_name_unit
+
+        return ('di' + one if one.isalpha() else 'bis' + enclose_name_unit(one)) + ' carbonate'
+    return ' '.join(sorted((one, two), key=prefix_alphabetization_key)) + ' carbonate'
+
+
+def _sulfonate(mol, Chem, row):
+    from .class_followups import _name, _side
+
+    organyl, gone = _arm(mol, Chem, row[0], row[1]), _side(mol, row[0], row[1])
+    if not organyl:
+        return ''
+    copy = Chem.RWMol(mol)
+    copy.GetAtomWithIdx(row[1]).SetNoImplicit(False)
+    acid = _name(copy, Chem, gone)
+    return f"{organyl} {acid.removesuffix('ic acid')}ate" if acid.endswith('sulfonic acid') else ''
+
+
+def _sulfate(mol, Chem, row):
+    organyl = _arm(mol, Chem, row[0], row[1])
+    return f'{organyl} hydrogen sulfate' if organyl else ''
+
+
+def _carbamate(mol, Chem, row):
+    from .formatting import format_prefixes
+
+    organyl, arms = _arm(mol, Chem, row[0], row[1]), [_arm(mol, Chem, i, row[4]) for i in row[5:7]]
+    if not organyl or not all(arms):
+        return ''
+    return f"{organyl} {format_prefixes([('N', text) for text in arms], hierarchical_enclosures=True)}carbamate"

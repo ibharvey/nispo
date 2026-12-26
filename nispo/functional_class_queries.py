@@ -16,7 +16,7 @@ def chalcogen_amide_query(Chem):
 @lru_cache(maxsize=1)
 def chalcogen_lactam_query(Chem):
     """Ring N-C(=X) of a saturated thiolactam or cyclic thiourea and their Se and Te analogues."""
-    return Chem.MolFromSmarts('[#16,#34,#52;X1;+0]=[C;R;+0]-[NX3;R;+0]')
+    return Chem.MolFromSmarts('[#16,#34,#52;X1;+0]=[#6;R;+0]:,-[#7X3;R;+0]')
 
 
 @lru_cache(maxsize=1)

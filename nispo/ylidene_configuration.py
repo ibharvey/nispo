@@ -7,10 +7,15 @@ chain that holds the double bond.
 """
 from __future__ import annotations
 
+import re
+
+# A descriptor right after a prefix belongs to a unit that lacks its enclosing marks.
+_OPEN_UNIT = re.compile(r"[a-z)\]}]\((?:[0-9]+[a-z]?'*)?[RSrsEZ](?:,(?:[0-9]+[a-z]?'*)?[RSrsEZ])*\)-")
+
 
 def configured_ylidene(mol, Chem, root, blocked, atoms):
     """The prefix text and atoms, with the bond descriptor left to the parent."""
-    from .component_mapping import _general_branch_stereo_is_cited, _record_branch_ring_atoms
+    from .component_mapping import _general_branch_stereo_is_cited
     from .molecule_cache import mol_cache_dict
     from .parent_rules import _simple_or_branch_prefix
 
@@ -20,7 +25,13 @@ def configured_ylidene(mol, Chem, root, blocked, atoms):
     if any(int(mol.GetAtomWithIdx(i).GetChiralTag()) for i in atoms) or any(
             bond.GetStereo() and {bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()} <= atoms for bond in mol.GetBonds()):
         if mol.GetAtomWithIdx(root).IsInRing():
-            return '', frozenset()      # that ring writer cites the shared bond itself
+            text = _ring_ylidene(mol, Chem, root, blocked)
+            if (not text.rstrip(')]}').endswith('ylidene')
+                    or not _general_branch_stereo_is_cited(mol, Chem, atoms, text)):
+                return '', frozenset()
+            mol_cache_dict(mol, 'exocyclic_parent_bond_stereo')[(root, blocked, text, atoms)] = label
+            _record_ring_atoms(mol, Chem, root, blocked, text, atoms)
+            return text, atoms
         from .branch.carbon import _terminal_locanted_acyclic_substituent_chain_prefix
         from .configured_parent_choice import without_configuration
 
@@ -28,15 +39,169 @@ def configured_ylidene(mol, Chem, root, blocked, atoms):
         texts = (_terminal_locanted_acyclic_substituent_chain_prefix(mol, root, blocked, attachment_order=2),
                  _simple_or_branch_prefix(mol, root, blocked))
         text = next((text for text in texts if text and without_configuration(text) == plain
+                     and not _OPEN_UNIT.search(text)
                      and _general_branch_stereo_is_cited(mol, Chem, atoms, text)), '')
+        text = text or _configured_chain(mol, Chem, root, blocked, atoms, plain)
     else:
         text = _plain_prefix(mol, Chem, root, blocked)
     if not text or not text.rstrip(')]}').endswith('ylidene'):
         return '', frozenset()
     mol_cache_dict(mol, 'exocyclic_parent_bond_stereo')[(root, blocked, text, atoms)] = label
+    _record_ring_atoms(mol, Chem, root, blocked, text, atoms)
+    return text, atoms
+
+
+_STEMS = {1: 'meth', 2: 'eth', 3: 'prop', 4: 'but', 5: 'pent', 6: 'hex', 7: 'hept', 8: 'oct', 9: 'non', 10: 'dec'}
+
+
+def _configured_chain(mol, Chem, root, blocked, atoms, plain):
+    """An alkyl or alkylidene chain through ``root`` whose units and branches are configured, or ''.
+
+    The parts come from the configured graph. The text counts only if it is the
+    prefix of the constitution, so the choice of chain and locants is not made here.
+    """
+    from .branch_rules import collect_subtree
+    from .component_mapping import _general_branch_stereo_is_cited, mapped_general_branch
+    from .configured_parent_choice import without_configuration
+    from .formatting import format_prefixes
+    from .stereochemistry import _indexed_bond_stereochemistry, assigned_atom_stereochemistry
+
+    def order(i, j):
+        return mol.GetBondBetweenAtoms(i, j).GetBondTypeAsDouble()
+
+    def paths(path):
+        yield path
+        for atom in mol.GetAtomWithIdx(path[-1]).GetNeighbors():
+            i = atom.GetIdx()
+            if (atom.GetAtomicNum() == 6 and not atom.IsInRing() and i != blocked and i not in path
+                    and len(path) < len(_STEMS) and order(path[-1], i) in {1, 2}):
+                yield from paths((*path, i))
+
+    if not plain or len(atoms) > 60:
+        return ''
+    centres = dict(assigned_atom_stereochemistry(mol, Chem, atom_order='idx', include_pseudo=True))
+    bonds = {frozenset((a, b)): label for a, b, label in _indexed_bond_stereochemistry(mol, Chem)}
+    wanted, single = _bare_enclosures(plain), order(root, blocked) == 1
+    for path in _through(root, paths) if single else paths((root,)):
+        place, rows, units = {i: n for n, i in enumerate(path, 1)}, [], []
+        units += [(n, centres[i]) for i, n in place.items() if i in centres]
+        for i, n in place.items():
+            for atom in mol.GetAtomWithIdx(i).GetNeighbors():
+                j = atom.GetIdx()
+                label = bonds.get(frozenset((i, j)))
+                if j == blocked or j in place:
+                    if label and j in place and j > i:
+                        units.append((min(n, place[j]), label))
+                    continue
+                if atom.GetAtomicNum() == 1:
+                    continue
+                if order(i, j) == 2 and atom.IsInRing():
+                    text = _ring_ylidene(mol, Chem, j, i)
+                else:
+                    text, _owned = mapped_general_branch(mol, Chem, j, i)
+                if not text:
+                    break
+                if label:
+                    units.append((n, label))
+                rows.append((str(n), text))
+            else:
+                continue
+            break
+        else:
+            enes = [n for n in range(1, len(path)) if order(path[n - 1], path[n]) == 2]
+            stem, free = _STEMS[len(path)], place[root]
+            ending = 'yl' if single else 'ylidene'
+            if enes:
+                multiple = {1: '', 2: 'a', 3: 'a'}.get(len(enes))
+                if multiple is None:
+                    continue
+                stem += (multiple + '-' + ','.join(map(str, enes)) + '-' + {1: '', 2: 'di', 3: 'tri'}[len(enes)]
+                         + f'en-{free}-{ending}')
+            else:
+                stem += ending if free == 1 else f'an-{free}-{ending}'
+            if len(path) == 1:
+                rows = [('', text) for _loc, text in rows]
+            prefixes = format_prefixes(rows, omit_locants=len(path) == 1, hierarchical_enclosures=True,
+                                       separate_unlocanted=len(path) == 1)
+            text = prefixes + stem
+            if _bare_enclosures(without_configuration(text)) != wanted:
+                continue
+            if units:
+                cited = ','.join(('' if len(path) == 1 else str(n)) + label for n, label in sorted(units))
+                text = f'({cited})-{text}'
+            if _general_branch_stereo_is_cited(mol, Chem, atoms, text):
+                return text
+    return ''
+
+
+def _ring_ylidene(mol, Chem, root, blocked):
+    """A ring on a chain atom; the chain cites the bond that joins them."""
+    from .branch_rules import collect_subtree
+    from .configured_parent_choice import without_configuration
+    from .mapped_ring_parents import rooted_prefix
+    from .parent_rules import _simple_or_branch_prefix
+
+    text, _owned = rooted_prefix(mol, Chem, root, blocked, frozenset(collect_subtree(mol, root, blocked)),
+                                 shared_bond_cited=True)
+    if text:
+        return text
+    plain, copy = _plain_prefix(mol, Chem, root, blocked), Chem.Mol(mol)
+    copy.GetBondBetweenAtoms(root, blocked).SetStereo(Chem.BondStereo.STEREONONE)
+    text = _simple_or_branch_prefix(copy, root, blocked)
+    same = text and _bare_enclosures(without_configuration(text)) == _bare_enclosures(plain)
+    return text if same else plain
+
+
+def _through(root, paths):
+    """Every chain that holds ``root``, in both directions."""
+    rays = list(paths((root,)))
+    for one in rays:
+        for two in rays:
+            if not set(one[1:]) & set(two[1:]) and len(one) + len(two) - 1 <= len(_STEMS):
+                yield (*reversed(one), *two[1:])
+
+
+def configured_chain_prefix(mol, Chem, root, blocked):
+    """(prefix, atoms) of a configured alkyl branch that no other writer cites in full."""
+    from .branch_rules import collect_subtree
+    from .component_mapping import mapped_general_branch
+
+    atoms, bond = frozenset(collect_subtree(mol, root, blocked)), mol.GetBondBetweenAtoms(root, blocked)
+    atom = mol.GetAtomWithIdx(root)
+    if (blocked in atoms or bond.GetBondTypeAsDouble() != 1 or atom.GetAtomicNum() != 6 or atom.IsInRing()
+            or not _ordinary(mol, atoms) or not any(b.GetStereo() and b.GetBeginAtomIdx() in atoms
+                                                   and b.GetEndAtomIdx() in atoms for b in mol.GetBonds())):
+        return '', frozenset()
+    flat = Chem.Mol(mol)
+    Chem.RemoveStereochemistry(flat)
+    text = _configured_chain(mol, Chem, root, blocked, atoms, mapped_general_branch(flat, Chem, root, blocked)[0])
+    if text:
+        _record_ring_atoms(mol, Chem, root, blocked, text, atoms)
+    return text, atoms if text else frozenset()
+
+
+def configured_ylidene_chain(mol, Chem, root, blocked):
+    """The configured alkylidene prefix through ``root`` without the bond to ``blocked``, or ''."""
+    from .branch.hetero_atoms import _imine_carbon_ylidene
+    from .branch_rules import collect_subtree
+
+    atoms = frozenset(collect_subtree(mol, root, blocked))
+    if blocked in atoms or not _ordinary(mol, atoms):
+        return ''
+    flat = Chem.Mol(mol)
+    Chem.RemoveStereochemistry(flat)
+    return _configured_chain(mol, Chem, root, blocked, atoms, _imine_carbon_ylidene(flat, root, blocked))
+
+
+def _record_ring_atoms(mol, Chem, root, blocked, text, atoms):
+    from .component_mapping import _record_branch_ring_atoms
+
     _record_branch_ring_atoms(mol, Chem, root, blocked, text, atoms,
                               (i for i in atoms if mol.GetAtomWithIdx(i).IsInRing()))
-    return text, atoms
+
+
+def _bare_enclosures(text):
+    return text.translate(str.maketrans('', '', '()[]{}')).replace('-1-ylidene', 'ylidene').replace('anylidene', 'ylidene')
 
 
 def _plain_prefix(mol, Chem, root, blocked):
@@ -52,7 +217,7 @@ def shared_bond_label(mol, Chem, root, blocked):
     from .stereochemistry import _indexed_bond_stereochemistry
 
     ends = mol.GetAtomWithIdx(root), mol.GetAtomWithIdx(blocked)
-    if any(atom.GetAtomicNum() != 6 for atom in ends) or ends[1].IsInRing():
+    if any(atom.GetAtomicNum() != 6 for atom in ends) or all(atom.IsInRing() for atom in ends):
         return ''
     return next((d for a, b, d in _indexed_bond_stereochemistry(mol, Chem)
                  if {a, b} == {root, blocked} and d in {'E', 'Z'}), '')
