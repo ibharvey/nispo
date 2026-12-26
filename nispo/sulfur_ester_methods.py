@@ -969,7 +969,6 @@ def _ordinary_valence(mol, Chem, site) -> bool:
         sulfur = mol.GetAtomWithIdx(site.center)
         expected_s_valence = 6 if site.oxidation == 2 else 4
         if (sulfur.GetFormalCharge() != 0 or sulfur.GetNumRadicalElectrons()
-                or sulfur.GetValence(Chem.ValenceType.EXPLICIT) != expected_s_valence
                 or sulfur.GetTotalValence() != expected_s_valence
                 or sulfur.GetTotalNumHs(includeNeighbors=True) != 0):
             return False
@@ -977,7 +976,6 @@ def _ordinary_valence(mol, Chem, site) -> bool:
             oxygen = mol.GetAtomWithIdx(idx)
             if (oxygen.GetAtomicNum() != 8 or oxygen.GetFormalCharge() != 0
                     or oxygen.GetNumRadicalElectrons()
-                    or oxygen.GetValence(Chem.ValenceType.EXPLICIT) != 2
                     or oxygen.GetTotalValence() != 2
                     or oxygen.GetTotalNumHs(includeNeighbors=True) != 0):
                 return False
