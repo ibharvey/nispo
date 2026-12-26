@@ -512,6 +512,16 @@ def _related_name_routes(mol, Chem, numbers):
         decision = replacement_chain_diester_decision(mol, Chem)
         if decision is not None:
             return decision
+    if numbers[7] and numbers[16] and numbers[8] >= 2:
+        from .ring_nitrogen_sulfonyl import ring_nitrogen_sulfonyl_decision
+        decision = ring_nitrogen_sulfonyl_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[7] >= 3 and numbers[6] >= 3:
+        from .carbonic_amide_multiples import carbonic_amide_multiple_decision
+        decision = carbonic_amide_multiple_decision(mol, Chem)
+        if decision is not None:
+            return decision
     if numbers[7] >= 2 and numbers[6]:
         from .carbonic_nitrogen_names import carbonic_nitrogen_decision
         decision = carbonic_nitrogen_decision(mol, Chem)

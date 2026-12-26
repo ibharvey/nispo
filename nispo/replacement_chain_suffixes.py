@@ -28,6 +28,10 @@ def terminal_chain_name(mol, Chem, _numbers):
         found = _terminal(mol, atom)
         if found:
             ends.setdefault(found[0], []).append((atom.GetIdx(), *found[1:]))
+    if 0 not in ends:
+        name = _substituted_diamide(mol, Chem, 8) or 2 not in ends and _substituted_diamide(mol, Chem, 7)
+        if name:
+            return name
     if not ends or polycarbonic_decision(mol, Chem) is not None:
         return ''
     rank = min(ends)
@@ -68,6 +72,57 @@ def terminal_chain_name(mol, Chem, _numbers):
         head, _dash, tail = name.rpartition('-' + ending)
         name = head.rpartition('-')[0] + ending + tail
     return name
+
+
+def _substituted_diamide(mol, Chem, element):
+    """P-66.1.1.3.1/P-66.4.1.4.1: amide or imidamide groups at both chain ends, substituted on nitrogen.
+
+    ``element`` is the doubly bonded atom, oxygen or nitrogen.
+    """
+    rank, word = {8: (2, 'carboxamide'), 7: (3, 'carboximidamide')}[element]
+    centres = {}
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() != 6 or atom.IsInRing() or atom.GetDegree() != 3:
+            continue
+        imino = [n for n in atom.GetNeighbors() if n.GetAtomicNum() == element and n.GetDegree() == 1
+                 and mol.GetBondBetweenAtoms(n.GetIdx(), atom.GetIdx()).GetBondTypeAsDouble() == 2]
+        amino = [n for n in atom.GetNeighbors() if n.GetAtomicNum() == 7 and n.GetTotalValence() == 3
+                 and mol.GetBondBetweenAtoms(n.GetIdx(), atom.GetIdx()).GetBondTypeAsDouble() == 1]
+        if len(imino) == 1 and len(amino) == 2:
+            centres[atom.GetIdx()] = imino[0].GetIdx(), {n.GetIdx() for n in amino}
+    if not 2 <= len(centres) <= 6 or _senior_elsewhere(mol, rank):
+        return ''
+    paths = [Chem.GetShortestPath(mol, a, b) for a in centres for b in centres if a < b]
+    paths = [p for p in paths if not any(mol.GetAtomWithIdx(i).IsInRing() for i in p)
+             and all(mol.GetAtomWithIdx(i).GetAtomicNum() in _CHAIN for i in p) and centres.keys() <= set(p)]
+    if len(paths) != 1 or _units(mol, paths[0]) < 4:
+        return ''
+    path, groups, arms = paths[0], [], 0
+    for end, inner in ((path[0], path[1]), (path[-1], path[-2])):
+        imino, amino = centres[end]
+        if inner not in amino:
+            return ''
+        nitrogen = mol.GetAtomWithIdx(next(iter(amino - {inner})))
+        beyond = [n for n in nitrogen.GetNeighbors() if n.GetIdx() != end]
+        if nitrogen.IsInRing() or any(n.GetAtomicNum() != 6 or mol.GetBondBetweenAtoms(
+                n.GetIdx(), nitrogen.GetIdx()).GetBondTypeAsDouble() != 1 for n in beyond):
+            return ''
+        arms += len(beyond)
+        groups.append(Group((rank, 0), word, inner, frozenset({end, imino, nitrogen.GetIdx()}),
+                            (nitrogen.GetIdx(),)))
+    if not arms:
+        return ''
+    rows = [_render(mol, Chem, way, _ordered(way, groups), []) for way in (path, path[::-1])]
+    if None in rows:
+        return ''
+    if element == 8:
+        return min(rows)[1]
+    head, _dash, tail = min(rows)[1].rpartition('-diimidamide')
+    return head.rpartition('-')[0] + 'diimidamide' + tail
+
+
+def _ordered(way, groups):
+    return groups if groups[0].site == way[1] else groups[::-1]
 
 
 def _terminal(mol, atom):

@@ -238,8 +238,11 @@ def _render(mol, Chem, path, groups, cations):
             return None
     names = {}
     for g in groups:
+        # A terminal suffix carries the locant of its own carbon atom at the chain end.
+        place = next((locants[i] for i in g.atoms if i in locants), locants[g.site]) if (
+            g.word in _TERMINAL) else locants[g.site]
         for i in g.nitrogens:
-            names[i] = 'N' if count == 1 else f'N^{locants[g.site]}'
+            names[i] = 'N' if count == 1 else f'N^{place}'
     prefixes = []
     for i in sorted(owned):
         for n in mol.GetAtomWithIdx(i).GetNeighbors():

@@ -67,6 +67,17 @@ FAMILIES = {
     "acylsulfonamides-on-ring-nitrogen": ("CCC(=O)NS(=O)(=O)N1CCCC1", "O=C(NS(=O)(=O)N1CCOCC1)c1ccccc1",
                                           "CC(=O)N(C)S(=O)(=O)N1CCCCC1", "CC(=O)NS(=O)(=O)N1CCN(C)CC1"),
     "ethynyl-prefixes": ("C#CC1CCCCC1CC", "OC(=O)c1cc(C#C)cc(C#C)c1", "CCC(=O)Nc1ccc(C#C)cc1", "CC(=O)N(C#C)c1ccccc1"),
+    "linked-ureas-and-guanidines": ("NC(=O)NCCCNC(N)=O", "CCNC(=O)NCCCNC(=O)NCC", "NC(=S)NCC(C)NC(N)=S", "NC(=N)NCCCNC(N)=N",
+                                    "CCNC(=N)NCCOCCNC(=N)NCC", "CNC(=O)Nc1ccc(cc1)NC(=O)NC"),
+    "condensed-guanidines-on-rings-and-chains": (
+        "NC(=N)NC(=N)N1CCCCC1", "NC(=O)NC(=O)N1CCCC1", "OC(=O)CCNC(=N)NC(N)=N", "OCCCNC(=N)NC(N)=N",
+        "N=C(NCCCCNC(=N)NC(=N)Nc1ccccc1)NC(=N)Nc1ccccc1", "CNC(=O)NC(=O)NCCCCNC(=O)NC(=O)NC"),
+    "sulfonyl-on-any-ring-nitrogen": (
+        "CCNS(=O)(=O)n1cccn1", "CCC(=O)NS(=O)(=O)n1cccc1", "NNS(=O)(=O)N1CCOCC1", "CC(=O)NNS(=O)(=O)n1cccc1",
+        "NC(=O)NS(=O)(=O)N1CCOCC1", "NS(=O)(=O)N1CCc2ccccc2C1", "Nc1ccc(cc1)S(=O)(=O)n1cccn1", "CCS(=O)(=O)n1ccc2ccccc21"),
+    "cyclopentanaphthalenes": ("OCCC1CCC2C1CCC1CC(O)CCC12", "OCC1CCC2CC3CC(O)CCC3CC12", "NCc1ccc2c(ccc3c2CCC3)c1"),
+    "mandelanilides-and-benzimidazolethiones": ("CCC(=O)NC(C(=O)Nc1ccccc1)c1ccccc1", "OC(C(=O)Nc1ccccc1)C1CCC1",
+                                                "CNC(=O)c1ccc2[nH]c(=S)[nH]c2c1"),
     "repeated-azoles": ("O=C(O)C(n1cccn1)n1cccn1", "S=C(n1cccc1)n1cccc1", "OC(c1c[nH]cn1)c1c[nH]cn1"),
 }
 

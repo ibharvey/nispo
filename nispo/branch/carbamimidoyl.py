@@ -59,6 +59,7 @@ def carbamimidoyl_prefix(mol, Chem, root, host):
     imino = [a for a in others if mol.GetBondBetweenAtoms(root, a.GetIdx()).GetBondTypeAsDouble() == 2]
     if len(amino) != 1 or len(imino) != 1:
         return ""
+    from ..branch_rules import collect_subtree
     from ..phosphorus_ester_methods import _carbon_component
     from ..component_mapping import mapped_branch
     from ..formatting import format_prefixes
@@ -85,6 +86,14 @@ def carbamimidoyl_prefix(mol, Chem, root, host):
                 owned.add(idx)
                 prefixes.append((locant, "hydroxy"))
                 continue
+            nested = carbamimidoyl_prefix(mol, Chem, idx, nitrogen.GetIdx()) if locant == "N" else ""
+            if nested and not nested.startswith("("):
+                atoms = frozenset(collect_subtree(mol, idx, nitrogen.GetIdx()))
+                if atoms & owned:
+                    return ""
+                owned.update(atoms)
+                prefixes.append((locant, nested))
+                continue
             atoms = _carbon_component(mol, idx, nitrogen.GetIdx())
             if atoms is None or atoms & owned:
                 return ""
@@ -93,7 +102,8 @@ def carbamimidoyl_prefix(mol, Chem, root, host):
                 return ""
             owned.update(atoms)
             prefixes.append((locant, text))
-    text = format_prefixes(prefixes)
+    text = format_prefixes(prefixes, hierarchical_enclosures=any(
+        prefix.endswith("carbamimidoyl") for _, prefix in prefixes))
     text += "carbamimidoyl"
     from ..stereochemistry import assigned_bond_stereochemistry
     from ..molecule_cache import mol_cache_dict

@@ -133,6 +133,10 @@ def skeletons(mol, Chem):
     if len(winners) != 1:
         return ()
     parent, network = winners[0]
+    if parent.startswith('benzo[') and parent.endswith(']indene'):
+        # P-25.2.1/P-25.3.1.3: naphthalene is the senior component, and the index
+        # has no cyclopentanaphthalene to compare. The ring-frame writer has it.
+        return ()
     if network_identity(network) not in witnesses:
         return ()
     seq = tuple(range(mol.GetNumAtoms()))

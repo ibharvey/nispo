@@ -93,6 +93,17 @@ def amidino_prefix(mol, Chem, root, blocked, atoms):
         if not configuration and len(carbon_prefixes) == 2 and (
                 '1', 'amino') in carbon_prefixes and not imino_texts:
             return 'carbamimidoylamino', atoms
+        if not configuration:
+            # P-66.4.1.2.1.3: (N-methylcarbamimidoyl)amino, also for a condensed guanidine.
+            amino = next((n for n in carbon.GetNeighbors() if n.GetIdx() not in {root, imino}
+                          and n.GetAtomicNum() == 7 and not n.IsInRing() and n.GetTotalValence() == 3
+                          and not n.GetFormalCharge() and not n.GetIsotope()), None)
+            texts = None if amino is None else _ligands(
+                mol, Chem, amino.GetIdx(), center, {root, center, imino}, [])
+            if texts is not None:
+                rows = [('N', text) for text in texts] + [("N′", text) for text in imino_texts]
+                return enclose_name_unit(format_prefixes(rows, hierarchical_enclosures=True)
+                                         + 'carbamimidoyl') + 'amino', atoms
         ligand = next((n for n in carbon.GetNeighbors() if n.GetIdx() not in {root, imino}
                        and n.GetAtomicNum() not in {1, 6, 7}), None)
         if ligand is not None and not configuration:

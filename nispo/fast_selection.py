@@ -473,6 +473,9 @@ def _misread_group_queries(Chem):
         ('[#6;r5,r6,r7]#[#6;r5,r6,r7]',),                   # hetarynes
         ('[SX4;!R](=O)(=[NX2])',),
         ('[CX3;!R](=[NX2])([#7])[NX3;!R]-[CX3;!R](=[NX2])[#7]',),    # biguanides
+        ('[CX4;H1;!R]([#7,#8,F,Cl,Br,I;!$(*=*)])([#6;R])[CX3;!R](=[OX1])[NX3;!R;H1]-[#6;a]',),    # run-on mandelanilides
+        ('[#6;r5](=[SX1])([#7;r5])[#7;r5]', 'c[CX3;!R](=[OX1])[#7,#8]'),    # indicated hydrogen lost beside an acid
+        ('[CX3;!R](=[NX2;H1])([NX3;H1][#6;a])[NX3;H1].[CX3;!R](=[NX2;H1])([NX3;H1][#6;a])[NX3;H1]',),    # two aryl guanidines
         ('[#15;v5;!H0;!$(*=*)]',),                          # hydrogen on lambda5-phosphorus
         ('[#16,#34,#52;v4,v6;!R;!$(*=*)]-[#16,#34,#52;!R]',),    # lambda centre in a chalcogen chain
     ))

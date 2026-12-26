@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from .constants import MULT, ROOTS
 from .formatting import format_prefixes, prefix_alphabetization_key
-from .modified_acid_names import _others, arm_text, order
+from .modified_acid_names import _competes, _others, arm_text, order
 from .naming_methods import MethodDecision
 
 RULE = 'P-65.2.3/P-65.5.2/P-66.1.6.2'
@@ -166,11 +166,14 @@ def polycarbonic_decision(mol, Chem):
         owned |= end[4]
     from .branch_rules import collect_subtree
     arms = [[], []]
+    # P-41: no acid, ester or amide competes with a diamide of a polycarbonic acid.
+    plain = all(end[0] == 'amide' for end in ends) and not _competes(mol, (), owned, 2) and not any(
+        a.GetFormalCharge() or a.GetIsotope() for a in mol.GetAtoms())
     for i, end in enumerate(ends):
         for root, blocked in end[5]:
             branch = set(collect_subtree(mol, root, blocked))
             text = arm_text(mol, Chem, root, blocked)
-            if branch & owned or not text or any(
+            if branch & owned or not text or ' ' in text or not plain and any(
                     mol.GetAtomWithIdx(j).GetAtomicNum() not in {6, 9, 17, 35, 53} for j in branch):
                 return None  # a second class would need the P-41 comparison
             owned |= branch
