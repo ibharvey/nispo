@@ -16,7 +16,7 @@ from itertools import combinations
 from .branch_rules import collect_subtree
 from .constants import MULT, ROOTS
 from .formatting import COMPLEX_MULT, enclose_name_unit, format_prefixes
-from .modified_acid_names import _nitro_only, _unmodelled, order, split_prefixes
+from .modified_acid_names import _enclosed_end, _nitro_only, _unmodelled, order, split_prefixes
 from .multiplicative_configuration import Linker, configured_fragment, joined_front, labels_of, split_front
 from .naming_methods import MethodDecision
 from .output_typography import inside_naming
@@ -143,6 +143,31 @@ def _joints(mol, Chem, inventory, systems):
         if kind == 'chain' and connector not in ring_of and mol.GetAtomWithIdx(connector).GetAtomicNum() == 6:
             return None  # the chain goes on and holds more groups itself, P-44.1.1
         joints.append(found[0])
+    return joints
+
+
+def _short_chain_joints(mol, inventory, systems):
+    """Suffixes on carbon chains that end at a ring or hetero atom of the linker: methanol, ethanamine."""
+    groups = inventory.principal
+    if len({g.kind for g in groups}) != 1 or groups[0].kind not in {'alcohol', 'thiol', 'selenol', 'amine'} or not (
+            3 <= len(groups) <= 6):
+        return None
+    rings = frozenset().union(*systems)
+    centers, joints = {g.center for g in groups}, []
+    for center in centers:
+        previous, current = None, center
+        while True:
+            ahead = [n for n in mol.GetAtomWithIdx(current).GetNeighbors() if n.GetIdx() != previous
+                     and centers - {center} <= set(collect_subtree(mol, n.GetIdx(), current))]
+            if len(ahead) != 1 or current in rings:
+                return None
+            after = ahead[0]
+            if after.GetIdx() in rings or after.GetAtomicNum() != 6:
+                break
+            previous, current = current, after.GetIdx()
+        if mol.GetAtomWithIdx(current).GetAtomicNum() != 6:
+            return None
+        joints.append((current, after.GetIdx()))
     return joints
 
 
@@ -284,6 +309,8 @@ def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
     name, word = _named(_fragment(mol, Chem, atoms, root, marker, labels)), _MARKER[marker]
     if name.startswith(word) and re.fullmatch(r'[a-z ]+', name):
         rest = name[len(word):]
+        if rest in {'methanol', 'methanamine', 'methanethiol', 'methaneselenol'}:
+            return rest, '', False  # P-31.1.4.2.1: a mononuclear parent hydride has no locants
         return (rest, '2', False) if rest in {'acetic acid', 'acetonitrile'} else None
     split = split_prefixes(name)
     if split is None:
@@ -327,7 +354,59 @@ def _segments(mol, path, systems):
             rows[-1][1].append(idx)
         else:
             rows.append([kind, [idx]])
-    return rows
+    return _replacement_runs(mol, rows)
+
+
+def _replacement_runs(mol, rows):
+    """P-51.4: four or more heterounits between carbon atoms make one 'a' chain, tetraoxatetradecane."""
+    def plain(kind, atoms):
+        return kind in {'carbon', 'hetero'} and all(
+            a.GetDegree() == 2 and not a.IsInRing() and not a.GetFormalCharge()
+            and a.GetTotalValence() == {6: 4, 7: 3}.get(a.GetAtomicNum(), 2)
+            and (a.GetAtomicNum() == 6 or a.GetAtomicNum() in _HETERO)
+            and all(b.GetBondTypeAsDouble() == 1 for b in a.GetBonds())
+            for a in map(mol.GetAtomWithIdx, atoms))
+    out, at = [], 0
+    while at < len(rows):
+        end = at
+        while end < len(rows) and plain(*rows[end]):
+            end += 1
+        run = rows[at:end]
+        lead = 0 if run and run[0][0] == 'carbon' else 1
+        tail = len(run) if run and run[-1][0] == 'carbon' else len(run) - 1
+        chain = run[lead:tail]
+        size = sum(len(atoms) for _k, atoms in chain)
+        if sum(kind == 'hetero' for kind, _a in chain) > 3 and size in ROOTS:
+            out += [*run[:lead], ['chain', [i for _k, atoms in chain for i in atoms]], *run[tail:]]
+        else:
+            out += run
+        at = end
+        if at < len(rows):
+            out.append(rows[at])
+            at += 1
+    return out
+
+
+def _chain_word(mol, atoms, central):
+    """The divalent 'a' chain, the atom nearest the centre first."""
+    from .heterochain_parents import _A
+    size, options = len(atoms), []
+    for path, flipped in ((atoms, False), (atoms[::-1], True)):
+        where = {}
+        for place, idx in enumerate(path, 1):
+            number = mol.GetAtomWithIdx(idx).GetAtomicNum()
+            if number != 6:
+                where.setdefault(number, []).append(place)
+        rows = [(number, where[number]) for number in _A if number in where]
+        if any(len(places) > 1 and len(places) not in MULT for _n, places in rows):
+            return ''
+        # P-31.1.4.2.4: heteroatoms low together, then in the order of the 'a' prefixes, then the unit.
+        options.append((sorted(p for _n, places in rows for p in places), [places for _n, places in rows],
+                        not flipped, rows))
+    *_key_parts, unflipped, rows = min(options)
+    text = '-'.join(','.join(map(str, places)) + '-' + (MULT[len(places)] if len(places) > 1 else '') + _A[number]
+                    for number, places in rows)
+    return f'{text}{ROOTS[size]}ane-' + (f'1,{size}' if central or unflipped else f'{size},1') + '-diyl'
 
 
 def _azine(mol, first, second):
@@ -436,8 +515,10 @@ def _key(locant):
     return int(match[1] or 0), match[2]
 
 
-def _word(mol, Chem, segment, before, after):
+def _word(mol, Chem, segment, before, after, central=False):
     kind, atoms = segment
+    if kind == 'chain':
+        return _chain_word(mol, atoms, central)
     if kind == 'hetero':
         return _hetero_word(mol, Chem, atoms, before, after)
     if kind == 'acyl' and len(atoms) == 1:
@@ -535,57 +616,205 @@ def _plain_word(word):
         not word.endswith('methylene') or word == 'methylene')
 
 
-def _linker_name(mol, Chem, joints, scope, systems):
-    """Return (bridge text, True when it is one simple word)."""
-    one = _single_parent(mol, joints, scope, systems)
-    if one:
+def _centre_and_arms(mol, Chem, joints, scope, systems):
+    """(central group, words of one arm from the centre outward, number of arms), or None."""
+    if _single_parent(mol, joints, scope, systems):
         name = _central(mol, Chem, joints, scope)
         if name:
-            return _one_carbon(name)
-    if len(joints) == 2:
-        path = [i for i in Chem.GetShortestPath(mol, joints[0][0], joints[1][0])][1:-1]
-        segments = _segments(mol, path, systems)
-        if len(segments) % 2 == 0 or len(segments) < 3:
-            return ''
-        middle = len(segments) // 2
-        flat = [joints[0][0], *path, joints[1][0]]
-        half = segments[middle + 1:]
-        words = _arm_words(mol, Chem, half, segments[middle][1][-1], joints[1][0])
-        mirror = _arm_words(mol, Chem, [[k, a[::-1]] for k, a in segments[:middle]][::-1],
-                            segments[middle][1][0], joints[0][0])
-        core = segments[middle][1]
-        before = flat[flat.index(core[0]) - 1]
-        after = flat[flat.index(core[-1]) + 1]
-        if words != mirror or not words:
-            return ''
-        if segments[middle][0] == 'hetero' or order(mol, before, core[0]) != 1:
-            center = _word(mol, Chem, segments[middle], before, after)
-        else:
-            center = _central(mol, Chem, [(before, core[0]), (after, core[-1])], _own(mol, core, before, after))
-    else:
-        found = _hub(mol, Chem, joints, scope, systems)
-        if found is None:
-            return ''
-        center, words = found
-    if not center or not all(words):
+            return name, [], 0
+    if len(joints) > 2:
+        return _hub(mol, Chem, joints, scope, systems)
+    path = [i for i in Chem.GetShortestPath(mol, joints[0][0], joints[1][0])][1:-1]
+    segments = _segments(mol, path, systems)
+    if len(segments) == 1 and segments[0][0] == 'chain':
+        return _chain_word(mol, path, True), [], 0
+    if len(segments) % 2 == 0 or len(segments) < 3:
+        return None
+    middle = len(segments) // 2
+    flat = [joints[0][0], *path, joints[1][0]]
+    half = segments[middle + 1:]
+    words = _arm_words(mol, Chem, half, segments[middle][1][-1], joints[1][0])
+    mirror = _arm_words(mol, Chem, [[k, a[::-1]] for k, a in segments[:middle]][::-1],
+                        segments[middle][1][0], joints[0][0])
+    core = segments[middle][1]
+    before = flat[flat.index(core[0]) - 1]
+    after = flat[flat.index(core[-1]) + 1]
+    if words != mirror or not words:
+        return None
+    if segments[middle][0] in {'acyl', 'mixed'} and len(core) > 1:
+        return _acyl_core(mol, Chem, core, before, after), words, 2
+    if segments[middle][0] == 'chain':
+        return _chain_word(mol, core, True), words, 2
+    if segments[middle][0] == 'hetero' or order(mol, before, core[0]) != 1:
+        return _word(mol, Chem, segments[middle], before, after), words, 2
+    return _central(mol, Chem, [(before, core[0]), (after, core[-1])], _own(mol, core, before, after)), words, 2
+
+
+def _carbon_part(mol, start, scope):
+    """The acyclic carbon atoms of the linker joined to ``start``."""
+    seen, pending = {start}, [start]
+    while pending:
+        for n in mol.GetAtomWithIdx(pending.pop()).GetNeighbors():
+            if n.GetIdx() in scope and n.GetIdx() not in seen and n.GetAtomicNum() == 6 and not n.IsInRing():
+                seen.add(n.GetIdx())
+                pending.append(n.GetIdx())
+    return seen
+
+
+def _nested(mol, Chem, joints, scope, systems):
+    """A central group whose equal arms each end in a group that holds several units.
+
+    P-15.3.1.2: the arm is ethane-1,2-diyldinitrilo, or oxydi(pyridine-4,2,6-triyl)
+    with the locant of the bond to the centre first.
+    """
+    distances = Chem.GetDistanceMatrix(mol)
+    roots = [root for root, _c in joints]
+    clusters = set()
+    for root in roots:
+        near = min(distances[root][r] for r in roots if r != root)
+        clusters.add(frozenset(r for r in roots if r == root or distances[root][r] == near))
+    size = len(next(iter(clusters)))
+    if size < 2 or len(clusters) < 2 or any(len(c) != size for c in clusters) or size * len(clusters) != len(roots):
+        return None
+    ring_of = {i: s for s in systems for i in s}
+    inner, words, taken = [], set(), set()
+    for cluster in clusters:
+        outsider = next(r for r in roots if r not in cluster)
+        ends = [*sorted(cluster), outsider]
+        nodes = [{ring_of.get(i, i) for i in Chem.GetShortestPath(mol, a, b)[1:-1]} for a, b in combinations(ends, 2)]
+        shared = set.intersection(*nodes)
+        if len(shared) != 1:
+            return None
+        hub = shared.pop()
+        if not isinstance(hub, frozenset):
+            hub = _carbon_part(mol, hub, scope) if mol.GetAtomWithIdx(hub).GetAtomicNum() == 6 else {hub}
+        cuts, arms = [], []
+        for end in ends:
+            path = list(Chem.GetShortestPath(mol, end, min(hub)))
+            first = next((n for n, i in enumerate(path) if i in hub), 0)
+            if not first:
+                return None
+            cuts.append((path[first - 1], path[first]))
+            if end != outsider:
+                arm = path[1:first][::-1]
+                arms.append(_arm_words(mol, Chem, _segments(mol, arm, systems), path[first], end) if arm else [])
+                if arm and not arms[-1]:
+                    return None
+        inward = cuts.pop()
+        word = _hub_word(mol, Chem, inward, cuts, scope)
+        if not word or any(arm != arms[0] for arm in arms) or inward[0] not in scope:
+            return None
+        if arms[0]:
+            word = _outward(word, arms[0], size)
+        words.add(word)
+        inner.append(inward[::-1])
+        taken |= hub.union(*(collect_subtree(mol, o, i) for o, i in cuts))
+    if len(words) != 1 or any(o in taken for _i, o in inner):
+        return None
+    found = _centre_and_arms(mol, Chem, inner, scope - taken, systems)
+    return (found[0], [*found[1], words.pop()], len(inner)) if found and found[0] else None
+
+
+def _hub_word(mol, Chem, inward, cuts, scope):
+    """The group that holds several units, with the locant of its inward bond first."""
+    if inward[1] == cuts[0][1] and len({i for _o, i in cuts}) == 1 and not mol.GetAtomWithIdx(inward[1]).IsInRing():
+        whole = _own_atoms(mol, inward[1], [inward, *cuts])
+        if mol.GetAtomWithIdx(inward[1]).GetAtomicNum() != 6 or len(whole) == 1:
+            return _central(mol, Chem, [inward, *cuts], whole)
+    if any(order(mol, o, i) != 1 or mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for o, i in (inward, *cuts)):
         return ''
+    from .polyester_names import _unit_with_locants
+    unit, maps = _unit_with_locants(mol, Chem, [inward, *cuts])
+    match = re.fullmatch(r"(.+?-)((?:\d+[a-z]?,)+\d+[a-z]?)(-(?:tri|tetra|penta)yl)", unit)
+    if match is None or not maps:
+        return ''
+    rows = [(sorted((row[i] for _o, i in cuts), key=_key), row[inward[1]]) for row in maps]
+    outer, first = min(rows, key=lambda row: ([_key(loc) for loc in row[0]], _key(row[1])))
+    return match[1] + ','.join([first, *outer]) + match[3]
+
+
+def _own_atoms(mol, centre, cuts):
+    members = set(collect_subtree(mol, centre, cuts[0][0]))
+    for outer, inner in cuts:
+        members -= set(collect_subtree(mol, outer, inner))
+    return members
+
+
+def _linker_name(mol, Chem, joints, scope, systems, suffixed):
+    """Return the name of the group that joins the units, or ''.
+
+    Four or more units without suffixes are not all multiplied when a smaller
+    set lies nearest to one central atom (P-51.3.2.2)."""
+    found = _centre_and_arms(mol, Chem, joints, scope, systems)
+    if (found is None or not found[0]) and suffixed and len(joints) >= 4:
+        found = _nested(mol, Chem, joints, scope, systems)
+    if not found or not found[0] or not all(found[1]):
+        return ''
+    return _outward(*found) if found[1] else _one_carbon(found[0])
+
+
+def joining_unit(mol, Chem, cuts):
+    """The multivalent group between (outer atom, inner atom) bonds, as cited in polyesters, or ''."""
+    outside = frozenset().union(*(collect_subtree(mol, outer, inner) for outer, inner in cuts))
+    scope = frozenset(range(mol.GetNumAtoms())) - outside
+    if any(inner not in scope for _o, inner in cuts):
+        return ''
+    if len({inner for _o, inner in cuts}) == 1 and mol.GetAtomWithIdx(cuts[0][1]).GetAtomicNum() in {14, 32, 50, 82}:
+        from .heteroatom_multiplicative import centre_word
+        return centre_word(mol, Chem, cuts)
+    systems = _ring_systems(mol)
+    name = _linker_name(mol, Chem, cuts, scope, _paired(mol, Chem, scope, systems), True)
+    # In front of the class name the substituted centre needs no marks: 2-methylpropane-1,3-diylbis(oxy...).
+    end = _enclosed_end(name, 0) if name[:1] in {'(', '[', '{'} else 0
+    if end and name[1:end - 1][-1:] == 'l' and re.search(r'-\d+(?:,\d+)+-[a-z]+yl$', name[1:end - 1]):
+        name = name[1:end - 1] + name[end:]
+    return name
+
+
+def _acyl_core(mol, Chem, atoms, before, after):
+    """The acyl group of a dicarboxylic acid between two hetero atoms: butanedioyl, oxalyl."""
+    first, last = atoms[0], atoms[-1]
+    if first == last or not all(_oxo(mol, mol.GetAtomWithIdx(i)) for i in (first, last)) or any(
+            mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in (before, after)):
+        return ''
+    copy = Chem.RWMol(mol)
+    for i in (first, last):
+        copy.AddBond(i, copy.AddAtom(Chem.Atom(8)), Chem.BondType.SINGLE)
+    for i in sorted(set(range(mol.GetNumAtoms())) - _own(mol, atoms, before, after), reverse=True):
+        copy.RemoveAtom(i)
+    acid = copy.GetMol()
+    if Chem.SanitizeMol(acid, catchErrors=True):
+        return ''
+    from .modified_acid_prefixes import _named
+    name = _named(Chem.MolToSmiles(acid))
+    if name == 'oxalic acid':
+        return 'oxalyl'
+    match = re.fullmatch(r'(\S+an)edioic acid', name)
+    return match[1] + 'edioyl' if match else ''
+
+
+def _outward(center, words, count):
+    """Join the central group and its ``count`` equal arms."""
     center = _one_carbon(center)
     if split_prefixes(center) and split_prefixes(center)[0] or center.endswith(')methylene') or (
             center.endswith('methylene') and center != 'methylene'):
         center = enclose_name_unit(center)
     if len(words) == 1 and words[0].endswith('methylene') and words[0] != 'methylene':
-        return f'{center}{COMPLEX_MULT[len(joints)]}{enclose_name_unit(words[0])}'
+        return f'{center}{COMPLEX_MULT[count]}{enclose_name_unit(words[0])}'
+    if words == ['nitrilo']:
+        return f'{center}{MULT[count]}nitrilo'
     simple = len(words) == 1 and (words[0].endswith('phenylene') or re.fullmatch(
-        r'(?:[a-z]+ane)-\d+,1-diyl', words[0]) and words[0] != 'ethane-2,1-diyl')
-    multiplier = MULT[len(joints)] if simple else COMPLEX_MULT[len(joints)]
+        r'(?:[a-z]+ane)-\d+,1-diyl|[a-z]+-\d+(?:,\d+)+-(?:di|tri|tetra)yl', words[0]) and words[0] != 'ethane-2,1-diyl')
+    multiplier = MULT[count] if simple else COMPLEX_MULT[count]
     parts = []
     for word in words:
         plain = split_front(word)[1]
         bare = _plain_word(plain) or re.fullmatch(r"[a-z]+-[\d,']+-[a-z]+", plain) or plain[0].isdigit()
         parts.append(word if bare else enclose_name_unit(word))
     text = parts[0]
-    for part in parts[1:]:
-        text += ('-' if part[0].isdigit() else '') + part
+    for before, part in zip(parts, parts[1:]):
+        # A locant next to a plain word is kept apart from it: oxy(2,1-phenylene).
+        text += part if not part[0].isdigit() else f'({part})' if before.isalpha() else f'-{part}'
     return f'{center}{multiplier}({text})' if not re.search(r'[(\[{]', text) else (
         f'{center}{multiplier}{enclose_name_unit(text)}')
 
@@ -687,12 +916,12 @@ def _hub(mol, Chem, joints, scope, systems):
             return None
         cuts.append((path[first - 1], path[first]))
         arm = path[1:first][::-1]
-        if not arm or sum(mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in arm) > 4:
+        if not arm or sum(kind == 'hetero' for kind, _a in _segments(mol, arm, systems)) > 4:
             return None
         arms.append(_arm_words(mol, Chem, _segments(mol, arm, systems), path[first], root))
     if any(arm != arms[0] or not arm for arm in arms):
         return None
-    return _central(mol, Chem, cuts, scope), arms[0]
+    return _central(mol, Chem, cuts, scope), arms[0], len(joints)
 
 
 # ---------------------------------------------------------------- decision
@@ -743,9 +972,97 @@ def _partial_joints(mol, Chem, inventory, systems, ranks):
         yield choices.values()
 
 
+def _nearest_units(mol, Chem, inventory, systems):
+    """P-51.3.2.2: with four or more like parents, those on one central atom are multiplied.
+
+    The parents farther away are substituents of the multiplied ones, cited with
+    the primes of the unit that holds them:
+    a further acid arm stays a substituent of one of the multiplied acids.
+    """
+    groups, ring_of = inventory.principal, {i: s for s in systems for i in s}
+    if len(groups) < 4 or len({g.kind for g in groups}) != 1 or groups[0].kind == 'amine':
+        return ''
+    cores = {}
+    for group in groups:
+        near = [group.center, *(n.GetIdx() for n in mol.GetAtomWithIdx(group.center).GetNeighbors())]
+        host = next((ring_of[i] for i in near if i in ring_of), None)
+        if host is None:
+            return ''
+        cores.setdefault(host, []).append(group.center)
+    if len(cores) < 4 or len({len(v) for v in cores.values()}) != 1:
+        return ''
+    around = {}
+    for core in cores:
+        for idx in core:
+            for n in mol.GetAtomWithIdx(idx).GetNeighbors():
+                if n.GetIdx() not in ring_of:
+                    around.setdefault(n.GetIdx(), []).append((idx, n.GetIdx(), core))
+    most = max(map(len, around.values()), default=0)
+    central = [rows for rows in around.values() if len(rows) == most]
+    present = {a.GetAtomicNum() for a in mol.GetAtoms()}
+    free = [z for z in _HALOGENS if z not in present]
+    if not 3 <= most <= 4 or len(central) != 1 or len(free) < 2:
+        return ''
+    rows = []
+    for root, connector, core in central[0]:
+        whole = frozenset(range(mol.GetNumAtoms())) - set(collect_subtree(mol, connector, root))
+        outer = [(i, n.GetIdx()) for i in core for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.GetIdx() != connector
+                 and n.GetIdx() not in core and any(c <= set(collect_subtree(mol, n.GetIdx(), i))
+                                                    for c in cores if c != core)]
+        bare = whole.difference(*(collect_subtree(mol, o, i) for i, o in outer))
+        plain = _unit_name(mol, Chem, bare, root, True)
+        if len(outer) > 1 or plain is None:
+            return ''
+        prefix = ()
+        if outer:
+            host, first = outer[0]
+            from .modified_acid_names import arm_text
+            text = arm_text(mol, Chem, first, host)
+            place = _marked_locants(mol, Chem, bare, {root: free[0], host: free[1]})
+            if not text or place is None or place[root] != plain[1]:
+                return ''
+            prefix = (place[host], text)
+        rows.append((plain, prefix, _signature(mol, Chem, bare, root)))
+    if len({(plain, signature) for plain, _p, signature in rows}) != 1 or not any(p for _n, p, _s in rows):
+        return ''
+    (parent, locant, substituted), _prefix, _s = rows[0]
+    if substituted or not locant:
+        return ''
+    linker = frozenset(collect_subtree(mol, central[0][0][1], central[0][0][0])).difference(
+        *(collect_subtree(mol, root, c) for root, c, _core in central[0]))
+    joints = [(root, c) for root, c, _core in central[0]]
+    bridge = _linker_name(mol, Chem, joints, linker, systems, True)
+    if not bridge:
+        return ''
+    from .multiplicative_parent_extensions import _assembly_name
+    prefixes = sorted((p for _n, p, _s in rows if p), key=lambda row: (_key(row[0]), row[1]))
+    front = format_prefixes([(loc + "'" * n, text) for n, (loc, text) in enumerate(prefixes)],
+                            hierarchical_enclosures=True)
+    name = _assembly_name(parent, locant, bridge, most, simple_bridge=bridge in {'nitrilo', 'methanetriyl'})
+    return front + ('-' if name[:1].isdigit() else '') + name
+
+
+def _marked_locants(mol, Chem, atoms, markers):
+    """Locants of the given atoms when each holds its own halogen marker, or None."""
+    from .modified_acid_prefixes import _named
+    copy = Chem.RWMol(mol)
+    for root, number in markers.items():
+        copy.AddBond(root, copy.AddAtom(Chem.Atom(number)), Chem.BondType.SINGLE)
+    for idx in sorted(set(range(mol.GetNumAtoms())) - set(atoms), reverse=True):
+        copy.RemoveAtom(idx)
+    out = copy.GetMol()
+    if Chem.SanitizeMol(out, catchErrors=True):
+        return None
+    split = split_prefixes(_named(Chem.MolToSmiles(out)))
+    if split is None:
+        return None
+    found = {root: [loc for loc, text in split[0] if text == _MARKER[number]] for root, number in markers.items()}
+    return {root: row[0] for root, row in found.items()} if all(len(row) == 1 for row in found.values()) else None
+
+
 def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
     """(rank, ..., name) of the multiplicative name with these joints, or None."""
-    if not joints or not 2 <= len(joints) <= 4:
+    if not joints or not 2 <= len(joints) <= 6:
         return None
     units = []
     for root, connector in joints:
@@ -788,7 +1105,8 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
     token = _LINKER.set(record)
     try:
         bridge = _linker_name(mol, Chem, joints, linker,
-                              _paired(mol, Chem, linker, systems) if inventory.principal else systems)
+                              _paired(mol, Chem, linker, systems) if inventory.principal else systems,
+                              bool(inventory.principal))
     finally:
         _LINKER.reset(token)
     if not bridge or ' ' in bridge or record is not None and not record.complete():
@@ -797,7 +1115,7 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
     parent, locant, substituted = unit
     name = front + _nitrogen_locants(locant, len(joints)) + _assembly_name(parent, locant, bridge, len(joints), simple_bridge=bridge in {'oxalyl', 'nitrilo'},
                           substituted=bool(substituted) or _FUSED.search(parent) is not None,
-                                  mononuclear=locant in _NITROGEN_STEP)
+                                  mononuclear=not locant or locant in _NITROGEN_STEP)
     # P-45.1/P-45.2: most units, then units with substituents, then low locants.
     return -len(joints), not substituted, _key(locant), name
 
@@ -863,6 +1181,11 @@ def multiplicative_decision(mol, Chem):
     row = _assembled(mol, Chem, inventory, systems, joints, labels)
     if row is None:
         row = _assembled(mol, Chem, inventory, systems, _nitrogen_joints(mol, inventory), labels)
+    if row is None and inventory.principal:
+        row = _assembled(mol, Chem, inventory, systems, _short_chain_joints(mol, inventory, systems), labels)
+    if row is None and labels is None:
+        name = _nearest_units(mol, Chem, inventory, systems)
+        row = (name,) if name else None
     if row is None:
         for choices in _partial_joints(mol, Chem, inventory, systems, ranks):
             rows = [_assembled(mol, Chem, inventory, systems, joints, labels, partial=True) for joints in choices]

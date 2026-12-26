@@ -14,6 +14,13 @@ def derivative_query(Chem):
     return Chem.MolFromSmarts('[#9,#17,#35,#53]-[#7,$([#8;D2]),#15,#16,#33,#34,#51,#52]')
 
 
+def organic_stibane_halide(atom):
+    """P-69.1: R2SbX and RSbX2 are organometallic and take the parent hydride stibane."""
+    near = [n.GetAtomicNum() for n in atom.GetNeighbors()]
+    return (atom.GetAtomicNum() in (51, 83) and atom.GetTotalValence() == 3 and 6 in near
+            and not set(near) - {1, 6, 9, 17, 35, 53})
+
+
 def oxo_atoms(halogen, ligand):
     """Return all acid oxos, counting X=O and X(+)-O(-) equivalently."""
     z = halogen.GetAtomicNum()

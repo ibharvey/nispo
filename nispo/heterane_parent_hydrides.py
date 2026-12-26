@@ -10,12 +10,13 @@ hydrogen, as their parent hydride names:
   (P-12.3).
 - P-21.2.3.1 chains of alternating atoms a(ba)n terminated by the element later
   in the seniority order; with nitrogen in the chain an amine name is used.
+- P-31.1.4 the same chains with double bonds, as '-ene' and '-diene'.
 - P-21.2.4 nonstandard bonding numbers in chains, as λn after each locant, with
   low locants first to the λ atoms and then to the higher bonding number.
 - P-44.1.2 a two-element chain of one senior hydride run and one terminal atom
   of a less senior element, named substitutively.
 
-Anything else (carbon, rings, branches, multiple bonds, charges, isotopes,
+Anything else (carbon, rings, branches, other multiple bonds, charges, isotopes,
 stereo, halogens in chains, chalcogen-terminated mixed chains that need a
 suffix) returns None so the rest of the engine decides.
 """
@@ -139,7 +140,7 @@ def heterane_parent_hydride_name(mol):
         return _mononuclear(atoms[0])
     if any(a.GetNumRadicalElectrons() for a in atoms):
         return None
-    if any(b.GetBondTypeAsDouble() != 1.0 or b.GetStereo() != b.GetStereo().STEREONONE
+    if any(b.GetBondTypeAsDouble() not in (1.0, 2.0) or b.GetStereo() != b.GetStereo().STEREONONE
            for b in mol.GetBonds()):
         return None
     if any(a.GetSymbol() in _HALOGENS for a in atoms):
@@ -147,6 +148,8 @@ def heterane_parent_hydride_name(mol):
     order = _chain_order(mol)
     if order is None:
         return None
+    if any(b.GetBondTypeAsDouble() == 2.0 for b in mol.GetBonds()):
+        return _unsaturated_alternating_name(mol, order)
     seq = [mol.GetAtomWithIdx(i) for i in order]
     symbols = [a.GetSymbol() for a in seq]
     bondings = [_bonding_number(a) for a in seq]
@@ -186,6 +189,26 @@ def heterane_parent_hydride_name(mol):
             return "boranamine"             # P-62.2.1.1.2
         return _terminal_substituent_name(symbols, bondings)
     return None
+
+
+def _unsaturated_alternating_name(mol, order):
+    """P-31.1.4 on a P-21.2.3.1 chain: '-ene' endings on an a(ba)n hydride."""
+    symbols = [mol.GetAtomWithIdx(i).GetSymbol() for i in order]
+    x, y, n = symbols[0], symbols[1], len(symbols)
+    if (n < 3 or n % 2 == 0 or x == y or y == "N" or (n + 1) // 2 not in _NUMERAL
+            or any(s != (y if i % 2 else x) for i, s in enumerate(symbols))
+            or _ALTERNATION_ORDER.index(x) < _ALTERNATION_ORDER.index(y)
+            or any(_bonding_number(mol.GetAtomWithIdx(i)) != _HYDRIDE[s][1]
+                   for i, s in zip(order, symbols))):
+        return None
+    rows = []
+    for path in (order, order[::-1]):
+        rows.append([k for k, (a, b) in enumerate(zip(path, path[1:]), 1)
+                     if mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() == 2.0])
+    enes, term = min(rows), _A_TERM[y]
+    count = "" if len(enes) == 1 else _NUMERAL[len(enes)]
+    return (_NUMERAL[(n + 1) // 2] + _elide(_A_TERM[x], term) + (term if count else term[:-1])
+            + f"-{','.join(map(str, enes))}-{count}ene")
 
 
 def _terminal_substituent_name(symbols, bondings):

@@ -47,6 +47,12 @@ def _has_complete_tetrahedral_descriptors(mol, Chem, prefix):
     return Counter(expected) == Counter(rendered)
 
 
+def _in_nitro(atom):
+    from .heteroatom_prefixes import is_nitro
+    mol = atom.GetOwningMol()
+    return any(is_nitro(mol, a) for a in (atom, *atom.GetNeighbors()))
+
+
 def hidden_amide_pseudoketone_decision(mol, Chem):
     """Return a fully mapped acyl parent for a senior exocyclic carbonyl."""
     decision = _acetyl_decision(mol, Chem)
@@ -63,11 +69,13 @@ def hidden_amide_pseudoketone_decision(mol, Chem):
     charge_proofs = tuple(sites.values()) if sites else ()
     if (mol.GetNumHeavyAtoms() > 128 or mol.GetStereoGroups() or group.ligand < 0
             or mol.GetAtomWithIdx(group.center).IsInRing()
-            or any((a.GetFormalCharge() and not charge_proofs) or a.GetIsotope() or a.GetNumRadicalElectrons()
+            or any((a.GetFormalCharge() and not charge_proofs and not _in_nitro(a)) or a.GetIsotope() or a.GetNumRadicalElectrons()
                    for a in iter_atoms(mol))):
         return None
     nitrogen = mol.GetAtomWithIdx(group.ligand)
-    if nitrogen.GetAtomicNum() != 7 or not nitrogen.IsInRing():
+    if nitrogen.GetAtomicNum() != 7 or not nitrogen.IsInRing() and not any(
+            b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(nitrogen).GetAtomicNum() == 8
+            for b in nitrogen.GetBonds()):
         return None
     return _acyl_chain_decision(mol, Chem, group, charge_proofs=charge_proofs)
 

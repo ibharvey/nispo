@@ -616,8 +616,9 @@ def modified_acid_decision(mol, Chem):
             if not organyl or ' ' in organyl:
                 return None
             head = tag + '-' if tag else ''
-            if head and re.match(r'[\d(]', organyl) or re.match(r'\d', organyl) and head:
-                organyl = enclose_name_unit(organyl)
+            if head:
+                from .heteroatom_prefixes import enclosed
+                organyl = organyl if organyl == 'tert-butyl' else enclosed(organyl)     # OO-(cyanomethyl), S-(propan-2-yl)
             name = head + organyl + ' ' + re.sub(r'ic(\)?)$', r'ate\1', name)
         else:
             name += (' ' + tag + '-acid') if tag else ' acid'

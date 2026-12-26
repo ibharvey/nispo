@@ -312,6 +312,35 @@ def fully_and_evenly_substituted(mol, path, prefixes):
                     for i in path for n in mol.GetAtomWithIdx(i).GetNeighbors()))
 
 
+def _sole_ylidene_arrangement(mol, path, prefixes):
+    """P-14.3.4: divalent prefixes on every atom able to hold one, in the only way possible.
+
+    In CH2=P-O-PH-O-P=CH2 just the two ends of the hydride have the two
+    hydrogens that a methylidene group replaces.
+    """
+    if len(path) < 2:
+        return False
+    held, able = {}, []
+    on_path = set(path)
+    for k, i in enumerate(path):
+        atom = mol.GetAtomWithIdx(i)
+        orders = [mol.GetBondBetweenAtoms(i, n.GetIdx()).GetBondTypeAsDouble()
+                  for n in atom.GetNeighbors() if n.GetIdx() not in on_path and n.GetAtomicNum() > 1]
+        if any(order != 2 for order in orders) or len(orders) > 1:
+            return False
+        inside = sum(n.GetIdx() in on_path for n in atom.GetNeighbors())
+        if atom.GetTotalValence() - inside > 3:
+            return False
+        if atom.GetTotalValence() - inside > 1:
+            able.append(k)
+        if orders:
+            held[k] = True
+    return (len(held) == len(prefixes) and (
+        list(held) == able and (len({text for _, text in prefixes}) == 1
+                                or able == [0, len(path) - 1])
+        or len(held) == 1 and able == [0, len(path) - 1]))
+
+
 def render_hydride(mol, path, prefixes):
     """Substituted heteroatom hydride, with P-14.3.4 locant omission."""
     parent = heteroatom_hydride_name(mol, path)
@@ -325,9 +354,10 @@ def render_hydride(mol, path, prefixes):
     # Both ends of methyldisilane and methyldisiloxane are the same position.
     one_way = len(prefixes) == 1 and (len(path) == 2 or len(path) == 3 and mol.GetAtomWithIdx(
         path[1]).GetAtomicNum() in _CHALCOGENS)
-    omit = mononuclear or one_way or fully_and_evenly_substituted(mol, path, prefixes)
+    ylidenes = _sole_ylidene_arrangement(mol, path, prefixes)
+    omit = mononuclear or one_way or ylidenes or fully_and_evenly_substituted(mol, path, prefixes)
     return join_prefix_parent(format_prefixes(
-        list(prefixes), omit_locants=omit, separate_unlocanted=mononuclear,
+        list(prefixes), omit_locants=omit, separate_unlocanted=mononuclear or ylidenes,
         hierarchical_enclosures=True), parent)
 
 

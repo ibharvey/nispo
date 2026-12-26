@@ -30,6 +30,8 @@ def organyl_hydride_parent(mol, Chem):
             saturated = False
         elif (center is None and not a.IsInRing()
               and (a.GetAtomicNum() in (5, 13, 31, 49, 81) and a.GetTotalValence() == 3
+                   or a.GetAtomicNum() in (51, 83) and a.GetTotalValence() == 3   # P-69.1
+                   and any(n.GetSymbol() in HALO for n in a.GetNeighbors())
                    or a.GetAtomicNum() in (14, 32, 50, 82) and a.GetTotalValence() == 4)):
             center = a
         else:

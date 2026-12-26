@@ -33,6 +33,15 @@ CASES = {
     "polyvalent-bridges": (
         "C1=CC=c2cc3c(cccc3c3sccc23)=C1", "C1=CC2C3=CC4=CC(SCC1C3)C1C=C4C2c2ccccc21",
         "C1=CC2=C3C=CC(=Cc4ccc(cc42)NC3)C1", "c1cc2c3cc4c(c5ccc4c(c3n1)S5)CC2"),
+    "carbon-ring-bridges": (
+        "Clc1ccc2c3c4ccccc4c(c2c1)C1=CC31", "Clc1ccc2c3c4ccccc4c(c2c1)C1CC31",
+        "c1ccc2c3c4ccccc4c(c2c1)C1=C3C1", "Clc1ccc2c3c4ccccc4c(c2c1)C1=C3C=CC1",
+        "c1ccc2c3c4ccccc4c(c2c1)C1=CC=CC31", "c1ccc2c(c1)C1c3ccccc3C2C2CCCC21",
+        "c1ccc2c(c1)C1c3ccccc3C2C2CCC1C(F)C2", "C1CCC2C(C1)C1c3ccccc3C2C2CCCCC12"),
+    "bridges-at-three-atoms": (
+        "FC1=C2C3=C4C=CCC(C3)P2C(C1)C4", "C1=C2C=C3CCC4=CCC13C24", "FC12CCCCC1CCC1=C3CCC24C1CCCC34",
+        "FC1C=C2C3=C4CCC3(N1)C2C4", "C1=C2C3CC45CCCCC4CC3C(C1)C25", "FC1C2CC=C3C(C2)C2C1C=CCC31C=CCCC21",
+        "c1cc2c3cc1C14CCCCCC21CCCC34"),
     "dependent-bridges": (
         "c1ccc2c(c1)CCC1C3CCC4CC3CCC3C2CCC(C4)C31", "c1ccc2c(c1)CCC1C3CCCC(C2)C3C2SC3CCCC2C31",
         "c1ccc2c(c1)C1CC=CC3=C1Sc1ncccc1C3N2"),

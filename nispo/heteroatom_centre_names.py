@@ -64,7 +64,8 @@ def centre_presentation(mol, Chem, name, write):
     if not plain:
         return name
     if (_DESCRIPTOR.sub("", name).translate(_ROUND) == plain.translate(_ROUND)
-            and not (name.startswith("(") and " " in plain and _ACID_WORD.search(plain))):
+            and not (name.startswith("(") and " " in plain and _ACID_WORD.search(plain))
+            and not (name[:1] in tuple(_OPEN) and _DESCRIPTOR.match(name, 1))):
         return name
     return _placed(plain, mol.GetAtomWithIdx(centre).GetAtomicNum(), f"({label})-") or name
 

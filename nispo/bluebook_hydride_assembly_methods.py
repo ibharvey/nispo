@@ -397,6 +397,9 @@ def phosphorus_halide_decision(mol, Chem):
     if len(centers) != 1:
         return None
     center = centers[0]
+    from .halogen_oxoacids import organic_stibane_halide
+    if organic_stibane_halide(center):
+        return None
     oxos, halides, roots = [], [], []
     for atom in center.GetNeighbors():
         order = mol.GetBondBetweenAtoms(center.GetIdx(), atom.GetIdx()).GetBondTypeAsDouble()

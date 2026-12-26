@@ -12,8 +12,8 @@ Usage:
     NISPO_TEST_SUITE=/path/to/nispo-test-suite python tools/bluebook_baseline.py
 
 Outputs (default label "baseline"):
-    benchmarks/bluebook/<label>.json   full scores, including per-section pass counts
-    benchmarks/bluebook/<label>.md     short summary table
+    benchmarks/bluebook/runs/<label>.json   full scores, including per-section pass counts
+    benchmarks/bluebook/runs/<label>.md     short summary table
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SUITE_URL = "https://github.com/ibharvey/nispo-test-suite"
-DEFAULT_OUT = REPO_ROOT / "benchmarks" / "bluebook"
+DEFAULT_OUT = REPO_ROOT / "benchmarks" / "bluebook" / "runs"
 
 
 def fail(msg: str, code: int = 2) -> None:
@@ -250,10 +250,11 @@ def main(argv=None) -> int:
 
     # Chapter P-10's semisystematic names (D-glucose) are not preferred IUPAC names, so
     # they say nothing about how well nispo gives those.
+    # A disputed name is one the book prints but contradicts elsewhere.
     every = spec.all_cases()
     cases = [c for c in every if getattr(c, "nomenclature", "preferred") == "preferred"]
     if len(cases) < len(every):
-        print(f"leaving out {len(every) - len(cases)} cases with semisystematic names", file=sys.stderr)
+        print(f"leaving out {len(every) - len(cases)} cases with semisystematic or disputed names", file=sys.stderr)
     print(f"suite {suite_commit[:7]}: {len(cases)} cases; naming with {args.jobs} job(s)...",
           file=sys.stderr)
     t0 = time.time()

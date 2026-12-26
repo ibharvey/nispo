@@ -106,6 +106,7 @@ def _decide(mol, Chem):
     count = min(c[0] for c in choices)
     if -count < len(senior) and any(not any(g.site in s for s in systems) for g in senior):
         return None                 # another parent competes
+    acyclic = []
     if not senior:
         acyclic = [_ORDER.index(a.GetAtomicNum()) for a in mol.GetAtoms()
                    if not a.IsInRing() and a.GetAtomicNum() in _ORDER
@@ -136,7 +137,7 @@ def _decide(mol, Chem):
     if not any(mol.GetAtomWithIdx(i).GetAtomicNum() not in _COMMON
                or mol.GetAtomWithIdx(i).GetAtomicNum() == 16
                and mol.GetAtomWithIdx(i).GetTotalValence() > 2 for i in system) and not (
-                   senior and may_apply(mol) or
+                   (senior or acyclic) and may_apply(mol) or
                    not senior and may_be_senior(mol)
                    and any(mol.GetAtomWithIdx(i).GetAtomicNum() == 7 for i in system)):
         return None
@@ -163,7 +164,10 @@ def _render(mol, Chem, skeleton, system, own):
             if row is None or where is None:
                 raise Declined
             prefixes.append((where, row[0]))
-    name = skeleton.name
+    # P-25.2.2.4: the fusion locant of 1-benzofuran and its analogues.
+    name = ('1-' if skeleton.name.startswith(('benzofuran', 'benzothiophene', 'benzoselenophene',
+                                              'benzotellurophene')) else '') + skeleton.name.replace(
+                                                  'isobenzofuran', '2-benzofuran')
     sites = [locants[g.site] for g in own]
     if own:
         word = own[0].word

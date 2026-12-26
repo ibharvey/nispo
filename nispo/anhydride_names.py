@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from .constants import MULT
-from .formatting import prefix_alphabetization_key
+from .formatting import enclose_name_unit, prefix_alphabetization_key
 from .modified_acid_names import _competes, _nitro_only, _unmodelled, order
 from .naming_methods import MethodDecision
 
@@ -90,6 +90,22 @@ def _acid_word(acid, Chem):
     return match[1].replace('oxy)', 'sulfanyl)') if match and name.count('oxy') == name.count('oxy)') == 1 else ''
 
 
+def located_diacid_word(acid, word):
+    """P-65.7.6.1/2: a substituted dibasic acid between two others keeps the locant that
+    P-14.3.4.4 omits from the name of the free acid."""
+    if re.fullmatch(r'\D.*butane(?:dioic|bis\((?:di)?(?:thi|selen|tellur)oic\))', word) is None:
+        return word
+    hydrogens = [a.GetTotalNumHs() for a in acid.GetAtoms() if a.GetAtomicNum() == 6 and not a.IsInRing()
+                 and sum(_is_acid_carbon(n) for n in a.GetNeighbors()) == 1
+                 and sum(n.GetAtomicNum() == 6 and not _is_acid_carbon(n) and any(
+                     map(_is_acid_carbon, n.GetNeighbors())) for n in a.GetNeighbors()) == 1]
+    return '2-' + word if sorted(hydrogens) in ([0, 2], [1, 2]) else word
+
+
+def _is_acid_carbon(atom):
+    return atom.GetAtomicNum() == 6 and sum(n.GetAtomicNum() in _WORD for n in atom.GetNeighbors()) == 2
+
+
 def _located(acid, Chem, word, caps):
     """Locants of the acid groups, for every symmetric numbering."""
     sources = {a.GetIdx(): a.GetIntProp('_source') for a in acid.GetAtoms() if a.HasProp('_source')}
@@ -109,6 +125,23 @@ def _located(acid, Chem, word, caps):
     for match in clean.GetSubstructMatches(clean, uniquify=False, maxMatches=48):
         row = {bridge: mapping.get(match[idx]) for bridge, idx in hosts.items()}
         if all(row.values()) and row not in rows:
+            rows.append(row)
+    return rows or _ring_numberings(clean, Chem, word, hosts)
+
+
+def _ring_numberings(acid, Chem, word, hosts):
+    """The numberings of one ring system that give the locants cited in the acid name."""
+    cited = re.search(r'-([\da-z]+(?:,[\da-z]+)+)-[a-z]+(?:carboxylic|sulfonic|sulfinic)$', word)
+    first = next(iter(hosts.values()))
+    if not cited or not all(acid.GetAtomWithIdx(i).IsInRing() for i in hosts.values()):
+        return []
+    from .rooted_carbon_parents import hydride_numberings
+    rows = []
+    for hydride, mapping, *_rest in hydride_numberings(acid, Chem, first, frozenset(range(acid.GetNumAtoms())),
+                                                      extended=True):
+        row = {bridge: mapping.get(idx) for bridge, idx in hosts.items()}
+        if (all(row.values()) and sorted(row.values()) == sorted(cited[1].split(',')) and row not in rows
+                and word[:cited.start()].endswith((hydride, hydride.rstrip('e')))):
             rows.append(row)
     return rows
 
@@ -136,6 +169,8 @@ def _name(mol, Chem, bridges, center):
     if count == 1:
         words = {main, *others}
         return ' '.join([*sorted(words, key=prefix_alphabetization_key), ending])
+    if count == 2:
+        main = located_diacid_word(acid, main)
     located = {}
     ranks = list(Chem.CanonicalRankAtoms(acid, breakTies=False))
     positions = {ranks[a.GetIdx()] for a in acid.GetAtoms() if a.HasProp('_source')
@@ -157,11 +192,19 @@ def _name(mol, Chem, bridges, center):
         text = word
         if number > 1:
             text = MULT[number] + word if word.isalpha() else {2: 'bis', 3: 'tris', 4: 'tetrakis'}[number] + f'({word})'
-        entries.append((prefix_alphabetization_key(word), located.get(word, '') + text))
+        entries.append((prefix_alphabetization_key(word), located[word] + _own_unit(text) if word in located else text))
+    if located and count == 2:
+        # P-65.7.6.2: the acid groups are cited in their order in the structure.
+        return ' '.join([entries[0][1], main, entries[1][1], ending])
     if located or len(others) == 1:
         return ' '.join([text for _k, text in entries] + [main, ending])
     entries.append((prefix_alphabetization_key(main), main))
     return ' '.join([text for _k, text in sorted(entries)] + [ending])
+
+
+def _own_unit(text):
+    """A located acid group with locants of its own is enclosed (P-65.7.6.2)."""
+    return enclose_name_unit(text) if text[0].isdigit() else text
 
 
 def _number(locant):

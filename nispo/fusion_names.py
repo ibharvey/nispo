@@ -43,6 +43,9 @@ _PHENO = {(8, 15): 'phenoxaphosphinine', (8, 33): 'phenoxarsinine', (8, 51): 'ph
           (7, 33): 'phenazarsinine', (7, 51): 'phenazastibinine'}
 
 
+_MESO_NUMBERED = frozenset({'anthracene', 'acridine', 'acridophosphine', 'acridarsine'})
+
+
 @dataclass(frozen=True)
 class Component:
     name: str
@@ -151,8 +154,15 @@ class _System:
                 if row is not None:
                     name, rows = row
                     self.components[pair] = Component(name, self._key(pair, rows[0], 2), rows, hetero + 1)
-                    # P-25.3.5.4: a retained name that needs the benzene ring is senior.
-                    self.owners[pair] = [subset for subset in retained if ring in subset]
+                    # P-25.3.5.4: a retained name that needs the benzene ring is senior. The
+                    # benzopyrans and their S, Se and Te analogues are parent components
+                    # of Table 2.8 themselves (P-25.2.1).
+                    self.owners[pair] = [] if self._benzopyran(hetero) else [
+                        subset for subset in retained if ring in subset]
+
+    def _benzopyran(self, hetero):
+        other = [self.numbers[i] for i in self.faces[hetero] if self.numbers[i] != 6]
+        return len(self.faces[hetero]) == 6 and len(other) == 1 and other[0] in (8, 16, 34, 52)
 
     def _key(self, subset, row, horizontal):
         """P-25.3.2.4(a-j) for a numbered component."""
@@ -555,7 +565,7 @@ def _trees(system, parts, count):
                  tuple(above[i] for i in range(len(parts))), center), near, paths
 
 
-def _whole_units(system, parts, parents, chain=frozenset()):
+def _whole_units(system, parts, parents, chain=frozenset(), whole=False):
     """Components are as large as their names allow (P-25.3.4.1.1, P-25.3.5).
 
     The mirrored chain between two parent components (P-25.3.7.3) keeps a benzo
@@ -565,6 +575,7 @@ def _whole_units(system, parts, parents, chain=frozenset()):
     for part in parts:
         if part in system.owners and any(
                 owner <= (attached if part not in parents else part | attached)
+                and not (whole and _held(system, owner, part, parts))
                 for owner in system.owners[part]):
             return False
     for subset, component in system.components.items():
@@ -582,8 +593,27 @@ def _whole_units(system, parts, parents, chain=frozenset()):
                 continue
             if any(p in parents for p in inside) and system.owners[subset]:
                 continue
+        elif any(p not in parents and sum(q in parents for q in inside) == 1
+                 and _parents_on_benzene(system, p, parents) for p in inside):
+            continue
         return False
     return True
+
+
+def _held(system, owner, benzo, parts):
+    """Whether a component senior to ``owner`` keeps some of its rings, so that the
+    benzene ring is free for a benzo heterocycle (P-52.2.4.4.1.2)."""
+    return any(part != benzo and part & owner and not part <= owner
+               and system.components[part].key < system.components[owner].key for part in parts)
+
+
+def _parents_on_benzene(system, part, parents):
+    """Whether several parent components are ortho-fused to this benzene ring."""
+    if len(part) != 1:
+        return False
+    ring, = part
+    return (len(system.faces[ring]) == 6 and system.carbocyclic(ring)
+            and sum(len(p) == 1 and p <= system.touching[ring] for p in parents) > 1)
 
 
 def _primes(count):
@@ -699,13 +729,15 @@ class _Writer:
             single = tuple(sorted(tuple(map(_locant_key, row[3])) for row in numbers))
             flat = tuple(sorted(letter for row in letters for letter in row[2]))
             order = {i: k for k, i in enumerate(self.siblings(None, rows))}
-            cited = tuple(row[2] for row in sorted(letters, key=lambda r: (order.get(r[0], 0), r[2])))
+            # P-25.3.7.2: the component that connects several parents takes the lower letters.
+            cited = tuple(row[2] for row in sorted(
+                letters, key=lambda r: (r[0] != self.tree.center, order.get(r[0], 0), r[2])))
             return flat, cited, _set_key(every), single
         lower, upper = [], []
         for i, j in links:
             a, b = dict(rows[i]), dict(rows[j])
             path = min((self.paths[i, j], self.paths[i, j][::-1]),
-                       key=lambda p: ([_locant_key(b[x]) for x in p], [_locant_key(a[x]) for x in p]))
+                       key=lambda p: (self.around(j, b, p), [_locant_key(a[x]) for x in p]))
             lower.append(tuple(_locant_key(b[x]) for x in path))
             upper.append(tuple(_locant_key(a[x]) for x in path))
         pairs = sorted(zip(lower, upper))
@@ -730,6 +762,13 @@ class _Writer:
         prefix = self.named[i].prefix
         return word + re.sub(r'[^a-z]', '', re.sub(r'\[[^\]]*\]', '', prefix)), prefix
 
+    def around(self, j, row, path):
+        """Locants in the direction of the numbering; round anthracene 10 comes between 4 and 5."""
+        keys = [_locant_key(row[x]) for x in path]
+        if self.named[j].name in _MESO_NUMBERED:
+            keys = [(4, 'b' + text) if number == 10 else key for key in keys for number, text in (key,)]
+        return keys
+
     def descriptor(self, i, j, rows, own, other):
         """One fusion descriptor text with the given primes."""
         depth = self.tree.order[i]
@@ -742,7 +781,7 @@ class _Writer:
             return numbers + '-' + target, '-'
         a, b = dict(rows[i]), dict(rows[j])
         path = min((self.paths[i, j], self.paths[i, j][::-1]),
-                   key=lambda p: ([_locant_key(b[x]) for x in p], [_locant_key(a[x]) for x in p]))
+                   key=lambda p: (self.around(j, b, p), [_locant_key(a[x]) for x in p]))
         target = ','.join(loc + _primes(other) for loc in self.cited(j, rows[j], path))
         if self.silent(i):
             return target, ''
@@ -853,7 +892,7 @@ class _Writer:
                     + ''.join(_letter(k) + _primes(other) for k in letters))
         a, b = dict(rows[i]), dict(rows[j])
         path = min((self.paths[i, j], self.paths[i, j][::-1]),
-                   key=lambda p: ([_locant_key(b[x]) for x in p], [_locant_key(a[x]) for x in p]))
+                   key=lambda p: (self.around(j, b, p), [_locant_key(a[x]) for x in p]))
         return (','.join(loc + _primes(own) for loc in self.cited(i, rows[i], path)) + ':'
                 + ','.join(loc + _primes(other) for loc in self.cited(j, rows[j], path)))
 
@@ -910,17 +949,35 @@ def _letter(k):
     return chr(97 + k) if k < 26 else chr(97 + k // 26 - 1) + chr(97 + k % 26)
 
 
-def _constructions(system, bases):
+def _breaks_component(system, parts, parents):
+    """P-52.2.4.4.1.1: attached rings that make one retained component stay together.
+
+    Naphthalene fused to pyridine is not cited as benzo with a ring of indeno.
+    A component is broken when it is senior to every part that shares its rings.
+    """
+    outer = [part for part in parts if part not in parents]
+    attached = frozenset().union(*outer)
+    # The first-order components are chosen first, whatever is fused to them.
+    near = frozenset().union(*(system.touching[ring] for part in parents for ring in part))
+    for subset, component in system.components.items():
+        if len(subset) > 1 and not component.benzo and subset <= attached and subset & near:
+            over = [part for part in outer if part & subset]
+            if len(over) > 1 and all(component.key < system.components[part].key for part in over):
+                return True
+    return False
+
+
+def _constructions(system, bases, whole=False):
     """Trees for each choice of parent component(s), with their selection key."""
     rows = []
     for base in bases:
         for parts in _partitions(system, base):
             made = _trees(system, parts, len(base))
-            if made is None:
+            if made is None or whole and _breaks_component(system, parts, base):
                 continue
             tree, near, paths = made
             chain = _chain(tree, near) if tree.center == -2 else None
-            if not _whole_units(system, parts, base, frozenset(parts[i] for i in chain or ())):
+            if not _whole_units(system, parts, base, frozenset(parts[i] for i in chain or ()), whole):
                 continue
             depth = max(tree.order)
             named = [system.components[p] for p in parts]
@@ -989,8 +1046,31 @@ def _parents(system):
             alike = by.get((single.key, single.name), ())
             if len(alike) > 1 and not _apart(system, subsets, len(alike)):
                 out.append((alike, 2))
+        elif len(subsets[0]) == 2:
+            # Nor does a retained bicycle: benzo[1,2-c:4,5-c']dipyrrole, not pyrrolo[3,4-f]isoindole.
+            for alike in _like_rings_on_benzene(system, subsets):
+                if not _apart(system, subsets, len(alike)):
+                    out.append((alike, 2))
         out.append((subsets, 1))
     return out
+
+
+def _like_rings_on_benzene(system, subsets):
+    """Sets of like heteromonocycles ortho-fused to the benzene ring of one of ``subsets``."""
+    found = []
+    for subset in subsets:
+        rings = [f for f in subset if system.carbocyclic(f) and len(system.faces[f]) == 6]
+        if len(rings) != 1:
+            continue
+        ring, = rings
+        hetero, = subset - {ring}
+        name = system.components[frozenset({hetero})].name
+        alike = sorted((frozenset({f}) for f in system.touching[ring]
+                        if system.components[frozenset({f})].name == name
+                        and all(system.numbers[i] == 6 for i in system.faces[f] & system.faces[ring])), key=min)
+        if len(alike) > 1 and alike not in found:
+            found.append(alike)
+    return found
 
 
 def _apart(system, subsets, count):
@@ -1000,20 +1080,37 @@ def _apart(system, subsets, count):
 
 
 def fusion_name(numbers, edges, faces):
-    """(name, writer trees) of one ortho- and peri-fused skeleton, or ''."""
+    """The name of one ortho- and peri-fused skeleton, or ''.
+
+    P-52.2.4.4: a heterocycle whose attached components would have to be broken
+    has no fusion name when the hydrocarbon has one that takes 'a' prefixes.
+    """
+    name = _fusion_name(numbers, edges, faces, True)
+    if name or len(faces) < 4:
+        return name
+    if set(numbers) != {6} and _fusion_name((6,) * len(numbers), edges, faces, False):
+        return ''
+    return _fusion_name(numbers, edges, faces, False)
+
+
+@lru_cache(maxsize=2048)
+def _fusion_name(numbers, edges, faces, whole):
     if not 2 <= len(faces) <= _MAX_FACES:
         return ''
     system = _System(numbers, edges, faces)
     if not _ortho_fused(system) or any(frozenset({f}) not in system.components for f in range(len(faces))):
         return ''
+    hetero = whole and set(numbers) != {6}
     for subsets, least in _parents(system):
+        if hetero and all(system.carbocyclic(face) for face in subsets[0]):
+            continue  # The parent component holds a heteroatom (P-25.3.1.3).
         bases = []
         for count in range(least, min(len(subsets), 6) + 1):
             for chosen in combinations(subsets, count):
                 if count > 1 and any(len(system.region(a) & system.region(b)) > 1 for a, b in combinations(chosen, 2)):
                     continue
                 bases.append(chosen)
-        rows = _constructions(system, bases)
+        rows = _constructions(system, bases, whole)
         if not rows:
             continue
         best = min(row[0] for row in rows)
@@ -1067,11 +1164,18 @@ def _numbered(numbers, edges, faces):
         return _two_ring_numberings(numbers, edges, faces)
     query = _skeleton(numbers, edges, Chem)
     query.UpdatePropertyCache(strict=False)
-    rows = _drawn_numberings(query)
-    if not rows:
-        from .fused_numbering_extension import numberings
+    from .fused_numbering_extension import numberings, stands_in_a_row
 
+    # The drawing search grows with the number of rings; a long straight row needs none.
+    rows = () if len(faces) > 5 and stands_in_a_row(edges, faces) else _drawn_numberings(query)
+    if not rows:
         rows = numberings(numbers, edges, faces)
+        # Four rings on alternate bonds make a tetraphenylene or tetranaphthylene (P-25.1.2.4,
+        # P-25.1.2.5), which is the parent component and has its own orientation.
+        if not rows and not any(
+                len(face) == 8 and sorted(i for other in faces if other != face for i in face & other) == sorted(face)
+                for face in faces):
+            rows = _drawn_numberings(query, stretched_octagon=True)
     return _symmetric(query, rows) if rows else ()
 
 
@@ -1095,13 +1199,14 @@ def _base_seniority(name):
 @lru_cache(maxsize=2048)
 def fused_seniority(numbers, edges, faces):
     """P-44.2.2.2: ring sizes, horizontal row, fusion letters and numbers, base component, locants."""
+    from .fused_numbering_extension import stands_in_a_row
     from .fused_orientation import fused_orientation_frontier
     from .fused_system_parents import _skeleton
     from rdkit import Chem
 
     name, rows = fused_parent(numbers, edges, faces)
     row = len(faces)
-    if row > 2:
+    if row > 2 and not stands_in_a_row(edges, faces):  # A straight row holds every ring.
         mol = _skeleton(numbers, edges, Chem)
         mol.UpdatePropertyCache(strict=False)
         drawing = fused_orientation_frontier(mol, allow_three_face_n_junction=True, allow_peri_fused=True,

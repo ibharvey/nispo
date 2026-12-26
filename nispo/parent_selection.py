@@ -384,6 +384,25 @@ def parent_seniority_frontier(items, facts, *, comparisons=None):
     return [item for index, item in enumerate(items) if index not in dominated]
 
 
+def _best_numberings(items, values):
+    """Let each numbered parent enter the comparison with its best numbering only.
+
+    P-31.1.4 settles the numbering of one parent by other criteria than P-44.4
+    uses between two parents. A rejected numbering must not be ranked again
+    against another parent, where the two orders can form a cycle.
+    """
+    parents = {}
+    for i, value in enumerate(values):
+        if value is not None and value.numbering_scope is not None:
+            parents.setdefault(value.numbering_scope, []).append(i)
+    if len(parents) < 2 or all(len(rows) < 2 for rows in parents.values()):
+        return items, values
+    rejected = {i for rows in parents.values() for i in rows
+                if any(j != i and compare_parents(values[j], values[i]).preference == -1 for j in rows)}
+    keep = [i for i in range(len(items)) if i not in rejected]
+    return [items[i] for i in keep], [values[i] for i in keep]
+
+
 def parent_frontier(items, facts):
     """Remove proved dominated candidates without treating unknown as equality.
 
@@ -418,6 +437,7 @@ def parent_frontier(items, facts):
             keep = {i for i, key in zip(known, keys) if key == best}
             indices = [i for i in range(len(items)) if values[i] is None or i in keep]
             items, values = [items[i] for i in indices], [values[i] for i in indices]
+    items, values = _best_numberings(items, values)
     edges = [set() for _ in items]
     for i in range(len(items)):
         for j in range(i + 1, len(items)):

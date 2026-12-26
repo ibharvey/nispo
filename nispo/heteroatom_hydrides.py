@@ -77,14 +77,39 @@ def group_at(mol, site, n):
             return None             # part of a longer hydride such as dithioxane
         return Group((PEROXOL, _CHALCOGENS.index(number)), _peroxol(number, far), site,
                      frozenset({n, kids[0].GetIdx()}))
-    if number == 7 and atom.GetTotalValence() == 3 and all(
-            _order(mol, n, k.GetIdx()) == 1 for k in kids):
+    if number == 7 and atom.GetTotalValence() == 3 and (_between_like_hydrides(mol, atom) or all(
+            _order(mol, n, k.GetIdx()) == 1 for k in kids)):
         if any(k.GetAtomicNum() == 7 for k in kids) or host.GetAtomicNum() == 7:
             return None
         if any(k.GetAtomicNum() == 6 and _acyl(mol, k) for k in kids):
             return None
         return Group((AMINE, 0), 'amine', site, frozenset({n}), (n,))
     return None
+
+
+def _between_like_hydrides(mol, nitrogen):
+    """P-21.2.3.1: nitrogen between two atoms of one hydride element makes an amine of either."""
+    ends = [k.GetAtomicNum() for k in nitrogen.GetNeighbors() if k.GetAtomicNum() != 6]
+    return (len(ends) > 1 and len(set(ends)) == 1 and ends[0] in _STEM and ends[0] not in (7, *_CHALCOGENS)
+            and nitrogen.GetTotalValence() == 3
+            and not nitrogen.IsInRing() and not nitrogen.GetFormalCharge())
+
+
+def _one_amine_run(mol, groups):
+    """Whether the amines follow one another in a chain such as P-N=P-N=P."""
+    links = {g.nitrogens[0] for g in groups}
+    if not all(_between_like_hydrides(mol, mol.GetAtomWithIdx(n)) for n in links):
+        return False
+    inside = links | {k.GetIdx() for n in links for k in mol.GetAtomWithIdx(n).GetNeighbors()
+                      if k.GetAtomicNum() != 6}
+    seen = {min(links)}
+    stack = list(seen)
+    while stack:
+        for k in mol.GetAtomWithIdx(stack.pop()).GetNeighbors():
+            if k.GetIdx() in inside - seen:
+                seen.add(k.GetIdx())
+                stack.append(k.GetIdx())
+    return seen == inside
 
 
 def _acyl(mol, atom):
@@ -288,12 +313,17 @@ def _carbonyls(mol, taken):
 
 def _foreign_acid(mol, taken):
     """Acid centres that this module does not name."""
+    from .halogen_oxoacids import organic_stibane_halide
     for atom in mol.GetAtoms():
         number, valence = atom.GetAtomicNum(), atom.GetTotalValence()
         if atom.GetIdx() in taken:
             continue
         around = [n.GetAtomicNum() for n in atom.GetNeighbors()]
-        if number in (15, 33, 51, 83) and any(z not in (1, 6, number, 14, 5, 32, 50, 82) for z in around):
+        if organic_stibane_halide(atom):
+            continue
+        if number in (15, 33, 51, 83) and any(
+                n.GetAtomicNum() not in (1, 6, number, 14, 5, 32, 50, 82)
+                and not (valence == 3 and _between_like_hydrides(mol, n)) for n in atom.GetNeighbors()):
             return True
         if number == 7 and is_nitro(mol, atom):
             continue
@@ -338,6 +368,8 @@ def hydride_suffix_decision(mol, Chem):
     for g in senior:
         if g not in owned and not g.atoms & used:
             elsewhere.setdefault(_unit(mol, g.site), []).append(g)
+    if top[0] == AMINE and elsewhere and _one_amine_run(mol, senior):
+        elsewhere = {}              # P-45.2.1 settles it: most prefixes, in the rows below
     for unit, others in elsewhere.items():
         if len(others) > len(owned):
             return None
@@ -383,16 +415,31 @@ def _unit_rank(mol, unit):
                for z in (mol.GetAtomWithIdx(i).GetAtomicNum() for i in unit))
 
 
+def takes_nitrile(mol, path):
+    """A polysulfane or its analogue: R-S-S-CN is no cyanic acid derivative, but HS-S-CN is."""
+    atoms = [mol.GetAtomWithIdx(i) for i in path]
+    return (len(path) > 1 and atoms[0].GetAtomicNum() in (16, 34, 52)
+            and len({a.GetAtomicNum() for a in atoms}) == 1
+            and not (len(path) == 2 and any(a.GetDegree() == 1 for a in atoms))
+            and not any(_acyl(mol, n) and n.GetDegree() > 2 for a in atoms for n in a.GetNeighbors()))
+
+
 def _candidate(mol, path, senior, top):
     own = [g for g in senior if g.site in path and not g.atoms & set(path)]
     if not own:
         return None
     number = mol.GetAtomWithIdx(path[0]).GetAtomicNum()
-    if top[0] == AMINE and number not in (5, 14, 32, 50, 82):
-        return None
+    if top[0] == AMINE and number not in (5, 14, 32, 50, 82) and not (number in (15, 33, 51, 83) and all(
+            _between_like_hydrides(mol, mol.GetAtomWithIdx(g.nitrogens[0])) for g in own)):
+        return None                 # one phosphorus atom makes a phosphinous amide
+    if top[0] == AMINE and number in (15, 33, 51, 83) and any(
+            k.IsInRing() for g in own for k in mol.GetAtomWithIdx(g.nitrogens[0]).GetNeighbors()) and any(
+            a.IsInRing() and a.GetAtomicNum() == 7 for a in mol.GetAtoms()):
+        return None                 # P-44.1.2: a nitrogen ring may carry the amine
     if top[0] in (OL, PEROXOL) and number not in (14, 32, 50, 82, 16, 34, 52):
         return None
-    if top[0] in (AMIDE, HYDRAZIDE, NITRILE, ALDEHYDE, ACID) and number in _CHALCOGENS:
+    if top[0] in (AMIDE, HYDRAZIDE, NITRILE, ALDEHYDE, ACID) and number in _CHALCOGENS and not (
+            top[0] == NITRILE and takes_nitrile(mol, path)):
         return None                 # carbonic, cyanic and formic acid derivatives
     if top[0] == ALDEHYDE and number == 7 and len(path) == 2 and not all(
             any(_order(mol, g.site, i) == 2 for i in path) for g in own):

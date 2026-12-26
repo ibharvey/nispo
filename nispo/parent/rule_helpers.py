@@ -1810,6 +1810,8 @@ def _template_isotope_prefixed_parent_name(mol, template: dict, match: Sequence[
         locant = locants.get(template_idx, "")
         if not locant:
             return parent_name
+        if symbol != "C" and re.search(r"hydro.*ate$|[ms]e?sylate$|mesilate$|^carboxylic acid$", parent_name):
+            return ""               # a whole acid or salt name: its atom indices are not locants
         grouped.setdefault((symbol, isotope), []).append(locant)
     prefixes = []
     for (symbol, isotope), isotope_locants in sorted(grouped.items()):

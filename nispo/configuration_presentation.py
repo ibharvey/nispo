@@ -68,6 +68,7 @@ def _component_text(name, start, spaces=False):
     return "".join(text)
 
 
+_ETHENE_BOND = re.compile(r"\(1([EZ])\)-")
 _SOLE_CENTRE = re.compile(r"(?:(?<=[(\[{ ])|^)\((?P<locant>[12])(?P<label>[RSrs])\)-")
 _SOLE_CENTRE_PARENT = {
     "1": re.compile(r"[^0-9]*meth(?:yl|ane|anol|anethiol|aneselenol|ane(?:dithio|diseleno)?peroxol)"),
@@ -328,9 +329,22 @@ def preferred_configuration_presentation(mol, Chem, name):
     name = _relative_to_labels(mol, Chem, name)
     if "an-1-yl" in name:
         name = _CYCLOALKYL.sub(r"\1yl", name)
+    if "ethen" in name:
+        name = _omit_ethenyl_locants(name)
     if "2-" in name:
         name = _omit_acetic_prefix_locants(name)
     return _omit_sole_centre_locants(name) if ")-" in name else name
+
+
+def _omit_ethenyl_locants(name):
+    """(E)-2-phenylethen-1-yl: the bond of a monovalent ethenyl prefix has no
+    cited locant, so neither has its descriptor (P-93.4.2.1.1)."""
+    out, start = [], 0
+    for match in _ETHENE_BOND.finditer(name):
+        if _component_text(name, match.end()).endswith(('ethen-1-yl', 'ethenyl')):
+            out += [name[start:match.start()], f"({match[1]})-"]
+            start = match.end()
+    return "".join(out) + name[start:]
 
 
 def _nuclide_descriptors(mol, name):

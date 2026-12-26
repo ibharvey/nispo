@@ -544,9 +544,9 @@ def _phosphorus_oxy_prefix(mol, phosphorus_idx: int, oxygen_idx: int) -> str:
             # between the centers.  Assemble the two real phosphoryl
             # ligands, OH and O--X, before adding the attachment oxygen.
             return "(hydroxy(" + ligand + ")phosphoryl)oxy"
-        if _phosphorus_oxy_ligand_needs_parentheses(ligand):
-            return ""
-        return _phosphorus_oxy_ligand_unit(ligand) + "phosphonooxy"
+        # P-67.1.4.1.1.2: the carbon ligand and OH are cited beside phosphoryl.
+        from ..heteroatom_prefixes import joined
+        return "[" + joined(["hydroxy", ligand]) + "phosphoryl]oxy"
     if hydroxy_count == 0 and oxido_count == 0 and len(ligand_records) == 2:
         if any(_phosphorus_oxy_ligand_needs_parentheses(ligand) for _ligand_class, ligand in ligand_records):
             return ""
@@ -1194,9 +1194,10 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
             return enclose_complete_name_unit(names[0]) + "amino"
         if has_ligand_marks(names[0]):
             return enclose_complete_name_unit(names[0]) + "amino"
-        from ..formatting import _substituted_heteroatom_prefix
+        from ..formatting import _prefix_needs_parentheses, _substituted_heteroatom_prefix
         if (_substituted_heteroatom_prefix(names[0]) or names[0] == "benzyloxy"
-                or names[0].endswith("ylideneamino")):
+                or names[0].endswith("ylideneamino")
+                or names[0].endswith("carbonyl") and _prefix_needs_parentheses(names[0])):
             # P-16.5.1.1: a compound ligand (selanylsulfanyl) is enclosed.
             return enclose_complete_name_unit(names[0]) + "amino"
         return names[0] + "amino"
@@ -1234,9 +1235,14 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
     }
     for name in sorted(counts, key=prefix_alphabetization_key):
         count = counts[name]
+        if count > 1 and name not in compound_amino_names and _simple_ring_acyl_prefix(name):
+            parts.append(MULT[count] + enclose_complete_name_unit(name))    # P-66.1.2
+            continue
         # A simple multiplier on a chalcogenyl ligand can denote a chain
         # (disulfanyl is S-S), not separate ligands attached to nitrogen.
-        if count > 1 and (name in compound_amino_names or name.endswith(("sulfonyl", "sulfinyl", "sulfanyl", "selanyl", "tellanyl"))):
+        if count > 1 and (name in compound_amino_names or name.endswith((
+                "sulfonyl", "sulfinyl", "sulfanyl", "selanyl", "tellanyl", "phosphanyl", "arsanyl", "stibanyl",
+                "bismuthanyl", "boranyl"))):
             multi = {2: "bis", 3: "tris", 4: "tetrakis"}.get(count, MULT.get(count, "") + "kis")
             parts.append(multi + enclose_complete_name_unit(name))
         elif count > 1 and (
@@ -1251,6 +1257,11 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
         else:
             parts.append((MULT.get(count, "") if count > 1 else "") + name)
     return "".join(parts) + "amino"
+
+
+def _simple_ring_acyl_prefix(name: str) -> bool:
+    from ..formatting import _RING_ACYL, _simple_locant_yl_prefix
+    return _RING_ACYL.fullmatch(name) is not None and _simple_locant_yl_prefix(name)
 
 
 def _repeated_amino_ligand_needs_complex_multiplier(name: str, count: int) -> bool:
@@ -1648,6 +1659,13 @@ def _isocyanato_prefix(mol, idx: int, parent_idx: int) -> str:
     return ""
 
 
+def _is_cyano_carbon(mol, idx: int, parent_idx: int) -> bool:
+    ends = [b for b in mol.GetAtomWithIdx(idx).GetBonds() if b.GetOtherAtomIdx(idx) != parent_idx]
+    return (mol.GetAtomWithIdx(idx).GetAtomicNum() == 6 and len(ends) == 1
+            and ends[0].GetBondTypeAsDouble() == 3 and ends[0].GetOtherAtom(mol.GetAtomWithIdx(idx)).GetAtomicNum() == 7
+            and ends[0].GetOtherAtom(mol.GetAtomWithIdx(idx)).GetDegree() == 1)
+
+
 def _diazenyl_prefix(mol, idx: int, parent_idx: int) -> str:
     atom = mol.GetAtomWithIdx(idx)
     if atom.GetSymbol() != "N" or atom.GetFormalCharge() != 0:
@@ -1667,8 +1685,14 @@ def _diazenyl_prefix(mol, idx: int, parent_idx: int) -> str:
         didx = distal[0]
         if mol.GetAtomWithIdx(didx).IsInRing():
             name = _ring_substituent_prefix(mol, didx, nidx)
+        elif _is_cyano_carbon(mol, didx, nidx):
+            name = "cyano"
         else:
-            name = substituent_from_root(mol, didx, nidx)
+            name = ""
+            if mol.GetAtomWithIdx(didx).GetAtomicNum() != 6:
+                from ..heteroatom_prefixes import branch_prefix
+                name = (branch_prefix(mol, Chem, didx, nidx) or ("",))[0]
+            name = name or substituent_from_root(mol, didx, nidx)
         if name:
             from ..formatting import _prefix_needs_parentheses, enclose_name_unit
             if not name.isalpha() or _prefix_needs_parentheses(name):
@@ -1960,6 +1984,11 @@ def _imine_carbon_ylidene(mol, carbon_idx: int, nitrogen_idx: int) -> str:
                 whole = _alkylidene_prefix(mol, carbon_idx, nitrogen_idx)
             if whole:
                 return whole            # P-29.3.2: propan-2-ylidene
+        if not any(int(b.GetStereo()) for b in atom.GetBonds()):
+            from ..centre_parents import neutral_carbon_prefix
+            whole = neutral_carbon_prefix(mol, Chem, carbon_idx, nitrogen_idx)
+            if whole.endswith('ylidene') and whole[:1] not in '([{':
+                return whole            # 1-aminoethylidene, amino(phenyl)methylidene
         names = []
         for sub_idx in substituents:
             if mol.GetAtomWithIdx(sub_idx).IsInRing():
@@ -1969,10 +1998,7 @@ def _imine_carbon_ylidene(mol, carbon_idx: int, nitrogen_idx: int) -> str:
             if not name or "-" in name or name.startswith("("):
                 return ""
             names.append(name)
-        counts = Counter(names)
-        parts = []
-        for name in sorted(counts):
-            count = counts[name]
-            parts.append((MULT.get(count, "") if count > 1 else "") + name)
-        return "".join(parts) + "methylidene"
+        return format_prefixes([("", name) for name in names], omit_locants=True,
+                               hierarchical_enclosures=True,
+                               separate_unlocanted=True) + "methylidene"
     return _alkylidene_prefix(mol, carbon_idx, nitrogen_idx)

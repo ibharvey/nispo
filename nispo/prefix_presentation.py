@@ -174,6 +174,11 @@ def simple_phenylalkyl_prefixes(name: str) -> str:
     return _PHENYLALKYL.sub(lambda match: match[0].replace("(phenyl)", "phenyl"), name)
 
 
+# P-16.5.1: the plain prefix of a lambda hydride is a simple prefix, (λ4-sulfanylmethyl),
+# as in (sulfanylmethyl); only its own locant hyphen would need marks after another locant.
+_LAMBDA_METHYL = re.compile(r"([\[{(])\(((?:λ|lambda)\d+-[a-z]+anyl)\)methyl([\]})])")
+
+
 def preferred_prefix_presentation(name: str) -> str:
     """Render prefix joins, recognized assemblies and enclosing marks.
 
@@ -182,6 +187,8 @@ def preferred_prefix_presentation(name: str) -> str:
     """
     if not name:
         return name
+    if "yl)methyl" in name:
+        name = _LAMBDA_METHYL.sub(r"\1\2methyl\3", name)
     name = simple_phenylalkyl_prefixes(systematic_component_spelling(name))
     if 'ethenylidene' in name:
         # P-31.1.4.1: a substituted chain cites every locant.
@@ -249,8 +256,8 @@ _PHANE_AMPLIFICANT_TAIL = re.compile(
 
 
 def _parse_groups(name):
-    # P-26.3.2: the attachment locants of a phane amplificant, as in
-    # 1,4(1,3)-dibenzena, are not enclosing marks of a prefix.
+    # P-16.5.4.1.3: the attachment locants of a phane amplificant, as in
+    # 1,4(1,3)-dibenzena, keep their marks but count in the nesting order.
     phane = "phan" in name
     stack = [([], "", "")]
     position = -1
@@ -278,10 +285,10 @@ def _parse_groups(name):
             # though its characters can also match the digit-plus-H grammar.
             ignored = (opening == "(" and _FIXED_HYDROGEN.fullmatch(raw) is not None
                        and re.search(r"\d+[a-z']*$", before) is not None)
-            ignored = ignored or (phane and opening == "("
-                                  and re.fullmatch(r"\d+[a-z]?(?:,\d+[a-z]?)*", raw) is not None
-                                  and re.search(r"\d$", before) is not None
-                                  and _PHANE_AMPLIFICANT_TAIL.match(name, position + 1) is not None)
+            amplificant = (phane and opening == "("
+                           and re.fullmatch(r"\d+[a-z]?(?:,\d+[a-z]?)*", raw) is not None
+                           and re.search(r"\d$", before) is not None
+                           and _PHANE_AMPLIFICANT_TAIL.match(name, position + 1) is not None)
             numeric_superscript = (opening in {'{', '('} and re.fullmatch(r'\d+',raw) is not None
                                    and re.search(r'\d+\^$',before) is not None)
             n_site_qualifier = (opening == '(' and re.fullmatch(r"\d+'*(?:\^\d+)?",raw) is not None
@@ -290,12 +297,14 @@ def _parse_groups(name):
             # skeletal bracket or a superscript's presentation marks.
             nuclide = opening == '[' and re.fullmatch(r'\d+[A-Z][a-z]?\d*', raw) is not None
             structural = (opening == "[" and _structural_bracket(raw, before)
+                          # P-24.7.4: braces hold a component that is a spiro name itself.
+                          or opening == "{" and before.endswith("spiro")
                           or numeric_superscript or n_site_qualifier)
             stereo = opening == "(" and _STEREODESCRIPTOR.fullmatch(raw) is not None
             # Indicated hydrogen and skeletal descriptors retain their marks;
             # skeletal brackets do not contribute to prefix nesting levels.
             stack[-1][0].append(
-                _Group(children, opening, structural or ignored or stereo,
+                _Group(children, opening, structural or ignored or stereo or amplificant,
                        (structural and not nuclide) or ignored)
             )
             text = ""

@@ -108,7 +108,8 @@ def _render_unit(unit: PrefixUnit, *, first: bool) -> str | None:
         if characteristic and unit.count > 1:
             multiplier = MULT.get(unit.count)
             return multiplier + unit.component if multiplier else None
-        if unit.count == 1 and (unit.nature == "compound" or _is_locanted(unit.component)):
+        if unit.count == 1 and unit.component != "anilino" and (
+                unit.nature == "compound" or _is_locanted(unit.component)):
             return enclose_name_unit(text)
         return text
 

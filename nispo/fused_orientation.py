@@ -26,7 +26,8 @@ _EPS = 1e-7
 _MAX_FACES = 6
 _MAX_FACE_TREE_DEGREE = 3
 _MAX_EMBEDDINGS = 50_000
-_MAX_EMBEDDING_WORK = 200_000
+_MAX_EMBEDDING_WORK = 60_000
+_MAX_DISTORTED = 2
 _ROOT_SOURCE = "Blue Book P-25.3.2.3.1 / P-25.3.2.3.3"
 
 
@@ -46,6 +47,8 @@ class _Shape:
             # grid cell. Its grid centre does not move toward the remaining
             # five vertices when the elongated edge changes direction.
             return (0.0, 0.0)
+        if self.variant.startswith('free_'):
+            return _centroid(self.vertices)
         return (sum(x for x, _ in self.vertices) / self.size, 0.0)
 
 
@@ -93,7 +96,8 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
                                allow_multi_face_n_junction=False,
                                allow_larger_system=False,
                                allow_shared_carbon_junctions=False,
-                               allow_peri_fused=False, polynaphthylene_core=False):
+                               allow_peri_fused=False, polynaphthylene_core=False,
+                               stretched_octagon=False):
     """Enumerate best embeddings for a bounded 2–6-face catacondensed tree.
 
     Supported face shapes are restricted to finite schematic templates in
@@ -141,6 +145,8 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
     if allow_larger_system:
         ordinary_shapes = shape_provider
         def shape_provider(size):
+            if size == 8 and stretched_octagon:
+                return _stretched_octagons()
             return _nonrow_pentagon_shapes() if size == 5 else ordinary_shapes(size)
     if polynaphthylene_core:
         shape_provider = _polynaphthylene_shapes
@@ -196,8 +202,7 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
             return FusedOrientationFrontier(
                 False, "private traversal root must identify a face-tree leaf", graph)
         traversal_root = _traversal_root
-    def search(face_shapes=None):
-        root = traversal_root
+    def search(face_shapes=None, free=None, root=traversal_root):
         shapes = (face_shapes[root] if face_shapes and root in face_shapes
                   else shape_provider(len(faces[root])))
         for shape in shapes:
@@ -210,7 +215,7 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
                     placed = {root: (shape, 0.0, 0.0)}
                     _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                                 root, placed, coords, raw, work, shape_provider,
-                                allow_shared_carbon_junctions or allow_peri_fused, face_shapes)
+                                allow_shared_carbon_junctions or allow_peri_fused, face_shapes, free)
     distorted = False
     try:
         if (polynaphthylene_core and _traversal_root is None
@@ -231,6 +236,15 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
                 if shapes:
                     search({index: shapes})
             distorted = bool(raw)
+        # Rings outside the main row may lean on any bond of their neighbour;
+        # if that is not enough, as few rings as possible are distorted.
+        for free in range(_MAX_DISTORTED + 1) if allow_larger_system else ():
+            if raw:
+                break
+            # A leaning ring has no template, so each ring starts a search in turn.
+            for root in range(len(faces)):
+                search(free=free, root=root)
+            distorted = bool(free and raw)
     except _EmbeddingSearchLimit:
         # Never rank a truncated set: a later embedding could win a source
         # criterion or introduce a tie.
@@ -266,7 +280,7 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
         row_options = _horizontal_rows(item["coords"], face_centers, faces,
                                        face_adjacency, face_edges,
                                        row_eligible=frozenset(i for i, placement in item['placed'].items()
-                                           if not placement[0].variant.startswith('pentagon_side_')))
+                                           if not placement[0].variant.startswith(('pentagon_side_', 'free_'))))
         if not row_options or len(row_options[0][0]) < longest_row:
             continue
         if len(row_options[0][0]) > longest_row:
@@ -306,7 +320,6 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
             {i: _placement_row_axis_center(placement)
              for i, placement in record[7]["placed"].items()},
             record[7]["coords"], record[1], record[8],
-            signed_grid_steps=polynaphthylene_core,
             ideal_hex_grid=all(placement[0].variant.startswith(('pentagon_', 'hexagon_'))
                                for placement in record[7]['placed'].values())))
     if winning_orders is None:
@@ -530,6 +543,19 @@ def _seven_fused_shapes(size):
             _Shape(7, "heptagon_point_top", point_top))
 
 
+@lru_cache(maxsize=1)
+def _stretched_octagons():
+    """The hexagonal outline with two more bonds, horizontal or vertical.
+
+    Only the first has the vertical bonds of a ring in the main row on its axis.
+    """
+    side, width = math.sqrt(3) / 2, math.sqrt(3) / 2 + 0.5
+    return (_Shape(8, 'octagon_wide', ((-width, -0.5), (-0.5, -1.0), (0.5, -1.0), (width, -0.5),
+                                       (width, 0.5), (0.5, 1.0), (-0.5, 1.0), (-width, 0.5))),
+            _Shape(8, 'octagon_tall', ((0.0, -1.5), (side, -1.0), (side, 0.0), (side, 1.0),
+                                       (0.0, 1.5), (-side, 1.0), (-side, 0.0), (-side, -1.0))))
+
+
 def _nonrow_pentagon_shapes():
     """FR-5.1.1/.2: two row forms and four additional nonrow forms.
 
@@ -630,6 +656,14 @@ def _atom_to_vertex_maps(cycle, shape):
     return result
 
 
+def _vertices_with_edge(vertices, dx, dy):
+    """(start, direction) of the outline's directed edges equal to one vector."""
+    n = len(vertices)
+    return [(k, step) for k, (x, y) in enumerate(vertices) for step in (1, -1)
+            for u, v in (vertices[(k + step) % n],)
+            if math.isclose(u - x, dx, abs_tol=_EPS) and math.isclose(v - y, dy, abs_tol=_EPS)]
+
+
 def _face_adjacent(face_i, face_j, face_edges):
     key = (min(face_i, face_j), max(face_i, face_j))
     return face_edges.get(key)
@@ -637,7 +671,7 @@ def _face_adjacent(face_i, face_j, face_edges):
 
 def _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                 root, placed, coords, raw, work, shape_provider,
-                allow_shared_carbon_junctions=False, face_shapes=None):
+                allow_shared_carbon_junctions=False, face_shapes=None, free=None):
     if len(placed) == len(faces):
         if not _all_faces_nonoverlapping(faces, coords, face_edges, allow_shared_carbon_junctions):
             return False
@@ -660,54 +694,123 @@ def _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
         shared = tuple(edge)
         shapes = (face_shapes[child] if face_shapes and child in face_shapes
                   else shape_provider(len(faces[child])))
-        for shape in shapes:
-            # `_atom_to_vertex_maps` already covers both directions; taking
-            # the second cycle representation would duplicate this frontier.
-            for cycle in face_cycles[child][:1]:
-                for mapping in _atom_to_vertex_maps(cycle, shape):
-                    _charge_embedding_work(work)
-                    # The vertex map already fixes both ends of the shared
-                    # edge. Swapping them constructs the same translation;
-                    # directions of the child cycle are already enumerated
-                    # by _atom_to_vertex_maps.
-                    for a, b in (shared,):
-                        if a not in coords or b not in coords:
-                            continue
-                        va, vb = mapping[a], mapping[b]
-                        pa, pb = shape.vertices[va], shape.vertices[vb]
-                        # Catalog axes and phase stay fixed. The only free
-                        # placement parameter is this translation; introducing
-                        # a child rotation would invalidate leaf-root
-                        # completeness.
-                        tx, ty = coords[a][0] - pa[0], coords[a][1] - pa[1]
-                        predicted_b = (pb[0] + tx, pb[1] + ty)
-                        if not _close_point(predicted_b, coords[b]):
-                            continue
-                        trial = dict(coords)
-                        for atom, vertex in mapping.items():
-                            point = (shape.vertices[vertex][0] + tx,
-                                     shape.vertices[vertex][1] + ty)
-                            if atom in trial and not _close_point(trial[atom], point):
-                                break
-                            if _vertex_collision(trial, atom, point):
-                                break
-                            trial[atom] = point
-                        else:
-                            if not _opposite_sides(faces[parent], faces[child], edge, coords, trial):
-                                continue
-                            next_placed = dict(placed)
-                            next_placed[child] = (shape, tx, ty)
-                            # Earlier face pairs were checked when the later
-                            # member was placed. Only pairs involving this
-                            # new face can introduce an overlap now.
-                            if any(not _all_faces_nonoverlapping(
-                                    (faces[i], faces[child]), trial, face_edges,
-                                    allow_shared_carbon_junctions) for i in placed):
-                                continue
-                            _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
-                                        root, next_placed, trial, raw, work, shape_provider,
-                                        allow_shared_carbon_junctions, face_shapes)
+        cycle = face_cycles[child][0]
+        placements = _on_shared_bond(cycle, shared, coords, shapes)
+        if free is not None:
+            leaning = _leaning_ring(cycle, coords, faces[parent])
+            if leaning is not None and (free or not leaning[1]):
+                places, _ = leaning
+                if not any(all(_close_point((shape.vertices[mapping[atom]][0] + tx,
+                                             shape.vertices[mapping[atom]][1] + ty), places[atom]) for atom in cycle)
+                           for shape, mapping, tx, ty in placements):
+                    placements.append((_Shape(len(cycle), f'free_{len(cycle)}', tuple(places[atom] for atom in cycle)),
+                                       {atom: k for k, atom in enumerate(cycle)}, 0.0, 0.0))
+        for shape, mapping, tx, ty in placements:
+            _charge_embedding_work(work)
+            trial = dict(coords)
+            for atom, vertex in mapping.items():
+                point = (shape.vertices[vertex][0] + tx, shape.vertices[vertex][1] + ty)
+                if atom in trial and not _close_point(trial[atom], point):
+                    break
+                if _vertex_collision(trial, atom, point):
+                    break
+                trial[atom] = point
+            else:
+                if not _opposite_sides(faces[parent], faces[child], edge, coords, trial):
+                    continue
+                next_placed = dict(placed)
+                next_placed[child] = (shape, tx, ty)
+                # Earlier face pairs were checked when the later
+                # member was placed. Only pairs involving this
+                # new face can introduce an overlap now.
+                if any(not _all_faces_nonoverlapping(
+                        (faces[i], faces[child]), trial, face_edges,
+                        allow_shared_carbon_junctions) for i in placed):
+                    continue
+                left = free
+                if shape.variant.startswith('free_') and leaning[1]:
+                    left -= 1
+                _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
+                            root, next_placed, trial, raw, work, shape_provider,
+                            allow_shared_carbon_junctions, face_shapes, left)
     return bool(raw)
+
+
+def _on_shared_bond(cycle, shared, coords, shapes):
+    """Placements (shape, atom-to-vertex map, x, y) of a ring on one drawn bond.
+
+    Catalog axes and phase stay fixed, so each directed edge of a shape that
+    equals the shared bond gives one placement by translation. A rotation
+    would invalidate the leaf-root completeness of the search.
+    """
+    a, b = shared
+    n, first, second = len(cycle), cycle.index(a), cycle.index(b)
+    forward = (second - first) % n == 1
+    bond = coords[b][0] - coords[a][0], coords[b][1] - coords[a][1]
+    rows = []
+    for shape in shapes:
+        for va, direction in _vertices_with_edge(shape.vertices, *bond):
+            turn = direction if forward else -direction
+            x, y = shape.vertices[va]
+            rows.append((shape, {cycle[(first + k) % n]: (va + turn * k) % n for k in range(n)},
+                         coords[a][0] - x, coords[a][1] - y))
+    return rows
+
+
+def _leaning_ring(cycle, coords, parent):
+    """(Atom positions, whether distorted) of a ring drawn on its placed atoms, or None.
+
+    One drawn bond carries the regular polygon. More drawn atoms must be one run
+    of the ring; the others go on the circle through its ends and its middle.
+    """
+    n = len(cycle)
+    drawn = [atom in coords for atom in cycle]
+    starts = [k for k in range(n) if drawn[k] and not drawn[k - 1]]
+    if len(starts) != 1:
+        return None
+    order = cycle[starts[0]:] + cycle[:starts[0]]
+    count = sum(drawn)
+    points = [coords[atom] for atom in order[:count]]
+    if count == 2:
+        (ax, ay), (bx, by) = points
+        dx, dy = bx - ax, by - ay
+        px, py = _centroid(tuple(coords[atom] for atom in parent))
+        away = -1 if dx * (py - ay) - dy * (px - ax) > 0 else 1
+        height = away / (2 * math.tan(math.pi / n))
+        cx, cy = (ax + bx) / 2 - dy * height, (ay + by) / 2 + dx * height
+    else:
+        circle = _circle(points[0], points[count // 2], points[-1])
+        if circle is None:
+            return None
+        cx, cy = circle
+    radius = math.dist((cx, cy), points[0])
+    start = math.atan2(points[-1][1] - cy, points[-1][0] - cx)
+    end = math.atan2(points[0][1] - cy, points[0][0] - cx)
+    turned = sum(math.remainder(math.atan2(q[1] - cy, q[0] - cx) - math.atan2(p[1] - cy, p[0] - cx), math.tau)
+                 for p, q in zip(points, points[1:]))
+    sweep = (end - start) % math.tau
+    if turned < 0:
+        sweep -= math.tau
+    step = sweep / (n - count + 1)
+    found = {atom: coords[atom] for atom in order[:count]}
+    for k, atom in enumerate(order[count:], 1):
+        found[atom] = cx + radius * math.cos(start + k * step), cy + radius * math.sin(start + k * step)
+    outline = tuple(found[atom] for atom in order)
+    corners = [_cross((q[0] - p[0], q[1] - p[1]), (r[0] - q[0], r[1] - q[1]))
+               for p, q, r in zip(outline, outline[1:] + outline[:1], outline[2:] + outline[:2])]
+    if min(corners) < _EPS and max(corners) > -_EPS:
+        return None  # Only convex outlines keep the inside of the ring clear.
+    return found, count > 2
+
+
+def _circle(a, b, c):
+    """Centre of the circle through three points, or None on a line."""
+    twice = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]))
+    if abs(twice) < _EPS:
+        return None
+    square = [x * x + y * y for x, y in (a, b, c)]
+    return ((square[0] * (b[1] - c[1]) + square[1] * (c[1] - a[1]) + square[2] * (a[1] - b[1])) / twice,
+            (square[0] * (c[0] - b[0]) + square[1] * (a[0] - c[0]) + square[2] * (b[0] - a[0])) / twice)
 
 
 def _all_faces_nonoverlapping(faces, coords, face_edges, allow_shared_carbon_junctions=False):
@@ -1011,7 +1114,7 @@ def _quadrant_counts(coords, face_centers, faces, center):
 
 
 def _clockwise_perimeter_orders(mol, graph, faces, face_centers, coords,
-                                horizontal_row, row_center, *, ideal_hex_grid=False, signed_grid_steps=False):
+                                horizontal_row, row_center, *, ideal_hex_grid=False):
     """Choose uppermost/rightmost ring by source row levels, then start.
 
     FR-5.3 says that differently sized rings are ranked by their level in the
@@ -1045,6 +1148,9 @@ def _clockwise_perimeter_orders(mol, graph, faces, face_centers, coords,
                 adjacency[i].add(j)
                 adjacency[j].add(i)
     levels = {index: 0 for index in row}
+    # A square has no place in the hexagonal grid, so drawn heights do not give
+    # the levels beside one; the steps from the main row are counted instead.
+    off_grid = any(len(face) == 4 for face in faces)
     queue = list(row)
     while queue:
         current = queue.pop(0)
@@ -1053,10 +1159,10 @@ def _clockwise_perimeter_orders(mol, graph, faces, face_centers, coords,
                 # FR-5.3 compares levels in an idealised grid. A sideways
                 # fusion on an off-row arm stays at its current level. An
                 # inward bend can equally step back down toward the row.
-                step = 1
-                if signed_grid_steps:
-                    dy = face_centers[neighbor][1] - face_centers[current][1]
-                    step = int(dy > _EPS) - int(dy < -_EPS)
+                dy = face_centers[neighbor][1] - face_centers[current][1]
+                step = int(dy > _EPS) - int(dy < -_EPS)
+                if off_grid:
+                    step = 1
                 levels[neighbor] = levels[current] + step
                 queue.append(neighbor)
     if above - set(levels):

@@ -27,7 +27,8 @@ def numberings(numbers, edges, faces):
     rim = _rim(outer)
     if rim is None:
         return ()
-    groups = _three_rings(rim, faces, owners) if len(faces) == 3 else (_drawn(edges, faces, len(numbers)),)
+    groups = (_three_rings(rim, faces, owners) if len(faces) == 3
+              else (straight_row(rim, faces) or _drawn(edges, faces, len(numbers)),))
     if not groups or not all(groups):
         return ()
     mol = _skeleton(numbers, edges, Chem)
@@ -148,6 +149,45 @@ def _three_rings(rim, faces, owners):
     # Larger rings may be drawn in several ways, which leave that angle open:
     # every reading must give the same numbering.
     return outward, tuple(order for order in either if first[order] == short), either
+
+
+def stands_in_a_row(edges, faces):
+    owners = Counter(frozenset(edge) for edge in edges for face in faces if set(edge) <= face)
+    rim = _rim(frozenset(edge for edge, count in owners.items() if count == 1))
+    return bool(rim and straight_row(rim, faces))
+
+
+def straight_row(rim, faces):
+    """Starting orders when every ring stands in one horizontal row, or ().
+
+    Two bonds of a ring are vertical together when the sides between them differ
+    by one atom at most. Nothing exceeds a row of all rings (P-25.3.2.3.3), whose
+    four positions tie, and numbering starts in the ring at the right end.
+    """
+    if not all(4 <= len(face) <= 7 for face in faces):
+        return ()
+    near = [[k for k, other in enumerate(faces) if k != i and face & other] for i, face in enumerate(faces)]
+    ends = [face for face, row in zip(faces, near) if len(row) == 1]
+    if len(ends) != 2 or any(len(row) > 2 for row in near):
+        return ()
+    for face, row in zip(faces, near):
+        if any(len(face & faces[k]) != 2 for k in row):
+            return ()
+        if len(row) == 2:
+            fused = face & (faces[row[0]] | faces[row[1]])
+            sides = [0]
+            around = [i for i in rim if i in face]
+            # The rim visits the free atoms of one side after another.
+            start = next(k for k, i in enumerate(rim) if i in fused and i in faces[row[0]])
+            for i in rim[start:] + rim[:start]:
+                if i in face and i not in fused:
+                    sides[-1] += 1
+                elif sides[-1]:
+                    sides.append(0)
+            if len(fused) != 4 or abs(2 * max(sides) - len(around) + 4) > 1:
+                return ()
+    fused = {i for i in rim if sum(i in face for face in faces) > 1}
+    return tuple(_starts(rim, fused, ends[0] | ends[1]))
 
 
 def _starts(rim, fused, allowed):

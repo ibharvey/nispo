@@ -632,6 +632,34 @@ def _branches(graph, skeleton_atoms, Chem, special=None, suffix=None):
     return tuple(rows)
 
 
+def _suffix_count(graph, order, Chem):
+    """Number of amine or hydroxy groups a skeleton can cite as suffixes (P-44.1.1)."""
+    groups = _principal_groups(graph.mol, Chem, _skeleton_atoms(graph, order))
+    return len(groups[1]) if groups else 0
+
+
+def _amino_prefixes(graph, skeleton_atoms, unit_atoms, kind, suffix):
+    """Primary amines off the skeleton, cited as amino prefixes beside the amine suffix.
+
+    None when a substituent ring holds as many amines as the skeleton and
+    would compete for the parent (P-44.1.1).
+    """
+    if kind != "amine":
+        return set()
+    found, held = set(), {}
+    for atom in iter_atoms(graph.mol):
+        idx = atom.GetIdx()
+        if (atom.GetAtomicNum() != 7 or idx in skeleton_atoms or idx in unit_atoms or idx in suffix
+                or atom.GetTotalNumHs() != 2 or atom.GetDegree() != 1):
+            continue
+        host = atom.GetNeighbors()[0].GetIdx()
+        found.add(idx)
+        held[graph.node_of[host]] = held.get(graph.node_of[host], 0) + 1
+    if any(count >= len(suffix) for count in held.values()):
+        return None
+    return found
+
+
 def _best_for_skeleton(graph, order, cyclic, Chem, special=None, branches=None, also=()):
     skeleton_atoms = set()
     for node in order:
@@ -644,7 +672,9 @@ def _best_for_skeleton(graph, order, cyclic, Chem, special=None, branches=None, 
     kind, suffix = groups
     if suffix and (branches is not None or special or also):
         return None
-    if not _no_principal_group(graph.mol, Chem, skeleton_atoms | set(also), unit_atoms, set(suffix)):
+    amino = _amino_prefixes(graph, skeleton_atoms, unit_atoms, kind, suffix)
+    if amino is None or not _no_principal_group(
+            graph.mol, Chem, skeleton_atoms | set(also), unit_atoms, set(suffix) | amino):
         return None
     if branches is None:
         branches = _branches(graph, skeleton_atoms, Chem, special, suffix)
@@ -762,7 +792,7 @@ def _from_graph(graph, Chem):
             return None
         scored = []
         for path in paths:
-            scored.append((_path_key(graph, path), path))
+            scored.append(((-_suffix_count(graph, path, Chem), _path_key(graph, path)), path))
         top = min(k for k, _ in scored)
         for key, path in scored:
             if key != top:

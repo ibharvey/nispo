@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Track this fork's Blue Book suite score over time.
 
-Each scored run of tools/bluebook_baseline.py writes benchmarks/bluebook/<label>.json.
-This script keeps a small history of those runs and redraws the progress chart shown in
-the README. Only aggregate numbers are used: overall and per-chapter counts.
+Each scored run of tools/bluebook_baseline.py writes benchmarks/bluebook/runs/<label>.json.
+This script keeps a small history of those runs and redraws the progress chart beside it.
+Only aggregate numbers are used: overall and per-chapter counts.
 
 Usage:
     python tools/bluebook_progress.py add LABEL [--note TEXT]   # append a run to the history
@@ -14,9 +14,9 @@ commit progress.svg as generated. A conflict in progress.svg is resolved the sam
     python tools/bluebook_progress.py compare OLD NEW           # markdown: change from OLD to NEW
 
 Files:
-    benchmarks/bluebook/history.csv     one row per measured run
-    benchmarks/bluebook/updated-opsin.csv  round trip of those runs with the updated OPSIN
-    benchmarks/bluebook/progress.svg    the chart (no plotting library needed)
+    benchmarks/bluebook/runs/history.csv        one row per measured run
+    benchmarks/bluebook/runs/updated-opsin.csv  round trip of those runs with the updated OPSIN
+    benchmarks/bluebook/runs/progress.svg       the chart (no plotting library needed)
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-BENCH = REPO_ROOT / "benchmarks" / "bluebook"
+BENCH = REPO_ROOT / "benchmarks" / "bluebook" / "runs"
 HISTORY = BENCH / "history.csv"
 CHART = BENCH / "progress.svg"
 UPDATED = BENCH / "updated-opsin.csv"  # apart from history.csv, whose rows merge line by line

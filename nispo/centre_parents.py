@@ -197,6 +197,10 @@ def classify(mol):
             continue
         multiple = any(b.GetBondTypeAsDouble() > 1 for b in atom.GetBonds())
         if total > standard and (total - 1 - standard) % 2 == 0:
+            if radicals and number in (16, 34, 52) and not multiple and atom.IsInRing() and total == standard + 1:
+                # Only the lambda hydride has a hydrogen atom to lose on this atom.
+                centres[idx] = Centre(idx, ide=1, yl=radicals, lam=total + 1)
+                continue
             if radicals and (multiple or number in (16, 34, 52)):
                 raise Declined
             if multiple:
@@ -463,7 +467,7 @@ class Namer:
             raise Declined
         cores = {c.owned for c in group}
         separate = [c for c in cores if not any(c & other for other in cores if other != c)]
-        if len(cores) > 1 and separate:
+        if len(cores) > 1 and separate and not self._unlike_hydrides(group, cores):
             return self._multiplicative(group, cores)
         # Low locants, then the largest number of prefixes.
         rows = [self.render(c, None) for c in group]
@@ -637,6 +641,14 @@ class Namer:
         linker_text = text if re.fullmatch('[a-z]+(?<!iumdiyl)', text) else f'({text})'
         return f"{where},{where}'-{linker_text}{multiplied}"
 
+    def _unlike_hydrides(self, group, cores):
+        """Mononuclear parents that differ in what they carry: one is chosen by
+        its prefixes (P-45.2.1, P-45.5), since no multiplied parent fits."""
+        if any(len(core) != 1 for core in cores) or any(c.suffixes for c in group):
+            return False
+        ranks = list(self.Chem.CanonicalRankAtoms(self.mol, breakTies=False))
+        return len({ranks[i] for core in cores for i in core}) == len(cores)
+
     def _ring_assembly(self, group, cores):
         """P-73.5.1.3: two identical rings joined by a single bond, each with
         one centre: [4,4'-bipyridine]-1,1'-diium with doubled prefixes."""
@@ -747,7 +759,7 @@ class Namer:
         inside = [self.centres[i] for i in atoms if i in self.centres]
         for kind, group in found.items():
             sites = [s.site for s in group]
-            if any(c.ylium or c.yl for c in inside):
+            if any(c.yl or c.ylium and not (c.lam and kind.endswith('ium')) for c in inside):
                 continue
             if any(c.ide or c.uide for c in inside) and kind.endswith(('ium', 'yl', 'ylidene')):
                 continue
@@ -831,11 +843,12 @@ class Namer:
             for m in self.neighbours[idx])
 
     def _carboxamide(self, site, carbon):
-        """carboxamidium, carboxamidylium and carboxamidyl on a ring."""
+        """carboxamidium, carboxamidylium, carboxamidyl and carboximidamidium on a ring."""
         if site not in self.ring_atoms or not self._acyl_carbon(carbon):
             return None
         others = [m for m in self.neighbours[carbon] if m != site]
-        oxo = [m for m in others if self.z(m) == 8 and self.order(carbon, m) == 2]
+        oxo = [m for m in others if self.order(carbon, m) == 2 and m not in self.centres and (
+            self.z(m) == 8 or self.z(m) == 7 and self.hydrogens(m) == 1 and len(self.neighbours[m]) == 1)]
         nitrogen = [m for m in others if self.z(m) == 7 and m in self.centres
                     and m not in self.ring_atoms and self.order(carbon, m) == 1]
         if len(others) != 2 or len(oxo) != 1 or len(nitrogen) != 1:
@@ -845,6 +858,8 @@ class Namer:
             return None
         word = {(1, 0, 0, 0): 'carboxamidium', (0, 1, 0, 0): 'carboxamidylium',
                 (0, 0, 0, 1): 'carboxamidyl'}.get((c.ium, c.ylium, c.ide, c.yl))
+        if self.z(oxo[0]) == 7:
+            word = 'carboximidamidium' if word == 'carboxamidium' else None
         if word is None:
             return None
         return Suffix(word, frozenset({carbon, oxo[0], n}), site, n, True, True)
@@ -1536,7 +1551,8 @@ class Namer:
                    prefixes, key=lambda p: (prefix_alphabetization_key(p[1]), _loc_key(p[0])))),
                # P-31.1.4.3.4: lowest locants for R, r and Z.
                _set_key(w for w, d in configuration if d in 'RrZ'),
-               text)
+               # P-45.5: letters are compared before anything else.
+               (re.sub('[^a-z]', '', text), text))
         if root is not None:
             # P-29.3.2: a substituent chain is first the longest one.
             key = (skeleton.seniority, _set_key(ops['yl'])) + key
@@ -1554,6 +1570,9 @@ class Namer:
                    and skeleton.kind == 'chain' and len(skeleton.locants) == 2
                    and (total == 1 or sum(1 for v in ops.values() if v) == 1
                         and len(set(sum(ops.values(), []))) == 2))
+        # P-14.3.4.6: the other atom of a two-atom hydride has no hydrogen to replace.
+        alone = (len(prefixes) == 1 and not suffixes and not ops['yl'] and skeleton.name == 'hydrazine'
+                 and not any(self.hydrogens(i) for i in atoms if skeleton.locants[i] != prefixes[0][0]))
         # P-31.1.4.3.4: both atoms of the chain carry the only operation.
         both = (not prefixes and free == 0 and not suffixes
                               and skeleton.kind == 'chain' and len(skeleton.locants) == 2
@@ -1598,7 +1617,7 @@ class Namer:
         elif any(s.nitrogen for s in suffixes):
             numbered = True         # the locants N need a companion C-1
         # -- prefixes
-        cited = cite(prefixes, numbered and not uniform and not full)
+        cited = cite(prefixes, numbered and not (uniform or full or alone))
         indicated = ''
         if skeleton.indicated and skeleton.kind == 'ring':
             indicated = 'H,'.join(skeleton.indicated) + 'H-'
@@ -1902,12 +1921,11 @@ class Namer:
 
     def _ammonium_prefix(self, scope, start, order):
         """aminiumyl and iminiumyl prefixes from the amine or imine cation
-        (P-73.6); all-methyl centres are substituted azaniumyl groups."""
+        (P-73.6, P-74.1.2), also when every ligand is methyl."""
         from .centre_operations import _engine_name
         parent_side = [n for n in self.neighbours[start] if n in scope]
-        if order == 1 and all(self.z(n) == 6 and self.hydrogens(n) == 3 for n in parent_side):
-            count = len(parent_side)
-            return ('' if count < 2 else _COUNT[count]) + ('methyl' if count else '') + 'azaniumyl'
+        if order == 1 and not parent_side:
+            return 'azaniumyl'
         if any(self.z(n) != 6 for n in parent_side):
             return None
         fragment, index = self._fragment(scope, start, None)
@@ -2182,6 +2200,55 @@ def neutral_carbon_prefix(mol, Chem, root, host):
         return namer.prefix(root, host) if namer is not None else ''
     except (Declined, KeyError, IndexError):
         return ''
+
+
+def aminiumyl_prefix(mol, Chem, root, host):
+    """P-73.6: the aminiumyl form for a branch with one acyclic
+    ammonium centre and no other charge, or ''."""
+    from .molecule_cache import mol_cache_dict
+    cache = mol_cache_dict(mol, 'aminiumyl_centres')
+    if 'atoms' not in cache:
+        cache['atoms'] = frozenset(
+            a.GetIdx() for a in mol.GetAtoms()
+            if a.GetAtomicNum() == 7 and a.GetFormalCharge() == 1 and not a.IsInRing()
+            and a.GetTotalValence() == 4 and a.GetDegree() > 1
+            and all(b.GetBondTypeAsDouble() == 1 for b in a.GetBonds())
+            and all(n.GetAtomicNum() == 6 for n in a.GetNeighbors()))
+    if not cache['atoms'] or mol.GetBondBetweenAtoms(root, host).IsInRing():
+        return ''
+    if (root, host) in cache:
+        return cache[root, host]
+    from .branch_rules import collect_subtree
+    cache[root, host] = ''
+    scope = set(collect_subtree(mol, root, host))
+    charged = {i for i in scope if mol.GetAtomWithIdx(i).GetFormalCharge()}
+    if (len(charged) != 1 or not charged <= cache['atoms'] or host in scope
+            or mol.GetBondBetweenAtoms(root, host).GetBondTypeAsDouble() != 1
+            or _configured_scope(mol, scope)):
+        return ''
+    # The parent is stood in for by a methyl group, whatever its own class is.
+    branch = Chem.RWMol()
+    place = {i: branch.AddAtom(Chem.Atom(mol.GetAtomWithIdx(i))) for i in sorted(scope)}
+    stand = branch.AddAtom(Chem.Atom(6))
+    for i in scope:
+        for bond in mol.GetAtomWithIdx(i).GetBonds():
+            j = bond.GetOtherAtomIdx(i)
+            if j in scope and i < j:
+                branch.AddBond(place[i], place[j], bond.GetBondType())
+    branch.AddBond(place[root], stand, Chem.BondType.SINGLE)
+    try:
+        graph = branch.GetMol()
+        Chem.SanitizeMol(graph)
+        text = Namer(graph, Chem).prefix(place[root], stand)
+    except (Declined, KeyError, IndexError, ValueError, RuntimeError):
+        return ''
+    cache[root, host] = text if 'aminiumyl' in text else ''
+    return cache[root, host]
+
+
+def _configured_scope(mol, scope):
+    return any(int(mol.GetAtomWithIdx(i).GetChiralTag()) for i in scope) or any(
+        int(b.GetStereo()) for i in scope for b in mol.GetAtomWithIdx(i).GetBonds())
 
 
 def mononuclear_onium(mol):

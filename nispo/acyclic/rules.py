@@ -2615,7 +2615,7 @@ def _name_thioamide(mol) -> str:
         n_prefix = _thioamide_n_prefix(mol, single_n[0], cidx)
         if n_prefix is None:
             continue
-        name = n_prefix + parent if n_prefix else parent
+        name = n_prefix + ("-" if n_prefix and parent[0].isdigit() else "") + parent
         candidates.append((len(name), name))
     return min(candidates)[1] if candidates else ""
 
@@ -2863,28 +2863,25 @@ def _thioamide_parent_name(mol, carbonyl_idx: int, sulfur_idx: int, nitrogen_idx
 
 def _thioamide_n_prefix(mol, nitrogen_idx: int, carbonyl_idx: int) -> str | None:
     groups = []
-    for nbr in mol.GetAtomWithIdx(nitrogen_idx).GetNeighbors():
+    nitrogen = mol.GetAtomWithIdx(nitrogen_idx)
+    if nitrogen.GetFormalCharge():
+        return None                     # an acylated ammonium cation is no amide
+    from ..heteroatom_prefixes import branch_prefix
+    for nbr in nitrogen.GetNeighbors():
         nidx = nbr.GetIdx()
-        if nidx == carbonyl_idx:
+        if nidx == carbonyl_idx or nbr.GetAtomicNum() == 1:
             continue
-        name = substituent_from_root(mol, nidx, nitrogen_idx)
+        row = branch_prefix(mol, Chem, nidx, nitrogen_idx)
+        name = row[0] if row else substituent_from_root(mol, nidx, nitrogen_idx)
         if not name:
             return None
         groups.append(name)
     if not groups:
         return ""
-    counts = {}
-    for name in groups:
-        counts[name] = counts.get(name, 0) + 1
-    parts = []
-    for name in sorted(counts):
-        count = counts[name]
-        locants = ",".join("N" for _ in range(count))
-        if count == 1:
-            parts.append(f"{locants}-{name}")
-        else:
-            parts.append(f"{locants}-{MULT.get(count, '')}{name}")
-    return "-".join(parts) + "-"
+    # Every N-substituent is enclosed as its spelling requires (P-16.5.1).
+    from ..formatting import format_prefixes
+    text = format_prefixes([("N", name) for name in groups], hierarchical_enclosures=True)
+    return text
 
 
 # P-41 classes this general writer can promote from a prefix to a suffix:

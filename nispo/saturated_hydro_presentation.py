@@ -11,6 +11,18 @@ import re
 _LOCANT = r"\d+[a-z]?'*(?:\^\d+)?"
 _HYDRO = re.compile(rf"(?P<before>^|[a-z)\]}}]-|[ (\[{{]){_LOCANT}(?:,{_LOCANT})+-(?P<word>(?:di|(?:do|tetra|hexa|octa)?(?:tetra|hexa|octa|deca|icosa|cosa))hydro)(?!xy)(?=[-a-z\[(])")
 _STEREO_END = re.compile(r"\([0-9a-z,'^]*[RSEZrsa-z]\)-$|\((?:\d*[a-z]?'*[RSEZrs],?)+\)-$")
+# P-58.2.3.1.2: indicated hydrogen, and the positions of a suffix that takes two valences.
+_INDICATED = re.compile(rf"hydro-({_LOCANT}H(?:,{_LOCANT}H)+)-")
+_DOUBLE = re.compile(rf"-({_LOCANT}(?:,{_LOCANT})*)-(?:di|tri|tetr)?(?:one|imine|thione|selone|tellone|ylidene)$")
+
+
+def _left_over_hydrogen(name):
+    """Whether indicated hydrogen remains beside that which accommodates the suffix."""
+    indicated, suffix = _INDICATED.search(name), _DOUBLE.search(name)
+    if not indicated or not suffix:
+        return False
+    rows, sites = {loc[:-1] for loc in indicated[1].split(',')}, set(suffix[1].split(','))
+    return bool(rows & sites and rows - sites)
 
 
 def _ring_systems(mol):
@@ -31,7 +43,7 @@ def saturated_hydro_presentation(mol, name):
     if 'hydro' not in name or name.count('hydro') > 3:
         return name
     matches = list(_HYDRO.finditer(name))
-    if len(matches) != 1 or 'dehydro' in name:
+    if len(matches) != 1 or 'dehydro' in name or _left_over_hydrogen(name):
         return name
     fused = False
     for atoms, count in _ring_systems(mol):

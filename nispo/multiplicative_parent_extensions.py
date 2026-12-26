@@ -8,7 +8,7 @@ from typing import NamedTuple
 from .functional_parent_extensions import side, capped, order
 from .bluebook_lambda_amine_methods import _plain, _out
 from .constants import MULT, REPLACEMENT, ROOTS
-from .formatting import enclose_name_unit, format_prefixes
+from .formatting import COMPLEX_MULT, enclose_name_unit, format_prefixes
 
 
 class _RingUnit(NamedTuple):
@@ -146,7 +146,7 @@ def _assembly_name(parent, locant, bridge, count=2, *, mononuclear=False, stereo
     if parent.endswith(('silane','phosphane','azane','sulfane','oxidane','hydroxylamine')):
         complex_parent = True
     enclosed = complex_parent or numeral_stem or re.match(r'cyclo.*carboxamide$', parent) or any(c.isdigit() or c in '()[]' for c in parent)
-    multiplier = {2:'bis', 3:'tris', 4:'tetrakis'}[count] if complex_parent else MULT[count]
+    multiplier = COMPLEX_MULT[count] if complex_parent else MULT[count]
     suffix = multiplier + (enclose_name_unit(parent) if enclosed else parent)
     simple = {'methylene', 'carbonyl', 'carbonothioyl', 'carbonoselenoyl',
               'oxy', 'peroxy', 'sulfanediyl', 'disulfanediyl', 'azanediyl',

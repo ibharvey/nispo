@@ -523,6 +523,20 @@ def _compound_bond_locant(mol, Chem, a, b, locants):
     return f'{first}({second})' if second else first
 
 
+def _ring_closing_bond_locant(mol, a, b, locants):
+    """P-31.2.4.3: a mancude ring with hydro prefixes cites the bond that closes
+    a mancude monocycle, between its last atom and atom 1, at the last atom."""
+    ends = {locants[a], locants[b]}
+    if '1' not in ends:
+        return ''
+    last = max(ends, key=_locant_key)
+    ring = {i for i, locant in locants.items() if locant.isdigit()}
+    if (not last.isdigit() or int(last) < 8 or len(ring) != int(last)
+            or any(sum(n.GetIdx() in ring for n in mol.GetAtomWithIdx(i).GetNeighbors()) != 2 for i in ring)):
+        return ''
+    return last
+
+
 def _mapped_stereochemistry_plan(mol, Chem, component, locants,
                                   parent_annotation_proof=None):
     """Return the exact stereo affixes and their original mapped units."""
@@ -612,7 +626,8 @@ def _mapped_stereochemistry_plan(mol, Chem, component, locants,
             else:
                 return None
         else:
-            locant = min((locants[a], locants[b]), key=_locant_key)
+            locant = (_ring_closing_bond_locant(mol, a, b, locants)
+                      or min((locants[a], locants[b]), key=_locant_key))
         if not locant:
             return None
         printed = (presentation.stereo_bond_locant(a, b, locant)

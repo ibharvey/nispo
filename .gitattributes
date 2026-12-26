@@ -1,2 +1,2 @@
-benchmarks/bluebook/history.csv merge=union
-benchmarks/bluebook/updated-opsin.csv merge=union
+benchmarks/bluebook/runs/history.csv merge=union
+benchmarks/bluebook/runs/updated-opsin.csv merge=union

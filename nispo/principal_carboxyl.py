@@ -99,6 +99,23 @@ def ring_carboxyl_suffix(mol, locants, prefixes, parent):
             [row for row in prefixes if row != prefix], center, locant)
 
 
+def _substituent_rank(mol, path, blocked):
+    """P-45.2.1, P-45.2.2 and P-45.3 for equal chains: most prefixes, their lowest
+    locants, then the highest bonding numbers among the atoms attached to the chain."""
+    from .heteroatom_hydrides import _VALENCE
+
+    on_path, places, raised = {*path, blocked}, [], []
+    for place, idx in enumerate(path, 2):
+        for n in mol.GetAtomWithIdx(idx).GetNeighbors():
+            if n.GetIdx() in on_path or n.GetAtomicNum() <= 1:
+                continue
+            places.append(place)
+            standard = _VALENCE.get(n.GetAtomicNum())
+            if standard and not n.GetFormalCharge() and n.GetTotalValence() != standard:
+                raised.append(-n.GetTotalValence())
+    return -len(places), tuple(places), (*sorted(raised), 0)
+
+
 def acyclic_acid_record(mol, Chem, group):
     from .parent_rules import (
         _ester_acyl_parent_paths,
@@ -144,6 +161,7 @@ def acyclic_acid_record(mol, Chem, group):
         if name:
             candidates.append(
                 (
+                    _substituent_rank(mol, path, carbonyl),
                     name,
                     tuple(
                         [(carbonyl, "1")]
@@ -152,7 +170,7 @@ def acyclic_acid_record(mol, Chem, group):
                 )
             )
     if candidates:
-        name, locants = min(candidates)
+        _, name, locants = min(candidates)
         return AcyclicNameRecord(name, locants)
     from .bounded_retained_carboxylic_parents import (
         alkoxycarbonylamino_acetic_acid_parent, amino_acetic_acid_parent,

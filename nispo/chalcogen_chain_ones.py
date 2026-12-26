@@ -9,7 +9,9 @@ from __future__ import annotations
 from .bluebook_ionic_acid_methods import _out, _plain
 from .constants import MULT
 from .formatting import format_prefixes, prefix_alphabetization_key
-from .heteroatom_hydrides import NITRILE, _ALLOWED, _all_groups, _order, _parent_word
+from .heteroatom_hydrides import (
+    NITRILE, _ALLOWED, _all_groups, _order, _parent_word, takes_nitrile,
+)
 from .heteroatom_prefixes import branch_prefix
 
 RULE = 'P-64.3/P-68.4.3.2'
@@ -70,6 +72,68 @@ def oxidized_chain_decision(mol, Chem):
     text = format_prefixes(prefixes, hierarchical_enclosures=True) + '-' if prefixes else ''
     name = f'{text}{lambdas}-{word[0]}e-{",".join(map(str, sites))}-{multiplier}{suffix}'
     return _out(mol, name, [path[0]], RULE)
+
+
+def lambda_nitrile_decision(mol, Chem):
+    """P-66.5.1.1.3, P-68.4.1: a nitrile on a chalcogen chain with a lambda atom."""
+    def member(atom):
+        return atom.GetAtomicNum() == number and not atom.IsInRing()
+
+    sites = [a for a in mol.GetAtoms() if a.GetAtomicNum() in _CENTRES and not a.IsInRing()
+             and any(n.GetAtomicNum() == 6 and _cyano(mol, n) for n in a.GetNeighbors())]
+    if (len(sites) != 1 or not any(a.GetAtomicNum() in _CENTRES and a.GetTotalValence() > 2
+                                   for a in mol.GetAtoms())
+            or not _plain(mol, Chem, _ALLOWED)):
+        return None
+    site, number = sites[0].GetIdx(), sites[0].GetAtomicNum()
+    chain, stack = {site}, [site]
+    while stack:
+        for n in mol.GetAtomWithIdx(stack.pop()).GetNeighbors():
+            if member(n) and n.GetIdx() not in chain:
+                chain.add(n.GetIdx())
+                stack.append(n.GetIdx())
+    inner = {i: [n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.GetIdx() in chain]
+             for i in chain}
+    ends = [i for i in chain if len(inner[i]) == 1]
+    if len(ends) != 2 or any(len(row) > 2 for row in inner.values()) or any(
+            b.GetBondTypeAsDouble() != 1 for i in chain for b in mol.GetAtomWithIdx(i).GetBonds()):
+        return None
+    path = [ends[0]]
+    while len(path) < len(chain):
+        path.append(next(i for i in inner[path[-1]] if i not in path))
+    nitriles = [n.GetIdx() for n in sites[0].GetNeighbors() if n.GetAtomicNum() == 6 and _cyano(mol, n)]
+    groups = _all_groups(mol)
+    word = _parent_word(mol, tuple(path))
+    if (len(nitriles) != 1 or word is None or not takes_nitrile(mol, path)
+            or any(g.rank < (NITRILE, 0) for g in groups)
+            or sum(g.rank == (NITRILE, 0) for g in groups) != 1):
+        return None
+    cited = {nitriles[0], *(n.GetIdx() for n in mol.GetAtomWithIdx(nitriles[0]).GetNeighbors())} - chain
+    rows = []
+    for oriented in (path, path[::-1]):
+        place, prefixes = {a: k for k, a in enumerate(oriented, 1)}, []
+        for i in oriented:
+            for n in mol.GetAtomWithIdx(i).GetNeighbors():
+                if n.GetIdx() in place or n.GetIdx() in cited or n.GetAtomicNum() == 1:
+                    continue
+                row = branch_prefix(mol, Chem, n.GetIdx(), i)
+                if row is None:
+                    return None
+                prefixes.append((str(place[i]), row[0]))
+        raised = [(place[i], mol.GetAtomWithIdx(i).GetTotalValence()) for i in oriented
+                  if mol.GetAtomWithIdx(i).GetTotalValence() != 2]
+        order = [int(w) for w, t in sorted(prefixes, key=lambda p: (prefix_alphabetization_key(p[1]), p[0]))]
+        rows.append(([k for k, _ in raised], [-v for _, v in raised], place[site], sorted(order), order,
+                     prefixes, raised))
+    *_, prefixes, raised = min(rows)
+    text = format_prefixes(prefixes, hierarchical_enclosures=True) + '-' if prefixes else ''
+    lambdas = ','.join(f'{k}lambda{v}' for k, v in raised)
+    return _out(mol, f'{text}{lambdas}-{word[0]}e-{min(rows)[2]}-carbonitrile', [site], 'P-66.5.1.1.3/P-68.4.1')
+
+
+def _cyano(mol, carbon):
+    return any(n.GetAtomicNum() == 7 and n.GetDegree() == 1
+               and _order(mol, carbon.GetIdx(), n.GetIdx()) == 3 for n in carbon.GetNeighbors())
 
 
 def _chain(mol, oxidized):

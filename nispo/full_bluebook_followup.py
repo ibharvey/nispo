@@ -2908,7 +2908,7 @@ def select(mol, Chem):
         if decision:
             return decision
     if (numbers[6] and 7 not in numbers and 8 not in numbers
-            and (any(numbers[z] == 1 for z in (5, 13, 31, 49, 81)) or mol.GetRingInfo().NumRings()
+            and (any(numbers[z] == 1 for z in (5, 13, 31, 49, 51, 81, 83)) or mol.GetRingInfo().NumRings()
                  and any(numbers[z] == 1 for z in (14, 32, 50, 82)))):
         from .homogeneous_hydrides import organyl_hydride_parent
 

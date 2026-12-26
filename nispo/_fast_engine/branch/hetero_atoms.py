@@ -769,7 +769,8 @@ def _amino_prefix_from_ligands(mol, amino_idx: int, parent_idx: int, names: Sequ
     parts = []
     for name in sorted(counts):
         count = counts[name]
-        if count > 1 and name.endswith(("sulfonyl", "sulfinyl")):
+        if count > 1 and name.endswith((
+                "sulfonyl", "sulfinyl", "sulfanyl", "selanyl", "phosphanyl", "arsanyl", "boranyl")):
             multi = {2: "bis", 3: "tris", 4: "tetrakis"}.get(count, MULT.get(count, "") + "kis")
             parts.append(f"{multi}({name})")
         elif count > 1 and (
@@ -1110,6 +1111,9 @@ def _diazenyl_prefix(mol, idx: int, parent_idx: int) -> str:
         else:
             name = substituent_from_root(mol, didx, nidx)
         if name:
+            from ..formatting import _prefix_needs_parentheses
+            if not name.isalpha() or _prefix_needs_parentheses(name):
+                name = f"({name})"
             return name + "diazenyl"
     return ""
 

@@ -46,7 +46,7 @@ def ester_sites(mol):
         if len(acyls) != 1:
             continue
         root = next(n.GetIdx() for n in atom.GetNeighbors() if n.GetIdx() != acyls[0].GetIdx())
-        if mol.GetAtomWithIdx(root).GetAtomicNum() != 6:
+        if mol.GetAtomWithIdx(root).GetAtomicNum() not in {6, 14, 32, 50, 82}:
             return None
         sites.append(EsterSite(acyls[0].GetIdx(), atom.GetIdx(), root))
     return sites
@@ -59,6 +59,22 @@ def _carboxyl(mol, atom, oxygen):
     oxo = [n for n in rest if n.GetAtomicNum() == 8 and n.GetDegree() == 1
            and order(mol, atom.GetIdx(), n.GetIdx()) == 2]
     return len(oxo) == 1 and all(n.GetAtomicNum() == 6 or n.GetIdx() == oxo[0].GetIdx() for n in rest)
+
+
+def _thioesters(mol):
+    """Atoms of C(=S)-O-C and C(=O)-S-C groups, junior to every ordinary ester (P-41, P-65.6.3.5.1)."""
+    atoms = set()
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() != 6 or atom.IsInRing() or atom.GetDegree() != 3:
+            continue
+        polar = sorted(((order(mol, atom.GetIdx(), n.GetIdx()), n) for n in atom.GetNeighbors()
+                        if n.GetAtomicNum() in {8, 16, 34, 52}), key=lambda row: row[0])
+        if ([double for double, _n in polar] == [1, 2] and polar[1][1].GetDegree() == 1
+                and {n.GetAtomicNum() for _d, n in polar} != {8} and polar[0][1].GetDegree() == 2
+                and all(n.GetAtomicNum() == 6 for n in polar[0][1].GetNeighbors())
+                and any(n.GetAtomicNum() == 6 for n in atom.GetNeighbors())):
+            atoms |= {atom.GetIdx(), *(n.GetIdx() for _d, n in polar)}
+    return atoms
 
 
 def _components(mol, sites):
@@ -219,6 +235,14 @@ def polyester_decision(mol, Chem):
         return None
     owned = {i for s in sites for i in (s.acyl, s.oxygen)} | {
         n.GetIdx() for s in sites for n in mol.GetAtomWithIdx(s.acyl).GetNeighbors() if n.GetAtomicNum() == 8}
+    metals = sorted({s.root for s in sites if mol.GetAtomWithIdx(s.root).GetAtomicNum() != 6})
+    if metals:
+        # One centre of a polyester may be an organometal: dibutylstannanediyl.
+        if len(metals) != 1 or any(n.GetAtomicNum() != 6 and all(n.GetIdx() != s.oxygen for s in sites)
+                                   for n in mol.GetAtomWithIdx(metals[0]).GetNeighbors()):
+            return None
+        owned |= {metals[0]}
+    owned |= _thioesters(mol)
     if _competes(mol, (), owned, 1):
         return None
     owner, parts = _components(mol, sites)
@@ -234,7 +258,8 @@ def polyester_decision(mol, Chem):
         ranked[part] = (-len(group), min(_ring_key(mol, h) for h in hosts))
     best = min(ranked.values())
     senior = [part for part, key in ranked.items() if key == best]
-    name = (_multiplied(mol, Chem, sites, owner, parts, acids, senior)
+    name = (_phane_ester(mol, Chem, sites)
+            or _multiplied(mol, Chem, sites, owner, parts, acids, senior)
             or _mixed_polyol(mol, Chem, sites, owner, parts, acids, senior, ranked)
             or _single(mol, Chem, owner, parts, acids, senior))
     if not name:
@@ -288,9 +313,51 @@ def _single(mol, Chem, owner, parts, acids, senior):
     return ' '.join([*words, anion]) if words else ''
 
 
+def _phane_ester(mol, Chem, sites):
+    """P-52.2.5.3, P-65.6.3.3.2: a chain of rings and ester links that is itself the phane acid.
+
+    Only the terminal organyl groups are cut. The inner ester links stay in
+    the phane as 'oxa' and 'oxo' units: phenyl 3,6-dioxo-...phane-carboxylate.
+    """
+    if mol.GetRingInfo().NumRings() < 4:
+        return ''
+    outer = [s for s in sites if not {o.oxygen for o in sites if o != s} & set(
+        collect_subtree(mol, s.root, s.oxygen))]
+    if len(outer) == len(sites):
+        return ''
+    copy, places = _acid_molecule(mol, Chem, outer, set())
+    if copy is None or len(places) != len(outer) or copy.GetRingInfo().NumRings() < 4 or len(
+            Chem.GetMolFrags(copy)) != 1:
+        return ''
+    anion = _anion(_acid_name(copy, Chem))
+    if not re.search(r'phan(?:e|-[\d^,′]+-[a-z]+)-[\d^,′]+-' + ('' if len(outer) == 1 else MULT.get(len(outer), '?'))
+                     + 'carboxylate$', anion):
+        return ''
+    texts = _organyls(mol, Chem, outer)
+    if texts is None or len(set(texts)) > 1 and not _symmetric(copy, places, Chem):
+        return ''
+    words = _organyl_words(texts)
+    return ' '.join([*words, anion]) if words else ''
+
+
 def _equivalent(mol, Chem, atoms):
     ranks = list(Chem.CanonicalRankAtoms(mol, breakTies=False))
     return len({ranks[i] for i in atoms}) == 1
+
+
+def _outer_acids(mol, Chem, owner, parts, acids, senior):
+    """The inner ester bonds of the outermost senior acids, when symmetry makes these equal."""
+    ranks = list(Chem.CanonicalRankAtoms(mol, breakTies=False))
+    inner = {}
+    for part in senior:
+        # Outer acids are ends of the polyester chain: one bond leads to the other acids.
+        onward = [s for s in acids[part] if any(owner[i] in acids and owner[i] != part
+                                                for i in collect_subtree(mol, s.root, s.oxygen))]
+        if len(onward) == 1:
+            inner[part] = onward[0]
+    if not 2 <= len(inner) <= 4 or len({ranks[s.acyl] for s in inner.values()}) != 1:
+        return []
+    return list(inner.values())
 
 
 def _multiplied(mol, Chem, sites, owner, parts, acids, senior):
@@ -304,8 +371,11 @@ def _multiplied(mol, Chem, sites, owner, parts, acids, senior):
     hub = [group for group in hubs.values() if len(group) == len(senior)
            and len({owner[s.acyl] for s in group}) == len(senior)]
     if len(hub) != 1:
-        return ''
+        hub = [_outer_acids(mol, Chem, owner, parts, acids, senior)]
+        if not hub[0]:
+            return ''
     from .acid_class_seniority import _multivalent_prefix
+    from .multiplicative_units import joining_unit
     names, organyls = set(), []
     for site in hub[0]:
         part = owner[site.acyl]
@@ -322,8 +392,9 @@ def _multiplied(mol, Chem, sites, owner, parts, acids, senior):
         organyls += texts
     if len(names) != 1 or '' in names:
         return ''
-    count = len(senior)
-    unit = _multivalent_prefix(mol, Chem, [(s.oxygen, s.root) for s in hub[0]])
+    count = len(hub[0])
+    cuts = [(s.oxygen, s.root) for s in hub[0]]
+    unit = _multivalent_prefix(mol, Chem, cuts) or joining_unit(mol, Chem, cuts)
     if not unit:
         return ''
     # The polyol unit is alphabetized among the organyl groups on its own.
@@ -344,7 +415,12 @@ def _mixed_polyol(mol, Chem, sites, owner, parts, acids, senior, ranked):
     if hub in acids:
         return ''
     from itertools import combinations
+    from .multiplicative_units import joining_unit
     around = [s for s in sites if owner[s.oxygen] == hub]
+    names = {}
+    for site in around:
+        copy, _places = _acid_molecule(mol, Chem, [site], parts[owner[site.acyl]])
+        names[site] = _anion(_acid_name(copy, Chem)) if copy is not None else ''
     required = [s for s in around if owner[s.acyl] in senior]
     for size in range(len(around), 1, -1):
         found = []
@@ -352,8 +428,14 @@ def _mixed_polyol(mol, Chem, sites, owner, parts, acids, senior, ranked):
             if not all(s in chosen for s in required[:1]):
                 continue
             unit, maps = _unit_with_locants(mol, Chem, [(s.oxygen, s.root) for s in chosen])
+            if not unit and len({names[s] for s in chosen}) == 1:
+                unit = joining_unit(mol, Chem, [(s.oxygen, s.root) for s in chosen])
+                maps = [{}]
             if unit and maps:
                 found.append((chosen, unit, maps))
+        # The unit joins as many of the senior acids as it can.
+        most = max((sum(s in required for s in row[0]) for row in found), default=0)
+        found = [row for row in found if sum(s in required for s in row[0]) == most]
         if len(found) > 1:
             return ''
         if found:
@@ -363,12 +445,9 @@ def _mixed_polyol(mol, Chem, sites, owner, parts, acids, senior, ranked):
     chosen, unit, maps = found[0]
     anions = {}
     for site in chosen:
-        part = owner[site.acyl]
-        copy, _places = _acid_molecule(mol, Chem, [site], parts[part])
-        anion = _anion(_acid_name(copy, Chem)) if copy is not None else ''
-        if not anion:
+        if not names[site]:
             return ''
-        anions.setdefault(anion, []).append(site)
+        anions.setdefault(names[site], []).append(site)
     if len(anions) == 1:
         anion = next(iter(anions))
         return f'{unit} {_multiplied_anion(anion, len(chosen))}'
