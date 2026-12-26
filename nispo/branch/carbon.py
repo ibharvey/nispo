@@ -16,7 +16,9 @@ from ..molecule_iteration import iter_atoms, iter_bonds
 from ..branch import BranchRuleSet, BranchRuleSpec
 from ..configured_parent_choice import _citation_key
 from ..constants import HALO, MULT, ROOTS
-from ..formatting import OXO_COMPOUND_PREFIXES, format_prefixes as _format_prefixes
+from ..formatting import (
+    OXO_COMPOUND_PREFIXES, format_prefixes as _format_prefixes, prefix_alphabetization_key,
+)
 from ..molecule_cache import mol_cache_dict
 from ..stereochemistry import assigned_atom_stereochemistry
 from ..substituent_resource_rules import resource_substituent_prefix as _resource_substituent_prefix
@@ -580,16 +582,14 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
         return ""
     with_rings = any(mol.GetAtomWithIdx(atom_idx).IsInRing() for atom_idx in atoms)
     if with_rings:
-        # P-46.1 allows cyclic prefixes on the principal carbon chain.
-        # Admit a secondary alkyl on N/O when its two carbon arms include
-        # a methyl terminus. Ring atoms stay in the side branches.
+        # P-46.1.2: the longest chain is principal wherever the free valence
+        # is, and rings stay in its side branches. A root with two or three
+        # acyclic carbon arms can lie inside that chain.
         root = mol.GetAtomWithIdx(idx)
-        arms = [a for a in root.GetNeighbors() if a.GetIdx() != parent_idx]
+        arms = [a for a in root.GetNeighbors() if a.GetIdx() != parent_idx
+                and a.GetAtomicNum() == 6 and not a.IsInRing()]
         if (len(atoms) > 48 or attachment.GetBondType() != Chem.BondType.SINGLE or root.IsInRing()
-                or mol.GetAtomWithIdx(parent_idx).GetAtomicNum() not in {7, 8}
-                or root.GetTotalNumHs(includeNeighbors=True) != 1 or len(arms) != 2
-                or any(a.GetAtomicNum() != 6 or a.IsInRing() for a in arms)
-                or not any(_is_terminal_methyl(mol, a.GetIdx(), idx) for a in arms)):
+                or len(arms) < 2):
             return ""
     elif len(atoms) > 18 and any(
         mol.GetAtomWithIdx(i).GetAtomicNum() not in {1, 6}
@@ -619,9 +619,6 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
     paths = _longest_carbon_paths_through_attachment(mol, carbon_atoms, idx)
     candidates = []
     for path in paths:
-        if with_rings and any(mol.GetBondBetweenAtoms(i, j).GetBondType() != Chem.BondType.SINGLE
-                              for i, j in zip(path, path[1:])):
-            continue
         name = _locanted_substituent_path_name(mol, path, atoms, idx, parent_idx)
         if not name:
             continue
@@ -633,9 +630,10 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
                 -sum(order in (2, 3) for order in orders),
                 -orders.count(2),
                 root_locant,
+                [i for i, order in enumerate(orders, 1) if order in (2, 3)],
+                [i for i, order in enumerate(orders, 1) if order == 2],
                 _substituent_path_locant_key(mol, path, atoms, parent_idx),
-                len(name),
-                _citation_key(name),
+                _path_citation_key(name),
             )
         )
     if not candidates:
@@ -721,7 +719,7 @@ def _terminal_locanted_acyclic_substituent_chain_prefix(
                 unsaturation,
                 _substituent_path_locant_key(mol, path, atoms, parent_idx),
                 len(name),
-                _citation_key(name),
+                _path_citation_key(name),
             )
         )
     if not candidates:
@@ -935,31 +933,36 @@ def _locanted_substituent_path_stereo_prefix(
     return ",".join(text for _locant, text in sorted(descriptors))
 
 
+def _path_citation_key(name: str) -> tuple:
+    """P-46.1.13 and P-45.5/P-45.6: low locants in citation order, then the letters.
+
+    The locants inside a compound prefix belong to that prefix, so only those
+    outside every enclosing mark are compared first.
+    """
+    outer, depth = [], 0
+    for char in name:
+        depth -= char in ")]}"
+        if not depth and char not in ")]}([{":
+            outer.append(char)
+        depth += char in "([{"
+    locants = tuple(int(value) for value in re.findall(r"\d+", "".join(outer)))
+    return locants, prefix_alphabetization_key(name)[0], *_citation_key(name)
+
+
 def _substituent_path_locant_key(
     mol,
     path: Sequence[int],
     atoms: set[int],
     blocked_idx: int,
-) -> tuple[int, ...]:
+) -> tuple[int, tuple[int, ...]]:
+    """P-46.1.11/P-46.1.12: most substituents, then their lowest locants."""
     path_set = set(path)
-    locants = []
-    for pos, atom_idx in enumerate(path, start=1):
-        atom = mol.GetAtomWithIdx(atom_idx)
-        if atom.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED:
-            locants.append(pos)
-        for nbr in atom.GetNeighbors():
-            nidx = nbr.GetIdx()
-            if nidx == blocked_idx or nidx in path_set:
-                continue
-            if nidx in atoms and not (nbr.GetSymbol() == "H" and nbr.GetIsotope() == 0):
-                locants.append(pos)
-        for bond in atom.GetBonds():
-            if bond.GetStereo() == Chem.BondStereo.STEREONONE:
-                continue
-            other_idx = bond.GetOtherAtomIdx(atom_idx)
-            if other_idx in path_set:
-                locants.append(min(pos, path.index(other_idx) + 1))
-    return tuple(sorted(locants))
+    locants = tuple(
+        pos for pos, atom_idx in enumerate(path, start=1)
+        for nbr in mol.GetAtomWithIdx(atom_idx).GetNeighbors()
+        if nbr.GetIdx() != blocked_idx and nbr.GetIdx() not in path_set and nbr.GetIdx() in atoms
+        and not (nbr.GetSymbol() == "H" and nbr.GetIsotope() == 0))
+    return -len(locants), locants
 
 
 def _subtree_has_isotopic_hydrogen(mol, atoms: set[int]) -> bool:
@@ -2279,7 +2282,7 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
         if all(chains) and all(len(chain) == 1 for chain in chains):
             return "propan-2-ylidene"
         substituent_names = []
-        from ..formatting import enclose_name_unit, prefix_alphabetization_key
+        from ..formatting import enclose_name_unit
         for nidx in heavy:
             symbol = mol.GetAtomWithIdx(nidx).GetSymbol()
             if symbol in HALO:

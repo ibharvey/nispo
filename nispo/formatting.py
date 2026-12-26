@@ -940,7 +940,7 @@ _CHALCOGENOACYL_ENDINGS = tuple(
 # chlorosulfinyl, are enclosed even without locants of their own.
 _MODIFIED_ACID_PREFIX = re.compile(
     r'(?:an|en|yn)e(?:di)?(?:thi|selen|tellur)oyl$|(?:eth|prop|but|pent|hex|hept|oct|non|dec)animidoyl$'
-    r'|[a-z]carbo(?:ximid|hydrazon)oyl$|e(?:thio|seleno|telluro)amido$|[a-z]sulfamoyl$|ylideneamino$'
+    r'|[a-z]carbo(?:ximid|hydrazon)oyl$|(?:e|[a-z]carbo)(?:thio|seleno|telluro)amido$|[a-z]sulfamoyl$|ylideneamino$'
     r'|(?:chloro|bromo|fluoro|iodo|cyano|azido|hydroxy|hydrazine)sul(?:fo|fi)nyl$'
     r'|^(?:carboxy|cyano|hydroxy|amino|nitro|sulfanyl|sulfo|formyl|carbamoyl|azido)(?:meth|eth|prop|but)oxy$'
     r'|carbonocyanido(?:thio|seleno|telluro)yl$')

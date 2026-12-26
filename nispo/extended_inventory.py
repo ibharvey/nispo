@@ -11,6 +11,9 @@ from .molecule_cache import mol_cache_get, mol_cache_set
 from .sulfur_selection import sulfonamide_n_sites, sulfonamide_ylidene_root
 
 
+_CHALCOGENS = (16, 34, 52)
+
+
 def selection_inventory(mol):
     cached = mol_cache_get(mol, "selection_inventory")
     if cached is None:
@@ -25,7 +28,7 @@ def selection_inventory(mol):
                     ordinary = functional_inventory(plain)
                     ordinary = ordinary if ordinary.supported else _inventory(plain, extended=True)
             if not ordinary.supported:
-                ordinary = _beside_sulfur_imide(mol) or ordinary
+                ordinary = _beside_sulfur_imide(mol) or _beside_chalcogen_amide(mol) or ordinary
         cached = mol_cache_set(mol, "selection_inventory", ordinary)
     return cached
 
@@ -54,6 +57,52 @@ def _beside_sulfur_imide(mol):
     found = selection_inventory(plain)
     sulfurs = {sulfur for sulfur, _nitrogen in pairs}
     if not found.supported or not found.principal or any(g.center in sulfurs for g in found.principal):
+        return None
+    return found
+
+
+def _beside_chalcogen_amide(mol):
+    """The inventory of a molecule with an oxygen group senior to its C(=S)N groups, or None.
+
+    P-43.1 ranks a thioamide or thiourea (and Se, Te analogues) directly below
+    the group whose oxygen it replaces, so the oxygen analogue supplies every
+    other comparison. A molecule whose senior group is itself one of these
+    analogues is left to its own writers.
+    """
+    if not any(atom.GetAtomicNum() in _CHALCOGENS and atom.GetDegree() == 1 for atom in iter_atoms(mol)):
+        return None
+    from dataclasses import replace
+    from rdkit import Chem
+    from .functional_class_queries import chalcogen_amide_query
+    from .group_priority import FunctionalReplacementFacts
+
+    sites = {carbon: chalcogen for chalcogen, carbon, _nitrogen
+             in mol.GetSubstructMatches(chalcogen_amide_query(Chem))}
+    if not sites or any(mol.GetAtomWithIdx(i).GetIsotope() for i in sites.values()):
+        return None
+    if any(sum(n.GetAtomicNum() in _CHALCOGENS for n in mol.GetAtomWithIdx(carbon).GetNeighbors()) != 1
+           for carbon in sites):
+        return None  # A dithiocarbamate is an ester, not an amide.
+    copy = Chem.RWMol(mol)
+    for chalcogen in sites.values():
+        copy.GetAtomWithIdx(chalcogen).SetAtomicNum(8)
+    plain = copy.GetMol()
+    if Chem.SanitizeMol(plain, catchErrors=True):
+        return None
+    found = selection_inventory(plain)
+    if not found.supported or len(found.source_group_facts) != len(found.groups):
+        return None
+    families = {'amide': 'carboxylic', 'urea': 'carbonic'}
+    facts = []
+    for group, fact in zip(found.groups, found.source_group_facts):
+        if fact is not None and group.kind in families:
+            number = mol.GetAtomWithIdx(sites[group.center]).GetAtomicNum() if group.center in sites else 8
+            fact = replace(fact, replacement=FunctionalReplacementFacts(
+                families[group.kind], (*(int(number == z) for z in (8, *_CHALCOGENS)), 0, 0),
+                (0, 0, 0, 0), (0, 0, 0, 0)))
+        facts.append(fact)
+    found = replace(found, source_group_facts=tuple(facts))
+    if not found.principal or any(g.center in sites for g in found.principal):
         return None
     return found
 

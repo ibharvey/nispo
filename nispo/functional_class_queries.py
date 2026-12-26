@@ -8,6 +8,12 @@ def amide_query(Chem):
 
 
 @lru_cache(maxsize=1)
+def chalcogen_amide_query(Chem):
+    """Acyclic C(=X)N of a thioamide, thiourea or their Se and Te analogues."""
+    return Chem.MolFromSmarts('[#16,#34,#52;X1;+0]=[CX3;!R;+0;!$(C~[!#6;!#1;!#7;!#16;!#34;!#52])]-[NX3;+0]')
+
+
+@lru_cache(maxsize=1)
 def urea_query(Chem):
     return Chem.MolFromSmarts('[N;!R]-[C;!R](=[O,S,Se,Te;D1;+0])-[N;!R]')
 

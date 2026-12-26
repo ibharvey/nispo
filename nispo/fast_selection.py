@@ -17,7 +17,8 @@ from .amine_cation_components import ring_alkyl_aminium, ring_alkyl_aminium_quer
 from .carbonyl_oxide_methods import carbonyl_oxide_decision, carbonyl_oxide_query
 from .fast_parent_construction import (bounded_ester_name, bounded_fused_carbonyl_name,
                                        principal_acid_name, repaired_parent_name)
-from .functional_class_queries import acylhydrazide_query, amide_query, amidine_query, hydrazone_query, lactone_query, urea_query
+from .functional_class_queries import (acylhydrazide_query, amide_query, amidine_query, chalcogen_amide_query,
+                                       hydrazone_query, lactone_query, urea_query)
 from .halogen_oxoacids import derivative_query, derivative_decision, read_smiles
 from .locant_presentation import placement_proof_scope
 from .naming_result import NamingResult, SelectionLimitation
@@ -755,6 +756,10 @@ def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional
                 _provisional_callback(result)
             return result if structured else component
     if guard:
+        return unavailable()
+    if (allow_full_fallback and (canonical is None or 'S' in canonical or '[Se' in canonical or '[Te' in canonical)
+            and mol.HasSubstructMatch(chalcogen_amide_query(Chem))):
+        # The fast-engine writer ranks and spells C(=S)N groups unreliably.
         return unavailable()
     rescue = ''
     if mol.GetNumBonds() >= mol.GetNumAtoms() + 3:

@@ -26,15 +26,19 @@ def urea_decision(mol, Chem):
     from .extended_inventory import selection_inventory
 
     from .functional_class_queries import urea_query
-    matches = mol.GetSubstructMatches(urea_query(Chem), maxMatches=2)
+    matches = mol.GetSubstructMatches(urea_query(Chem))
+    if len(matches) > 1:
+        # P-43.1: one urea is senior to any thiourea beside it.
+        matches = [match for match in matches if mol.GetAtomWithIdx(match[2]).GetAtomicNum() == 8]
     if len(matches) != 1:
         return None
     _, _, chalcogen, _ = matches[0]
     element = mol.GetAtomWithIdx(chalcogen).GetAtomicNum()
     graph = mol
     if element != 8:
-        # The oxygen analogue proves the underlying urea site. A competing
-        # acid derivative can change seniority on functional replacement.
+        # The oxygen analogue proves the underlying urea site. P-43.1 puts its
+        # chalcogen analogue directly below it, so a group that the analogue
+        # outranks is junior to both, whatever its class.
         graph = Chem.Mol(mol)
         atom = graph.GetAtomWithIdx(chalcogen)
         atom.SetAtomicNum(8)
@@ -48,9 +52,6 @@ def urea_decision(mol, Chem):
             or len(inventory.principal) != 1 or inventory.principal[0].kind != 'urea'):
         return None
     group = inventory.principal[0]
-    if graph is not mol and any(g.kind not in {'urea', 'imine', 'amine', 'alcohol', 'ether', 'ketone'}
-                                for g in inventory.groups):
-        return None
     nitrogens = tuple(i for i in group.atoms if mol.GetAtomWithIdx(i).GetAtomicNum() == 7)
     if len(nitrogens) != 2 or any(mol.GetAtomWithIdx(i).IsInRing() for i in nitrogens):
         return None  # A ring N can require the heterocyclic carboxamide construction.
