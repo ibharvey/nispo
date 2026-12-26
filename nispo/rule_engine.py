@@ -870,6 +870,13 @@ class NamingEngine:
                     recovery_graph, None, telemetry, result_state, wide=True)
                 if name and recovery_graph.GetNumAtoms() > 4:
                     name = self._senior_class_repair(recovery_graph, name, result_state) or name
+            from .polyol_ester_words import senior_polyester_name
+            ester = senior_polyester_name(recovery_graph, self._Chem, name)
+            if ester:
+                name = ester
+                _record_general_construction(
+                    result_state, 'general:senior-class', 'functional-class', 'P-41',
+                    'The senior ester is cited by functional class nomenclature.')
             if not name:
                 from .ether_construction import cyclic_ether_construction
                 construction = cyclic_ether_construction(recovery_graph, self._Chem)
@@ -1034,8 +1041,10 @@ class NamingEngine:
         from .ring_parents import von_baeyer_suffix_name
         from .senior_class_repairs import (equal_ester_name, fused_ring_name, senior_class_name,
                                            ylidene_cyanamide_name)
+        from .polyol_ester_words import senior_polyester_name
         from .senior_inorganic_esters import senior_ester_name
         repaired = (senior_ester_name(mol, self._Chem, name)
+                    or senior_polyester_name(mol, self._Chem, name)
                     or ylidene_cyanamide_name(mol, self._Chem, name)
                     or fused_ring_name(mol, self._Chem, name)
                     or von_baeyer_suffix_name(mol, self._Chem, name)

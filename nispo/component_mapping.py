@@ -1921,9 +1921,9 @@ def _mapped_branch(mol, Chem, root, blocked, *, mapped_cyclic_only=False):
     if mol.GetAtomWithIdx(root).GetAtomicNum()==7 and any(
         b.GetBondTypeAsDouble()==2 and b.GetOtherAtom(mol.GetAtomWithIdx(root)).GetAtomicNum()==6
         for b in mol.GetAtomWithIdx(root).GetBonds()):
-        from .oxime_components import oxime_site, oxime_imino_prefix
+        from .oxime_components import acyloxy_oxygen, oxime_site, oxime_imino_prefix
         oxime = oxime_site(mol, blocked)
-        if oxime is not None and oxime.nitrogen == root:
+        if oxime is not None and oxime.nitrogen == root or acyloxy_oxygen(mol, root, blocked) is not None:
             return oxime_imino_prefix(mol, Chem, root, blocked, atoms)
         from .imine_components import imino_prefix
         return imino_prefix(mol,Chem,root,blocked,atoms)

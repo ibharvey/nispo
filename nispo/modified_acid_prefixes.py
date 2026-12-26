@@ -9,7 +9,6 @@ acid are written directly. ``None`` leaves a branch to the ordinary writers.
 from __future__ import annotations
 
 import re
-from functools import lru_cache
 
 from .constants import ROOTS
 from .formatting import _prefix_needs_parentheses, enclose_name_unit, format_prefixes
@@ -29,13 +28,24 @@ _CHALCOGENO = {8: '', 16: 'othi', 34: 'oselen', 52: 'otellur'}
 _AFFIX = {16: 'thio', 34: 'seleno', 52: 'telluro'}
 
 
-@lru_cache(maxsize=8192)
+_NAMES: dict[str, str] = {}
+
+
 def _named(smiles):
+    """The name of a related structure; an answer cut short by a self-reference is not kept."""
     from rdkit import Chem
 
-    from .centre_operations import _engine_name
+    from .centre_operations import _engine_name, self_references
+    if smiles in _NAMES:
+        return _NAMES[smiles]
+    before = self_references()
     mol = Chem.MolFromSmiles(smiles)
-    return _engine_name(mol) if mol is not None else ''
+    name = _engine_name(mol) if mol is not None else ''
+    if name or before == self_references():
+        if len(_NAMES) >= 8192:
+            _NAMES.clear()
+        _NAMES[smiles] = name
+    return name
 
 
 def _branch_molecule(mol, Chem, atoms, root, caps, *, drop=()):

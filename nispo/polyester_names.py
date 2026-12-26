@@ -323,8 +323,8 @@ def _phane_ester(mol, Chem, sites):
         return ''
     outer = [s for s in sites if not {o.oxygen for o in sites if o != s} & set(
         collect_subtree(mol, s.root, s.oxygen))]
-    if len(outer) == len(sites):
-        return ''
+    if not outer or len(outer) == len(sites):
+        return ''                   # without an outer ester the acid would be this molecule again
     copy, places = _acid_molecule(mol, Chem, outer, set())
     if copy is None or len(places) != len(outer) or copy.GetRingInfo().NumRings() < 4 or len(
             Chem.GetMolFrags(copy)) != 1:

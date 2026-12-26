@@ -496,6 +496,15 @@ def _related_name_routes(mol, Chem, numbers):
         if decision is None and numbers[7] and any(numbers[x] for x in (9, 17, 35, 53)):
             from .stand_in_names import stand_in_decision
             decision = stand_in_decision(mol, Chem, numbers)    # the halogen imines alone
+        if decision is None and numbers[7] >= 2 and numbers[6] >= 4 and numbers[8] + numbers[16] >= 2:
+            from .multiplied_acid_esters import multiplied_ester_decision
+            decision = multiplied_ester_decision(mol, Chem)
+        if decision is None and numbers[7] and numbers[6] >= 2 and not any(a.GetIsotope() for a in iter_atoms(mol)):
+            from .modified_acid_names import configured_imidic_ester
+            decision = configured_imidic_ester(mol, Chem)
+        if decision is None and numbers[6] >= 2 and numbers[8] >= 4:
+            from .polyol_ester_words import polyol_ester_words_decision
+            decision = polyol_ester_words_decision(mol, Chem)
         return decision
     if numbers[7] and numbers[8] >= 3 and any(a.GetFormalCharge() == 1 and a.GetDegree() == 2 for a in iter_atoms(mol)):
         from .amine_oxide_names import nitrile_oxide_prefix_decision
@@ -554,6 +563,16 @@ def _related_name_routes(mol, Chem, numbers):
     if numbers[6] >= 6 and numbers[8] >= 4 and mol.GetRingInfo().NumRings():
         from .mixed_ester_names import mixed_ring_ester_decision
         decision = mixed_ring_ester_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[7] >= 2 and numbers[6] >= 4 and numbers[8] + numbers[16] >= 2:
+        from .multiplied_acid_esters import multiplied_ester_decision
+        decision = multiplied_ester_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 2 and numbers[8] >= 4:
+        from .polyol_ester_words import polyol_ester_words_decision
+        decision = polyol_ester_words_decision(mol, Chem)
         if decision is not None:
             return decision
     if numbers[7] and numbers[8] >= 2 and numbers[6] >= 2:

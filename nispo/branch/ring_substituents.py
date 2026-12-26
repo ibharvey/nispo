@@ -719,6 +719,12 @@ def _iminomethyl_prefix(mol, idx: int, parent_idx: int) -> str:
         term = _imino_prefix(mol, nidx, idx)       # P-68.3.1.2.1: hydrazinylidene, not aminoimino
         if term.endswith("hydrazinylidene"):
             return (term if term.isalpha() and term == "hydrazinylidene" else enclose_name_unit(term)) + "methyl"
+    from ..oxime_components import acyloxy_oxygen
+    if acyloxy_oxygen(mol, nidx, idx) is not None:
+        from ..formatting import enclose_name_unit
+        from .hetero_atoms import _imino_prefix
+        term = _imino_prefix(mol, nidx, idx)       # P-65.6.3.2.3: an acyloxy group on nitrogen
+        return enclose_name_unit(term) + "methyl" if term else ""
     if mol.GetAtomWithIdx(didx).IsInRing():
         name = _ring_substituent_prefix(mol, didx, nidx)
     else:

@@ -18,6 +18,7 @@ centre, names whose suffix doesn't match every centre) is declined.
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 RULE_DELOCALIZED = 'P-76.1'
@@ -36,15 +37,31 @@ class CentreName:
     rule: str
 
 
+# The related structures being named now, and how often one of them asked for its own name.
+_UNDER_WAY: ContextVar[frozenset[str]] = ContextVar('nispo_structures_under_way', default=frozenset())
+_SELF_REFERENCES = [0]
+
+
+def self_references():
+    """A count that changes when a name was given up because it asked for itself."""
+    return _SELF_REFERENCES[0]
+
+
 def _engine_name(mol):
     """Name a related structure as a fresh molecule, free of the caller's
     cached properties, so it is named exactly as it would be on its own."""
     from rdkit import Chem
     from .api import _name_molecule
+    under_way = None
     try:
-        fresh = Chem.MolFromSmiles(Chem.MolToSmiles(mol))
+        smiles = Chem.MolToSmiles(mol)
+        if smiles in _UNDER_WAY.get():
+            _SELF_REFERENCES[0] += 1
+            return ''
+        fresh = Chem.MolFromSmiles(smiles)
         if fresh is None or fresh.GetNumAtoms() != mol.GetNumAtoms():
             return ''
+        under_way = _UNDER_WAY.set(_UNDER_WAY.get() | {smiles})
         # The related structure is a separate naming task: it gets the same
         # final general-recovery step an outer call would give it.
         from .rule_engine import _GENERAL_DELIVERY_DEPTH
@@ -55,6 +72,9 @@ def _engine_name(mol):
             _GENERAL_DELIVERY_DEPTH.reset(token)
     except Exception:
         return ''
+    finally:
+        if under_way is not None:
+            _UNDER_WAY.reset(under_way)
 
 
 def _supported(mol):

@@ -25,6 +25,27 @@ AZOLES = ("n1cccc1", "n1cncn1", "n1nccn1", "n1cnnn1", "n1ncnn1", "n1c(C)ncc1", "
           "c1c(C)nc[nH]1", "c1ccn[nH]1", "c1nnn(C)n1", "c1cc(C)nn1C")
 AZOLE_CHAINS = ("CC(=O)NC{}", "OC(=O)CC{}", "CNCC{}", "OCC{}")
 FAMILIES = {
+    "esters-on-separate-parents": (
+        "CC(=O)OC[C@H]1OC[C@@H](O)[C@H]2OC(=O)C(=C)[C@H]12", "CC(=O)OCC1CC2(OC(=O)CC)CCC1O2",
+        "[H][C@@]12C[C@H](C)[C@](OC(=O)CC)(C(=O)COC(=O)CC)[C@@]1(C)C[C@H](O)[C@@]1(Cl)[C@@]2([H])CCC2=CC(=O)C=C[C@@]21C",
+        "[H][C@@]12OC(=O)C(=C)[C@@]1([H])[C@H](OC(=O)C(C)C)C(=O)[C@@H](C)C[C@H](O)C[C@](C)(O)[C@H]2OC(=O)/C(C)=C\\C"),
+    "imidic-esters": (
+        "CSC(C)=NOC(=O)NC", "CSC(C(=O)N(C)C)=NOC(=O)NC", "CS/C(C(=O)N(C)C)=N\\OC(=O)NC", "CCOC(C)=NOC(=O)OC",
+        "CC(=O)ON=C(SC)c1ccccc1", "CNC(=O)OCCN=C(C)OC", "C/C(SC)=N\\OC", "CO/N=C(/SC)c1ccccc1",
+        "C[C@H](O)/C(OC)=N\\OC", "C/C=C/C(SC)=N/OC", "COC(C(=O)N)=NC",
+        "NCC(=NOC)OC", "COCC(=NC)OC", "NC(c1ccccc1)C(=NC)OC", "CSC(=O)C(=O)N(C)C", "COOC(=O)C(N)=O"),
+    "acyloxyimino-prefixes": (
+        "CCC(=NOC(=O)NC)C(=O)OC", "CSC(=NOC(=O)NC)C(=O)O", "CC/C(=N\\OC(=O)C)C(=O)O", "CC(=O)ON=C1CCCC(C(=O)O)C1",
+        "O=C(O)c1ccc(C=NOC(=O)c2ccccc2)cc1", "CC(=O)ON=C(C)CCC(C)=O"),
+    "multiplied-nitrogen-esters": (
+        "CSC(C)=NOC(=O)NSNC(=O)ON=C(C)SC", "CS/C(C)=N/OC(=O)N(C)SN(C)C(=O)O/N=C(\\C)SC", "COC(C)=NCCN=C(C)OC",
+        "CCCCOC(=O)N(C)SN(C)C(=O)Oc1cccc2c1OC(C)(C)C2", "CCOC(=O)Nc1ccc(NC(=O)OC)cc1", "COC(=O)NCC(C)NC(=O)OC",
+        "COC(=O)NCC(C)NC(=O)OCC"),
+    "polyol-carbamates-phosphates-sulfonates": (
+        "CNC(=O)OCCOC(=O)NC", "NC(=O)OCC(C)(CCC)COC(N)=O", "O=P(O)(O)OC[C@@H](O)[C@H](O)COP(=O)(O)O",
+        "O=P(O)(O)O[C@H]1CCCC[C@@H]1OP(=O)(O)O", "O=P(O)(O)OC[C@H]1OC[C@H](O)[C@@H]1OP(=O)(O)O",
+        "O=S(=O)(O)O[C@H]1CCCC[C@@H]1OS(=O)(=O)O", "C[C@@H](OS(C)(=O)=O)[C@@H](C)OS(C)(=O)=O",
+        "Cc1ccc(S(=O)(=O)OCCOS(=O)(=O)c2ccc(C)cc2)cc1"),
     "ring-thiones": ("S=C1CCc2ccccc2N1", "S=c1[nH]c2ccccc2o1", "CN1C(=S)c2ccccc2C1=S", "Cc1cc2c(=S)[nH]cnc2s1",
                      "S=C1OCc2ccccc21", "OCC1Cc2ccccc2C(=S)N1", "S=C1NCC2(CCCCC2)N1", "NCc1ccc2[nH]c(=S)[nH]c2c1",
                      "S=c1[nH]nc2ccccn12"),
@@ -186,3 +207,49 @@ def test_senior_group_round_trips(naming, assert_graphs, structures):
 def test_mark_on_bridgehead_nitrogen_changes_no_name(naming, marked, plain):
     first, second = naming.names((marked, plain))
     assert first and first == second
+
+
+UNLIKE_POLYOL_ESTERS = (
+    ("CC1CC(OC(=O){0})C(OC(=O){1})CO1", 2), ("OC1CCC(OC(=O){0})C(OC(=O){1})C1", 2),
+    ("O=C({0})OC1CCC2CCCCC2C1OC(=O){1}", 2), ("O=C({0})OC1OCC2(CCCCC2)C1OC(=O){1}", 2),
+    ("O=C({0})O[C@H]1COCC[C@@H]1OC(=O){1}", 2), ("O=C({0})Oc1ccc(OC(=O){1})c(Cl)c1", 2),
+    ("[H][C@@]12[C@H](OC(=O){0})[C@H](OC(=O){1})[C@@]3(C)O[C@@](C)(C=C)CC(=O)[C@]3(O)[C@@]1(C)[C@@H](O)CCC2(C)C", 2),
+)
+
+
+@pytest.mark.parametrize("pattern, count", UNLIKE_POLYOL_ESTERS)
+def test_unlike_acids_share_one_multivalent_group(naming, assert_graphs, pattern, count):
+    # P-65.6.3.3.3.2: the group before the anions is that of the ester with equal acids.
+    structures = tuple(pattern.format(*acids) for acids in (("C", "CC"), ("CC", "C"), ("C", "CCN(C)C")))
+    for name in naming.names(structures):
+        group, *anions = name.split(" ")
+        assert group.endswith(("diyl", "phenylene")) and len(anions) == count
+        assert_graphs((pattern.format("C", "C"),), (f"{group} diacetate",), raw_only=True)
+
+
+def test_locants_follow_the_unlike_acids(naming):
+    first, second = naming.names(("CC1CC(OC(C)=O)C(OC(=O)CC)CO1", "CC1CC(OC(=O)CC)C(OC(C)=O)CO1"))
+    assert first and second and first != second and first.split(" ")[0] == second.split(" ")[0]
+
+
+@pytest.mark.parametrize("smiles", [
+    "CC(=O)OC1CCC2(C)C(CCC3C2CCC2(C)C(OC(C)=O)CCC32)C1",
+    "CC(=O)OCC(=O)C1(OC(=O)CC)CCC2C1(C)CCC1C2CCC2CC(=O)CCC21C",
+])
+def test_naming_never_exhausts_the_stack(smiles, monkeypatch):
+    """A related structure that is the molecule itself was named again and again, up to the recursion
+    limit; the empty answer then stayed in the caches and spoiled the names of later molecules."""
+    from nispo import centre_operations, modified_acid_prefixes
+    from nispo.api import _smiles_to_iupac_direct
+
+    depth = []
+    original = centre_operations._engine_name
+
+    def counted(mol):
+        depth.append(len(centre_operations._UNDER_WAY.get()))
+        return original(mol)
+
+    monkeypatch.setattr(centre_operations, "_engine_name", counted)
+    assert _smiles_to_iupac_direct(smiles)
+    assert max(depth, default=0) < 12
+    assert modified_acid_prefixes._named("CC(=O)O") == "acetic acid"

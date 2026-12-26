@@ -28,6 +28,7 @@ import sys
 from dataclasses import replace
 
 from .constants import MULT
+from .prefix_presentation import normalize_enclosing_marks
 from .unique_locants import omit_unique_locants
 
 _LAMBDA = re.compile(r"lambda(?=\d)")
@@ -247,7 +248,9 @@ def _tidy(name):
     if "ethenyl" in name or "ethynyl" in name:
         name = _located_c2_units(name)
     if "[(" in name:
-        name = _ACYL_ON_ATOM.sub(r"(\g<acyl>\g<atom>)", name)
+        joined = _ACYL_ON_ATOM.sub(r"(\g<acyl>\g<atom>)", name)
+        if joined != name:  # P-16.5.4: one level less, so the outer marks change
+            name = normalize_enclosing_marks(joined)
     if "methane-1,1-di" in name:  # P-31.1.4.2.1: one carbon atom, no locants
         name = re.sub(r"methane-1,1-di(?!yl)", "methanedi", name)
         if name.endswith("methanediamine"):

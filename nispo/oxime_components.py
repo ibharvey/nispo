@@ -468,16 +468,32 @@ def _n_oxygen_substituent(mol, Chem, oxygen_idx, nitrogen_idx):
     return name, atoms
 
 
+def acyloxy_oxygen(mol, nitrogen_idx, carbon_idx):
+    """The oxygen atom of C=N-O-CO-R, an (acyloxy)imino prefix (P-65.6.3.2.3, P-62.3.1.2), or None."""
+    nitrogen = mol.GetAtomWithIdx(nitrogen_idx)
+    if (nitrogen.GetAtomicNum() != 7 or nitrogen.GetFormalCharge() or nitrogen.IsInRing() or nitrogen.GetDegree() != 2
+            or _bond_order(mol, nitrogen_idx, carbon_idx) != 2):
+        return None
+    oxygen = next(a for a in nitrogen.GetNeighbors() if a.GetIdx() != carbon_idx)
+    if oxygen.GetAtomicNum() != 8 or oxygen.GetDegree() != 2 or oxygen.GetFormalCharge():
+        return None
+    acyl = next(a for a in oxygen.GetNeighbors() if a.GetIdx() != nitrogen_idx)
+    oxo = any(n.GetAtomicNum() == 8 and n.GetDegree() == 1 and _bond_order(mol, acyl.GetIdx(), n.GetIdx()) == 2
+              for n in acyl.GetNeighbors())
+    return oxygen.GetIdx() if acyl.GetAtomicNum() == 6 and not acyl.IsInRing() and oxo else None
+
+
 def oxime_imino_prefix(mol, Chem, root, blocked, atoms):
     """Bind the selected C=N branch to its N–OH or N–OR descriptor."""
     site = oxime_site(mol, blocked)
-    if site is None or root != site.nitrogen or mol.GetAtomWithIdx(root).GetIsotope():
+    oxygen = site.oxygen if site is not None and root == site.nitrogen else acyloxy_oxygen(mol, root, blocked)
+    if oxygen is None or mol.GetAtomWithIdx(root).GetIsotope():
         return "", frozenset()
-    text, owned = _n_oxygen_substituent(mol, Chem, site.oxygen, root)
+    text, owned = _n_oxygen_substituent(mol, Chem, oxygen, root)
     if not text or owned | {root} != atoms:
         return "", frozenset()
     from .formatting import enclose_name_unit
-    name = (text if text.isalpha() else enclose_name_unit(text)) + "imino"
+    name = (text if text.isalpha() and site is not None else enclose_name_unit(text)) + "imino"
     return imino_prefix_configuration(mol, Chem, root, blocked, name, atoms)
 
 
