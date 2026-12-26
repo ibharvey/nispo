@@ -310,7 +310,8 @@ def _unsubstituted_simple_ring_prefix(mol, attachment_idx: int, parent_idx: int)
         if attachment_idx not in seq:
             continue
         loc = seq.index(attachment_idx) + 1
-        suffix = _ring_substituent_suffix(parent_name, loc, None, "")
+        parent_name = _azole_hydride_parent(mol, parent_name, seq)
+        suffix = parent_name and _ring_substituent_suffix(parent_name, loc, None, "")
         if not suffix:
             continue
         suffix = _fast_simple_ring_suffix_alias(suffix)
@@ -996,10 +997,17 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
     attachment_numbering = raw_subs and _mancude_attachment_numbering(
         mol, ordered, attachment_idx, parent_idx, candidates
     )
+    # P-31.1.4.2.4: indicated hydrogen takes the low locant before the free
+    # valence does, as in 1H-imidazol-4-yl for either drawn tautomer.
+    pyrrolic = [i for i in ordered if mol.GetAtomWithIdx(i).GetAtomicNum() == 7
+                and mol.GetAtomWithIdx(i).GetIsAromatic() and not mol.GetAtomWithIdx(i).GetFormalCharge()
+                and mol.GetAtomWithIdx(i).GetTotalDegree() == 3]
+    if len(pyrrolic) != 1 or any(text in {"oxo", "thioxo"} for _, text in raw_subs):
+        pyrrolic = []
     best = ""
     best_key = None
     for parent_name, seq in candidates:
-        parent_name = _pyrazole_hydride_parent(mol, parent_name, seq)
+        parent_name = _azole_hydride_parent(mol, parent_name, seq)
         if not parent_name:
             continue
         if attachment_idx not in seq:
@@ -1027,7 +1035,8 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
                     double.append(bond_loc)
         # Heterocyclic template candidates have their own fixed numbering and
         # carbonyl/H-state conventions. Retain their established ordering.
-        numbering_key = ((loc if carbocycle or attachment_numbering or saturated
+        numbering_key = (tuple(pos[i] for i in pyrrolic),
+                         (loc if carbocycle or attachment_numbering or saturated
                           else 0 if loc == 1 else 1),
                          tuple(sorted(multiple)), tuple(sorted(double)), tuple(locants))
         # The rendered text is only the final tie breaker. Keep every tied
@@ -1154,6 +1163,21 @@ def _mancude_attachment_numbering(mol, ordered, attachment, parent, candidates):
             if positions == heteroatoms:
                 orientations.add(path)
     return numberings == orientations
+
+
+_AZOLES = frozenset({"imidazole", "1,2,3-triazole", "1,2,4-triazole", "tetrazole"})
+
+
+def _azole_hydride_parent(mol, parent_name: str, seq: Sequence[int]) -> str:
+    """P-14.7.1: the indicated hydrogen of an azole whose NH is substituted."""
+    if parent_name not in _AZOLES:
+        return _pyrazole_hydride_parent(mol, parent_name, seq)
+    atoms = [mol.GetAtomWithIdx(idx) for idx in seq]
+    if any(not atom.GetIsAromatic() or atom.GetFormalCharge() or atom.GetIsotope() for atom in atoms):
+        return parent_name
+    places = [place for place, atom in enumerate(atoms, 1)
+              if atom.GetAtomicNum() == 7 and atom.GetDegree() == 3 and not atom.GetTotalNumHs()]
+    return f"{places[0]}H-{parent_name}" if len(places) == 1 else parent_name
 
 
 def _pyrazole_hydride_parent(mol, parent_name: str, seq: Sequence[int]) -> str:

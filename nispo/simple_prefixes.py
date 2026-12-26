@@ -1678,7 +1678,7 @@ def _simple_sulfur_prefix(mol, atom, idx: int, parent_idx: int, order: float) ->
             return None
     if len(double_oxygens) == 2 and len(single_oxygens) == 1:
         return _prefix_candidate(
-            "hydroxysulfonyl",
+            "sulfo",  # P-65.3.2.1
             {idx, *double_oxygens, single_oxygens[0]},
             idx,
             parent_idx,

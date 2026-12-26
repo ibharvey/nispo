@@ -106,6 +106,46 @@ def _acyl_carbons(mol):
             yield atom, hetero[0], double[0]
 
 
+def _centres(mol, Chem):
+    Chem.SanitizeMol(mol, catchErrors=True)
+    return Chem.FindMolChiralCenters(mol, useLegacyImplementation=False)
+
+
+def _without_centres(mol, Chem):
+    copy = Chem.Mol(mol)
+    for atom in copy.GetAtoms():
+        atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+    return copy
+
+
+def _ring_nitrogen_carbothioamides(mol):
+    """P-66.1.1.1.1.3/P-66.1.4: the only C(=S)N on a ring nitrogen, with no C(=O)N beside it."""
+    rows = []
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() != 6 or atom.IsInRing():
+            continue
+        single, double = _ligands(mol, atom)
+        if len(double) != 1 or double[0].GetAtomicNum() not in _CHALCOGENS or double[0].GetDegree() != 1:
+            continue
+        if len(single) == 2 and all(n.GetAtomicNum() == 7 for n in single):
+            rows.append((atom, double[0], [n.IsInRing() for n in single]))
+    if len(rows) == 1 and sorted(rows[0][2]) == [False, True]:
+        carbon, partner, _ = rows[0]
+        yield (False, partner.GetAtomicNum()), carbon, partner, None, None
+
+
+def _ring_nitrogen_carboxamide_name(copy, Chem):
+    """The oxygen analogue named on its ring, when its urea unit is the only senior group."""
+    from .mapped_principal_general import senior_sites
+    from .ring_parents import ring_parent_decision
+
+    analogue = _sanitize(copy, Chem)
+    if analogue is None or [site.kind for site in senior_sites(analogue)] != ["urea"]:
+        return ""
+    decision = ring_parent_decision(analogue, Chem, None)
+    return decision.name if decision is not None and decision.name.endswith("carboxamide") else ""
+
+
 def chalcogen_amide_decision(mol, Chem):
     """P-66.1.4/P-66.3: carbothioamide, selenoamide, thiohydrazide, hydrazonohydrazide."""
     sites = []
@@ -117,6 +157,9 @@ def chalcogen_amide_decision(mol, Chem):
             sites.append(((far is not None, partner.GetAtomicNum()), carbon, partner, far, None))
         elif far is not None and _hydrazinyl_end(partner, carbon) is not None:
             sites.append(((True, 99), carbon, partner, far, _hydrazinyl_end(partner, carbon)))
+    ring_nitrogen = not sites
+    if ring_nitrogen:
+        sites = list(_ring_nitrogen_carbothioamides(mol))
     if not sites:
         return None
     # P-41/P-43: amides precede hydrazides, and O precedes S, Se and Te.
@@ -125,7 +168,8 @@ def chalcogen_amide_decision(mol, Chem):
     if number == 8 or (hydrazide and len(sites) > sum(site[0] == rank for site in sites)):
         return None
     chosen = [site for site in sites if site[0] == rank]
-    if len(chosen) > 2 or not _plain(mol, Chem, _ALLOWED):
+    if len(chosen) > 2 or not (_plain(mol, Chem, _ALLOWED) or ring_nitrogen and _plain(
+            _without_centres(mol, Chem), Chem, _ALLOWED)):
         return None
     copy, removed = Chem.RWMol(mol), []
     for _, _, partner, far, second in chosen:
@@ -137,7 +181,12 @@ def chalcogen_amide_decision(mol, Chem):
         copy.RemoveAtom(index)
     affix = "hydrazono" if number == 99 else _AFFIX[number]
     suffix = affix + ("hydrazide" if hydrazide else "amide")
-    name = _suffixed(_analogue_name(copy, Chem), "amide", suffix, suffix)
+    analogue = _analogue_name(copy, Chem)
+    if ring_nitrogen and _centres(copy.GetMol(), Chem) != _centres(mol, Chem):
+        return None  # Oxygen would rank the ligands of a stereocentre differently.
+    if ring_nitrogen and not analogue.endswith("carboxamide"):
+        analogue = _ring_nitrogen_carboxamide_name(copy, Chem)
+    name = _suffixed(analogue, "amide", suffix, suffix)
     if not name or (len(chosen) == 2) != (("dicarbo" + suffix) in name or ("di" + suffix) in name):
         return None
     return _out(mol, name, (site[1].GetIdx() for site in chosen), "P-66.1.4/P-66.3",

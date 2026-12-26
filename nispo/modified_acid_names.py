@@ -572,6 +572,11 @@ def modified_acid_decision(mol, Chem):
         return None
     if any(mol.GetAtomWithIdx(root).GetAtomicNum() in {9, 17, 35, 53} for root in arms_of):
         return None  # N-halogen amides have their own route
+    if first.double == 'N' and first.single == 'N' and any(
+            mol.GetAtomWithIdx(root).GetAtomicNum() == 6 and any(
+                b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(mol.GetAtomWithIdx(root)).GetAtomicNum() == 8
+                for b in mol.GetAtomWithIdx(root).GetBonds()) for root in arms_of):
+        return None  # P-41: the amide of the acyl group is senior to the imidamide
     ranked = set().union(*(s.atoms for s in sites))
     if _competes(mol, senior, ranked, rank[0]) or len(Chem.GetMolFrags(mol)) != 1:
         return None

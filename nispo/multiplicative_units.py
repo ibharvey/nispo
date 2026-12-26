@@ -301,6 +301,8 @@ def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
         # Double bonds of a cycloalkene are numbered before the joint (P-31.1.4.3.1).
         if labels or not re.search(r'cyclo[a-z]+-[\d,]+-[a-z]*(?:ene|yne)$', match[1]):
             rows = split_prefixes(match[1])
+            if re.fullmatch(r'1-azacyclo[a-z]+ane', match[1]):
+                return match[1][2:], match[2] or '1', False  # bis(azacyclododecane), P-16.3.6
             return match[1], match[2] or '1', bool(rows and rows[0]) or re.match(r'[a-z(]+(?:o|yl)\)?benzene', match[1])
     present = {a.GetAtomicNum() for a in mol.GetAtoms()}
     marker = next((z for z in _HALOGENS if z not in present), 0)

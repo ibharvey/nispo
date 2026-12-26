@@ -220,6 +220,9 @@ def _sulfonamide_ylidene(mol, Chem, _n):
     atom = mol.GetAtomWithIdx(host)
     if atom.GetAtomicNum() == 6 and sum(n.GetAtomicNum() != 6 for n in atom.GetNeighbors()) > 2:
         return ''  # guanidines have their own route
+    if atom.GetAtomicNum() == 6 and any(
+            n.GetAtomicNum() == 7 and n.GetIdx() != nitrogen for n in atom.GetNeighbors()):
+        return ''  # P-41: an imidamide is senior to the sulfonamide.
     if atom.GetAtomicNum() == 16:
         texts = []
         for n in atom.GetNeighbors():

@@ -757,6 +757,20 @@ class NamingEngine:
                         if method is not None:
                             return _commit_general_method(method, 'ring-parent',
                                                           telemetry=telemetry, result_state=result_state)
+                if recovery_graph.GetRingInfo().NumRings() and (
+                        'arbamoyl' in name or 'carbonyl)amino' in name or 'sulfo' in name):
+                    from .mapped_principal_general import senior_sites
+
+                    # P-66.1.1.1.1.3: so is one on ring nitrogen, when nothing senior is
+                    # present. P-65.3.1: likewise a sulfonic acid.
+                    kinds = {site.kind for site in senior_sites(recovery_graph)}
+                    ending = {'urea': 'carboxamide', 'sulfonic-acid': 'sulfonic acid'}.get(
+                        next(iter(kinds)) if len(kinds) == 1 else '')
+                    if ending and not name.endswith(ending):
+                        method = ring_parent_decision(recovery_graph, self._Chem, None)
+                        if method is not None and method.name.endswith(ending):
+                            return _commit_general_method(method, 'ring-parent',
+                                                          telemetry=telemetry, result_state=result_state)
                 if name.endswith('formamide') and 'oxyimino' in name:
                     from .mapped_principal_general import mapped_principal_decision, senior_sites
                     from .oxime_components import oxime_site

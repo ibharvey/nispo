@@ -887,6 +887,7 @@ def _simple_locant_yl_prefix(name: str) -> bool:
     """
     if _ASSEMBLY_YL.fullmatch(name):
         return True
+    name = re.sub(r"^\d+H-(?=[a-z])", "", name)  # di(1H-imidazol-1-yl)methanethione, P-64.6.1
     acyl = _RING_ACYL.fullmatch(name)
     if acyl is not None:
         if acyl[2]:

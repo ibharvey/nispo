@@ -243,14 +243,19 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
             if host.GetAtomicNum() in {6, 7}:
                 from ..sulfur_prefixes import characteristic_sulfur_prefix
 
-                scope = (frozenset(collect_subtree(mol, idx, parent_idx)) if host.GetAtomicNum() == 6
-                         else frozenset({idx, heavy[0], *double_oxygens}))
+                scope = frozenset(collect_subtree(mol, idx, parent_idx))
                 sulfamoyl = characteristic_sulfur_prefix(mol, Chem, idx, parent_idx, scope)
                 if sulfamoyl and sulfamoyl[0]:
                     return sulfamoyl[0]
             amino = _nitrogen_prefix(mol, heavy[0], idx)
             if not amino:
                 return ""
+            far = mol.GetAtomWithIdx(heavy[0])
+            if (host.GetAtomicNum() == 7 and amino.endswith(("amino", "anilino")) and not far.IsInRing()
+                    and all(n.GetIdx() == idx or n.GetAtomicNum() == 6 for n in far.GetNeighbors())):
+                # P-66.1.1.4.2: a substituted sulfamoyl prefix, as on carbon.
+                return (amino[:-len("anilino")] + "phenyl" if amino.endswith("anilino")
+                        else amino[:-len("amino")]) + "sulfamoyl"
             # Keep substituents on the distal amino nitrogen inside its group.
             # Otherwise a sulfonamido contraction can move them onto the
             # proximal nitrogen or the molecular parent during parsing.

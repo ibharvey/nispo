@@ -80,6 +80,26 @@ def _without_ring_sulfonamides(mol, found):
                                        if len(facts) == len(found.groups) else facts))
 
 
+def _sulfonylamidine_nitrogens(mol, sulfur, carbon, double_o, nitrogen, neighbors):
+    """The nitrogens that a sulfonyl or sulfamoyl prefix on an imidamide N owns, or None."""
+    if len(double_o) != 2 or len(neighbors) != 4 or (len(carbon), len(nitrogen)) not in {(1, 1), (0, 2)}:
+        return None
+    for imino in nitrogen:
+        atom = mol.GetAtomWithIdx(imino)
+        if atom.IsInRing() or atom.GetDegree() != 2 or atom.GetFormalCharge() or atom.GetTotalNumHs():
+            continue
+        center = next(n for n in atom.GetNeighbors() if n.GetIdx() != sulfur)
+        if (center.GetAtomicNum() != 6 or center.IsInRing()
+                or mol.GetBondBetweenAtoms(imino, center.GetIdx()).GetBondTypeAsDouble() != 2):
+            continue
+        others = [n for n in center.GetNeighbors() if n.GetIdx() != imino]
+        if (sorted(n.GetAtomicNum() for n in others) in ([7], [6, 7])
+                and all(n.GetAtomicNum() != 7 or n.GetTotalValence() == 3 and not n.IsInRing()
+                        and not n.GetFormalCharge() for n in others)):
+            return [i for i in nitrogen if i != imino]
+    return None
+
+
 def _beside_chalcogen_amide(mol):
     """The inventory of a molecule with an oxygen group senior to its C(=S)N groups, or None.
 
@@ -349,6 +369,11 @@ def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subor
         kind = ""
         ligand = -1
         if number == 16:
+            amidine = _sulfonylamidine_nitrogens(mol, idx, carbon, double_o, nitrogen, neighbors)
+            if amidine is not None:
+                # P-41: the imidamide is senior, so the sulfonyl group is a prefix on its N.
+                used_n.update(amidine)
+                continue
             if (len(carbon) == 1 and len(neighbors) == 6
                     and all(a.GetAtomicNum() == 9 and a.GetDegree() == a.GetTotalValence() == 1
                             and not a.GetFormalCharge()
@@ -371,6 +396,13 @@ def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subor
                 groups.append(CharacteristicGroup("sulfamide", idx,
                     (idx, *double_o, *nitrogen), -1))
                 used_n.update(nitrogen)
+                continue
+            if (not carbon and len(double_o) == 2 and len(hydroxyl) == len(nitrogen) == 1 and not anions
+                    and len(neighbors) == 4 and mol.GetAtomWithIdx(nitrogen[0]).IsInRing()
+                    and mol.GetAtomWithIdx(nitrogen[0]).GetTotalValence() == 3):
+                # P-65.3.1: on ring nitrogen the group is a suffix too, not sulfamic acid.
+                groups.append(CharacteristicGroup("sulfonic-acid", idx,
+                    (idx, *double_o, *hydroxyl), nitrogen[0], hydroxyl[0]))
                 continue
             if (
                 len(carbon) == 1
@@ -401,6 +433,12 @@ def additional_sites(mol, *, charge_role_proofs=(), subordinate_thioxo=(), subor
 
                         guanidine = sulfonylguanidine(mol, idx)
                         if guanidine is not None and mol.HasSubstructMatch(_neutral_carboxyl_query(Chem)):
+                            used_n.update((guanidine.imino, *guanidine.amino))
+                            continue
+                        if guanidine is not None:
+                            # P-41: the sulfonamide is senior; the rest is an ylidene prefix on N.
+                            groups.append(CharacteristicGroup(
+                                "sulfonamide", idx, (idx, *double_o, guanidine.imino), carbon[0], guanidine.imino))
                             used_n.update((guanidine.imino, *guanidine.amino))
                             continue
                     return (), set(), set(), False

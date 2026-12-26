@@ -431,7 +431,9 @@ def acid_class_decision(mol, Chem):
     other_acid, other_ester = _unread_group(mol, owned)
     if other_acid or other_ester and rank[0]:
         return None
-    if len(sites) == 1 and (rank[0] or not (senior[0].ester in _LONE_KINDS or other_ester and (
+    # P-41/P-67.1.3.2: an ester of nitric or nitrous acid is senior to amides,
+    # nitriles, ketones, alcohols and amines.
+    if len(sites) == 1 and senior[0].ester not in {'nitrate', 'nitrite'} and (rank[0] or not (senior[0].ester in _LONE_KINDS or other_ester and (
             not senior[0].substituents or senior[0].acid.startswith('bor')))):
         return None  # a lone acid with an established writer
     if len(senior) == len(sites) > 1 and senior[0].acid:

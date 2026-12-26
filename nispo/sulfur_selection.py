@@ -72,6 +72,10 @@ def sulfonamide_n_sites(mol, group):
     for bond in nitrogen.GetBonds():
         if bond.GetBondTypeAsDouble() != 1:
             ylidene = sulfonamide_ylidene_root(mol, group.center, group.ligand)
+            if ylidene is None:
+                from .sulfonylguanidine import sulfonylguanidine
+                guanidine = sulfonylguanidine(mol, group.center)
+                ylidene = guanidine.carbon if guanidine is not None else None
             return (ylidene,) if ylidene is not None else None
         other = bond.GetOtherAtom(nitrogen)
         if other.GetIdx() == group.center:

@@ -338,8 +338,14 @@ def _chain_proposal(mol,Chem,groups,covered,seq,mapping,sites,nmap,scope,*,site_
     from .branch_rules import parent_chain_name
     from .parent_selection import graph_parent_facts
     sites_with_azido = mol_cache_get(mol, 'nested_azido_sites')
-    resolver = mapped_general_branch if sites_with_azido else mapped_branch
-    ownership = [] if sites_with_azido else None
+    if sites_with_azido:
+        charge_proofs = tuple(sites_with_azido.values())
+    else:
+        # A nitro, nitrooxy or azido group is a prefix; its charges cancel.
+        from .neutral_charge_components import neutral_charge_role_proofs
+        charge_proofs = neutral_charge_role_proofs(mol)
+    resolver = mapped_general_branch if charge_proofs else mapped_branch
+    ownership = [] if charge_proofs else None
     ylidenes = []
     mapping.update(nmap);prefixes=[];embedded=set();failed=False
     for idx in tuple(mapping):
@@ -424,7 +430,7 @@ def _chain_proposal(mol,Chem,groups,covered,seq,mapping,sites,nmap,scope,*,site_
     facts=graph_parent_facts(mol,seq,mapping,principal_class=groups[0].seniority,
         suffix_centers=[g.center for g in covered],suffix_locants=locants,prefixes=prefixes,
         kind='chain',name=name,allow_annotations=True,
-        charge_role_proofs=tuple(sites_with_azido.values()) if sites_with_azido else (),
+        charge_role_proofs=charge_proofs,
         prefix_branch_ownership=ownership or (), resolve_branch=resolver)
     if facts is not None:
         selected_sites=tuple(getattr(candidate,'selected_sites',()))

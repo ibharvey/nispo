@@ -333,7 +333,7 @@ def nested_neutral_prefix_owned(mol, parent_atoms, mapping, prefixes, motif,
             continue
         root, host, atoms, text = row
         if (not isinstance(root, int) or not isinstance(host, int)
-                or host not in parent_atoms or root in parent_atoms
+                or host not in parent_atoms and host not in mapping or root in parent_atoms
                 or not 0 <= root < mol.GetNumAtoms() or not isinstance(text, str)):
             continue
         atoms = frozenset(atoms)
