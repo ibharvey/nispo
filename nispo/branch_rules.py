@@ -147,6 +147,10 @@ def branch_prefix(
         assume_simple_external_prefix_miss=assume_simple_external_prefix_miss)
     text = enclosed_single_ligand(
         mol, idx, parent_idx, acyl_from_oxoalkyl(mol, idx, parent_idx, text)) if text else text
+    if text.endswith("amino") and "yl" in text and (nitrogen := mol.GetAtomWithIdx(idx)).GetAtomicNum() == 7 and (
+            nitrogen.GetDegree() == 2 and nitrogen.GetTotalNumHs() == 1):
+        from .acyl_chain_prefixes import amido_from_acylamino
+        text = amido_from_acylamino(text)
     return _with_imine_configuration(mol, idx, parent_idx, text) if "imino" in text else text
 
 

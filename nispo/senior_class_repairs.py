@@ -339,6 +339,8 @@ def ylidene_on_nitrogen(mol, Chem, carbon, nitrogen):
     ring = mol.GetAtomWithIdx(carbon).IsInRing()
     text = (ring_branch_prefix(mol, Chem, carbon, nitrogen, None, last_resort=True)[0] if ring
             else _imine_carbon_ylidene(mol, carbon, nitrogen))
+    if text == 'phenylmethylidene':
+        text = 'benzylidene'        # P-29.6.1; its own letter gives the order of citation (P-14.5)
     if not text.endswith('ylidene'):
         return ''
     if mol.GetBondBetweenAtoms(carbon, nitrogen).GetStereo():

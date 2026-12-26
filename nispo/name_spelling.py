@@ -93,7 +93,19 @@ def retained_indole_spelling(name: str) -> str:
     return _INDOLE_ALIAS.sub(substitute, name)
 
 
+_STEREOPARENT_JOIN = re.compile(r"(?<=[a-z)\]}])(?<!nor)(?<!homo)-(?=(?:pregn|androst|estr|cholest)(?:a-\d|-\d|an))")
+
+
 def systematic_component_spelling(name: str) -> str:
+    if "-pregn" in name or "-androst" in name or "-estr" in name or "-cholest" in name:
+        # P-16.2.4.1: no hyphen stands between a prefix and the letters of its parent.
+        name = _STEREOPARENT_JOIN.sub("", name)
+    if ")oxycarbonyl" in name or "]oxycarbonyl" in name or "}oxycarbonyl" in name:
+        from .acyl_chain_prefixes import enclosed_oxy
+        name = enclosed_oxy(name)
+    if name.endswith("methan-1-one"):
+        from .acyl_chain_prefixes import methanone_spelling
+        name = methanone_spelling(name)
     if "triazin" in name:
         name = _TRIAZINE.sub(_systematic_triazine, name)
     if "furyl" in name or "thienyl" in name:

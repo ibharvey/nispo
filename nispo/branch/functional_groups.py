@@ -2274,6 +2274,12 @@ def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
     chain_acyl = _chain_acyl_prefix(mol, idx, distal, parent_idx)
     if chain_acyl:
         return chain_acyl
+    if not mol.GetAtomWithIdx(distal).IsInRing() and mol.GetAtomWithIdx(distal).GetAtomicNum() == 6:
+        # P-65.1.7.2: the carbonyl group of a chain is C-1 of an alkanoyl prefix.
+        from ..acyl_chain_prefixes import alkanoyl_from_alkyl
+        chain = alkanoyl_from_alkyl(name, locants=mol.GetAtomWithIdx(parent_idx).GetAtomicNum() == 7)
+        if chain:
+            return chain
     # The complete organyl is attached to carbonyl. An internal enclosure
     # does not bind its other substituents to that organyl free valence.
     branched_attachment = sum(n.GetAtomicNum() > 1 and n.GetIdx() != idx

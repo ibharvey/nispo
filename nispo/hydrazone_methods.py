@@ -497,7 +497,8 @@ def _hydrazine_end(mol, Chem, site, parent):
     if plan is None:
         return None
     if parent == 'hydrazinylidene' and len(words) == 1 and not plan[0]:
-        prefix = words[0] if words[0].isalpha() else enclose_name_unit(words[0])
+        from .acyl_chain_prefixes import hydrazine_ligand_unit
+        prefix = hydrazine_ligand_unit(words[0])
     else:
         prefix = format_prefixes(prefixes, hierarchical_enclosures=True)
     label = '(' + ','.join(plan[0]) + ')' if plan[0] else ''

@@ -786,7 +786,8 @@ class NamingEngine:
                         if amide is not None and amide.principal_centers == {sites[0].center}:
                             return _commit_general_method(amide, 'mapped-principal',
                                 telemetry=telemetry, result_state=result_state)
-                if 'cyclo[' in name or name.endswith('ane') and recovery_graph.GetRingInfo().NumRings() > 1:
+                if 'cyclo[' in name or name.endswith('ane') and recovery_graph.GetRingInfo().NumRings() > 1 or (
+                        name.endswith('cholesterol') and 'oxo' in name):
                     # P-41/P-52.2.4: keep the senior suffix, and name its ring arm by fusion.
                     from .component_mapping import mapped_general_branch
                     from .mapped_principal_general import mapped_principal_decision, senior_sites
@@ -805,7 +806,7 @@ class NamingEngine:
                             method = mapped_principal_decision(recovery_graph, self._Chem,
                                                                carbon_branch_resolver=branch_prefix)
                         if method is not None and not method.name.endswith('ane') and (
-                                'cyclo[' not in method.name or name.endswith('ane') or bare):
+                                'cyclo[' not in method.name or name.endswith(('ane', 'sterol')) or bare):
                             return _commit_general_method(method, 'mapped-principal',
                                                           telemetry=telemetry, result_state=result_state)
                 if 'tetracyclo[' in name:

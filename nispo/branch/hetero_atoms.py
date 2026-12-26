@@ -1495,8 +1495,7 @@ def _imino_prefix(mol, idx: int, parent_idx: int) -> str:
                 and not other.GetNumRadicalElectrons() and not atom.GetNumRadicalElectrons()):
             return "hydrazinylidene"
         if (len(ligands) == 1 and mol.GetAtomWithIdx(ligands[0]).GetAtomicNum() == 6
-                and mol.GetBondBetweenAtoms(attached, ligands[0]).GetBondTypeAsDouble() == 2
-                and not mol.GetBondBetweenAtoms(idx, parent_idx).GetStereo()):
+                and mol.GetBondBetweenAtoms(attached, ligands[0]).GetBondTypeAsDouble() == 2):
             # P-68.3.1.2.3.2: an azine beside a senior parent is an (ylidene)hydrazinylidene prefix.
             from ..formatting import enclose_name_unit
             from ..senior_class_repairs import ylidene_on_nitrogen
@@ -1520,9 +1519,8 @@ def _imino_prefix(mol, idx: int, parent_idx: int) -> str:
             ligand = branch_prefix(mol, ligands[0], attached)
             if ligand:
                 # One nitrogen atom only can carry the substituent.
-                from ..formatting import enclose_name_unit
-                unit = ligand if ligand.isalpha() and 'carbam' not in ligand else enclose_name_unit(ligand)
-                return unit + "hydrazinylidene"
+                from ..acyl_chain_prefixes import hydrazine_ligand_unit
+                return hydrazine_ligand_unit(ligand) + "hydrazinylidene"
         if len(ligands) == 2 and all(
                 mol.GetAtomWithIdx(i).GetAtomicNum() == 6
                 and mol.GetBondBetweenAtoms(attached, i).GetBondType() == Chem.BondType.SINGLE for i in ligands):
@@ -1850,6 +1848,8 @@ def _imino_amino_prefix(mol, idx: int, parent_idx: int) -> str:
         ylidene = _imine_carbon_ylidene(mol, carbon, idx)
     if not ylidene:
         return ""
+    if ylidene == "phenylmethylidene":
+        ylidene = "benzylidene"  # P-29.6.1; its own letter gives the order of citation (P-14.5)
     if ylidene.endswith((")methylidene", "]methylidene", "}methylidene")):
         from ..ylidene_configuration import configured_ylidene_chain
         ylidene = configured_ylidene_chain(mol, Chem, carbon, idx) or ylidene
