@@ -579,7 +579,9 @@ def alkanoate_amino_ligand(mol, root_idx, nitrogen_idx):
                 continue
             paths = _carbon_paths(mol, carbon.GetIdx(), {nitrogen_idx})
             names = [
-                (len(p), _path_name(mol, p, {nitrogen_idx}, "-2-yl"))
+                # P-46.1.8: the free valence takes the lower locant, as in 2-methoxy-2-oxoethyl.
+                (len(p), _path_name(mol, p, {nitrogen_idx}, "-2-yl") if len(p) > 2 else
+                 _path_name(mol, tuple(reversed(p)), {nitrogen_idx}, "-1-yl").replace("ethan-1-yl", "ethyl"))
                 for p in paths
                 if len(p) > 1 and p[1] == root_idx
             ]

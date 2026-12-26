@@ -160,3 +160,21 @@ def methanone_spelling(name):
     if _enclosed_end(second, 0) != len(second) or not (first[0] in '([{' or first.isalpha()):
         return name
     return first + second + 'methanone'
+
+
+def enclosed_oxy(name):
+    """P-16.5.1.1: carbonyl joins the compound prefix '[(R)oxy]', as in {[(4-nitrobenzyl)oxy]carbonyl}."""
+    from .prefix_presentation import normalize_enclosing_marks
+
+    start, changed = 0, False
+    while (match := re.compile(r'[)\]}]oxycarbonyl').search(name, start)) is not None:
+        depth = 0
+        for first in range(match.start(), -1, -1):
+            depth += (name[first] in ')]}') - (name[first] in '([{')
+            if not depth:
+                break
+        start = match.end()
+        if not depth and first and name[first - 1] in '([{':
+            name = f'{name[:first]}({name[first:match.start() + 4]}){name[match.start() + 4:]}'
+            changed = True
+    return normalize_enclosing_marks(name) if changed else name
