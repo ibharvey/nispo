@@ -186,8 +186,9 @@ def _variant(mol, Chem, path, bridges):
             named.append((place, row))
             if rank <= ESTER and row.word:
                 prefixes.append((place, row.word))
-                # P-67.2.3: 1-thio and 2-thio (on the bridge) are different acids.
-                locanted |= not direct and row.word in _REPLACE.values()
+                # An S-ester shows where its own sulfur is (P-67.2.5.2: S-ethyl O-methyl
+                # thiodisulfate); an acid sulfur is told from the bridge by its locant.
+                locanted |= not direct and row.kind != 'ester' and row.word in _REPLACE.values()
         elif row.word:
             word = _PREFIX.get(row.word)
             if word is None and row.word.endswith('cyanatid'):
@@ -198,6 +199,12 @@ def _variant(mol, Chem, path, bridges):
                 word = row.word
             prefixes.append((place, word))
             locanted |= row.kind == 'imido' or not direct and word in _REPLACE.values()
+    # The oxygen locants of a full ester leave only the bridge for the sulfur:
+    # O^1,O^3-dimethyl thiodisulfate, P-67.2.5.2.
+    bridge_only = (rank == ESTER and len(prefixes) == 1 and len(bridges) == 1
+                   and bridges[0][1] in _REPLACE.values()
+                   and all(row.kind in ('ester', 'oxo') for _, row in ligands))
+    locanted &= not bridge_only
     if any('peroxo' in word for _, word in prefixes):
         raise Declined
     grouped = {}
@@ -254,8 +261,9 @@ def _variant(mol, Chem, path, bridges):
             if len(acids) > 9:
                 raise Declined
             hydrogen = _HYDROGEN.get(len(acids)) or ((MULT[len(acids)] + 'hydrogen',) if acids else ())
-            plain = len(elements) < 2
-            if plain and not one_arrangement(where, ligands, [row for _, row in esters], [t for _, t in pieces]):
+            plain = len(elements) < 2 and not bridge_only
+            uniform &= not bridge_only
+            if len(elements) < 2 and not bridge_only and not one_arrangement(where, ligands, [row for _, row in esters], [t for _, t in pieces]):
                 # P-65.6.3.3.2.2 and P-67.1.3.2: the chain locants tell which centre each organyl group is on.
                 plain, uniform = False, False
                 pieces = [(str(place), text) for (place, _), (_, text) in zip(esters, pieces)]
