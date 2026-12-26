@@ -72,6 +72,15 @@ def replacement_prefixes(mol, path: Sequence[int]) -> list[tuple[str, str]]:
     return _branch_rules().replacement_prefixes(mol, path)
 
 
+def _acid_derived_ligand(mol, root: int, text: str, double_o: int) -> str:
+    """P-65.3.2.2.2: phenylmethanesulfonyl, not benzylsulfonyl."""
+    if not double_o or mol.GetAtomWithIdx(root).GetAtomicNum() != 6:
+        return text
+    from ..oxosulfur_prefixes import acid_hydride
+
+    return acid_hydride(text) or text
+
+
 def _sulfur_imidoyl_s_group(name: str) -> str:
     if not name:
         return ""
@@ -202,10 +211,6 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
         sulfimidoyl = _sulfimidoyl_prefix(mol, idx, parent_idx)
         if sulfimidoyl:
             return sulfimidoyl
-        if len(heavy) == 1 and mol.GetAtomWithIdx(heavy[0]).GetSymbol() == "O":
-            lambda6_dioxy = _lambda6_dioxythio_prefix(mol, idx, parent_idx, heavy)
-            if lambda6_dioxy:
-                return lambda6_dioxy
     if not heavy:
         return "sulfanyl"
     if len(heavy) == 1:
@@ -224,6 +229,7 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
             suffix = _sulfur_oxo_substituent_suffix(double_o)
             if not double_o:
                 ring = _enclosed_ligand(ring)
+            ring = _acid_derived_ligand(mol, heavy[0], ring, double_o)
             return _apply_sulfinyl_stereo(mol, idx, double_o, ring + suffix) if suffix else ""
         if mol.GetAtomWithIdx(heavy[0]).GetSymbol() == "N" and double_o == 2:
             host = mol.GetAtomWithIdx(parent_idx)
@@ -270,6 +276,7 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
             alk = enclose_complete_name_unit(alk)
         if not double_o:
             alk = _enclosed_ligand(alk)
+        alk = _acid_derived_ligand(mol, heavy[0], alk, double_o)
         suffix = _sulfur_oxo_substituent_suffix(double_o)
         return _apply_sulfinyl_stereo(mol, idx, double_o, alk + suffix) if suffix else ""
     return ""
@@ -1236,75 +1243,6 @@ def _lambda6_tetrafluorosulfanyl_ligand_prefix(mol, ligand_idx: int, sulfur_idx:
     return ""
 
 
-def _lambda6_dioxythio_prefix(mol, sulfur_idx: int, parent_idx: int, non_parent: Sequence[int]) -> str:
-    sulfur = mol.GetAtomWithIdx(sulfur_idx)
-    if sulfur.GetSymbol() != "S" or sulfur.GetFormalCharge() != 0:
-        return ""
-    parent_bond = mol.GetBondBetweenAtoms(sulfur_idx, parent_idx)
-    if parent_bond is None or parent_bond.GetBondType() != Chem.BondType.SINGLE:
-        return ""
-    if len(non_parent) != 1:
-        return ""
-
-    oxygen_idx = non_parent[0]
-    oxygen = mol.GetAtomWithIdx(oxygen_idx)
-    sulfur_oxygen_bond = mol.GetBondBetweenAtoms(sulfur_idx, oxygen_idx)
-    if (
-        oxygen.GetSymbol() != "O"
-        or oxygen.GetFormalCharge() != 0
-        or sulfur_oxygen_bond is None
-        or sulfur_oxygen_bond.GetBondType() != Chem.BondType.SINGLE
-    ):
-        return ""
-
-    distal_oxygens = []
-    for neighbor in oxygen.GetNeighbors():
-        nidx = neighbor.GetIdx()
-        if nidx == sulfur_idx:
-            continue
-        bond = mol.GetBondBetweenAtoms(oxygen_idx, nidx)
-        if (
-            neighbor.GetSymbol() == "O"
-            and neighbor.GetFormalCharge() == 0
-            and bond is not None
-            and bond.GetBondType() == Chem.BondType.SINGLE
-        ):
-            distal_oxygens.append(nidx)
-        elif neighbor.GetAtomicNum() > 1:
-            return ""
-    if len(distal_oxygens) != 1:
-        return ""
-
-    ligand = _dioxythio_ligand_prefix(mol, distal_oxygens[0], oxygen_idx)
-    return f"{_sulfur_imidoyl_s_group(ligand)}dioxy-lambda6-thio" if ligand else ""
-
-
-def _dioxythio_ligand_prefix(mol, oxygen_idx: int, blocked_idx: int) -> str:
-    oxygen = mol.GetAtomWithIdx(oxygen_idx)
-    if oxygen.GetSymbol() != "O" or oxygen.GetFormalCharge() != 0:
-        return ""
-    ligands = []
-    for neighbor in oxygen.GetNeighbors():
-        nidx = neighbor.GetIdx()
-        if nidx == blocked_idx:
-            continue
-        bond = mol.GetBondBetweenAtoms(oxygen_idx, nidx)
-        if bond is None or bond.GetBondType() != Chem.BondType.SINGLE:
-            return ""
-        if neighbor.GetAtomicNum() > 1:
-            ligands.append(nidx)
-    if len(ligands) != 1:
-        return ""
-
-    ligand_idx = ligands[0]
-    ligand = mol.GetAtomWithIdx(ligand_idx)
-    if ligand.GetSymbol() in HALO:
-        return HALO[ligand.GetSymbol()] if _is_terminal_halogen_ligand(mol, ligand_idx, oxygen_idx) else ""
-    if ligand.IsInRing():
-        return _ring_substituent_prefix(mol, ligand_idx, oxygen_idx)
-    return branch_prefix(mol, ligand_idx, oxygen_idx) or substituent_from_root(mol, ligand_idx, oxygen_idx)
-
-
 def _lambda6_fluoroethyl_ligand_prefix(mol, carbon_idx: int, sulfur_idx: int) -> str:
     alpha = mol.GetAtomWithIdx(carbon_idx)
     if alpha.GetSymbol() != "C" or alpha.GetFormalCharge() != 0 or alpha.IsInRing() or alpha.GetIsotope():
@@ -2153,8 +2091,9 @@ def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
         return _heteroacyl_carbon_prefix(mol, idx, parent_idx)
     if len(heavy) != 1:
         return ""
-    if _is_carboxylate_carbon(mol, idx) and _atom_has_multiple_bond_outside(mol, parent_idx, idx):
-        return "1-oxido-1-oxo-methyl"
+    ligand = mol.GetAtomWithIdx(heavy[0])
+    if ligand.GetAtomicNum() == 8 and ligand.GetFormalCharge() == -1 and ligand.GetDegree() == 1:
+        return "carboxylato"
     distal = heavy[0]
     if mol.GetAtomWithIdx(distal).GetAtomicNum() == 6 and mol.GetAtomWithIdx(parent_idx).IsInRing():
         from ..carboxamide_prefixes import mapped_ring_oxamoyl

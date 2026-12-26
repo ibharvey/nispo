@@ -443,6 +443,58 @@ def _charged_or_sulfur_query(Chem):
     return Chem.MolFromSmarts('[!+0,#16]')
 
 
+# In "homoallylmethylpropylamine" one group reads as a substituent of the next.
+_ALKENYL = '(?:homoallyl|methallyl|crotyl|prenyl|isopentenyl|butenyl|pentenyl)'
+_RUN_ON_ALKENYL = re.compile(f'{_ALKENYL}(?=[a-z]*yl)|(?<=yl){_ALKENYL}')
+
+
+@lru_cache(maxsize=1)
+def _misread_group_queries(Chem):
+    """Groups for which the fast writer drops an atom, a bond or an enclosing mark.
+
+    Each entry is a tuple of patterns that must all occur in the molecule."""
+    return tuple(tuple(map(Chem.MolFromSmarts, row)) for row in (
+        ('[#16;X2;!R]-[#16;X2;!R]-[$([CX3](=[OX1])[#6,#7,OX2,OX1-,F,Cl,Br;!$([CH3])]),$(C=S),$([CX2]#N),F,Cl,Br,I,$([NX3+](=O))]',),
+        ('[CX3;!R]=[SX1]', '[CX2]#[NX1]'),                  # thioacyl beside a nitrile
+        ('[CX3;!R](=[SX1])[$([SX4](=O)=O)]',),
+        ('[#6;X3,X4;!R]([!#1;!#6])[SX4](=O)(=O)[NX3]',),    # substituted methanesulfonamides
+        ('[CX3;!R](=[NX2])[$([OX2;!R][!#6]),$([OX2][CX2]#N),$([PX4]),$([SX4])]',),
+        ('[CX3](=O)[$([PX4]([OX2H1])),$([PX4][O-])]',),
+        ('[CX3;!R]=[NX2;!R]-[$([SX4](=O)=O),$([NX3+](=O)),$([NX2]=O),$([CX3]=[NX2])]',),
+        ('[NX3]-[SX4](=O)(=O)-[NX3]',),
+        ('[#6][CX3;!R](=[SX1])[#7;!R]',),
+        ('[#16;+]-[!#6]',),
+        ('[#8,#16;+;X3;!R]-[$([CX3,CX4]~[#6]~*),$([CX3,CX4]~[!#6;!#1])]',),     # run-on oxonium/sulfonium ligands
+        ('[NX2]=[NX2]-[$([SX4]),$([CX3](=O)[O-]),$([CX2]#N)]',),
+        ('[CX3](=O)-[$([NX3+](=O)),$([NX2]=O)]',),
+        ('[OX2;!R]-[OX2;!R]-[#16;X2]',),
+        ('[#6;r5,r6,r7]#[#6;r5,r6,r7]',),                   # hetarynes
+        ('[SX4;!R](=O)(=[NX2])',),
+        ('[#15;v5;!H0;!$(*=*)]',),                          # hydrogen on lambda5-phosphorus
+        ('[#16,#34,#52;v4,v6;!R;!$(*=*)]-[#16,#34,#52;!R]',),    # lambda centre in a chalcogen chain
+    ))
+
+
+def _misread_group_scope(mol, Chem):
+    return any(all(mol.HasSubstructMatch(query) for query in row) for row in _misread_group_queries(Chem))
+
+
+_DESCRIPTOR = re.compile(r"[(,]\d*(?:\^\d+)?[a-z]?[\u2032'\u2033]*[RSrsEZ](?=[,)])")
+
+
+def _loses_configuration(mol, name):
+    """Fewer stereodescriptors in the name than stereogenic units in the graph (P-91)."""
+    units = (sum(int(a.GetChiralTag()) > 0 for a in mol.GetAtoms())
+             + sum(int(b.GetStereo()) > 1 for b in mol.GetBonds()))
+    if not units or re.search('alpha|beta|[\u03b1\u03b2]|\\b[DL]-', name):
+        return False
+    if re.match(r'\([RSEZ]\)-', name) and len(_public.Chem.FindPotentialStereo(mol)) > 1:
+        return True                     # an unlocanted descriptor needs a single stereogenic unit
+    if any(int(a.GetChiralTag()) and a.GetAtomicNum() == 7 for a in mol.GetAtoms()):
+        return True
+    return len(_DESCRIPTOR.findall(name)) + 2 * len(re.findall(r'\b(?:cis|trans)\b', name)) < units
+
+
 def _unproved_fast_graph_scope(mol):
     """Decline fast-engine routes with reproduced charge/H or bridge-map loss.
 
@@ -487,14 +539,30 @@ def _unproved_fast_graph_scope(mol):
         if (len(ring) == 5 and numbers.count(7) == 2 and numbers.count(16) == 1
                 and carbonyl_count(ring)):
             return True
+    carbons = {a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() == 6}
     for index, first in enumerate(rings):
         for second in rings[index + 1:]:
             shared = first & second
             core = first | second
             numbers = elements(core)
+            # A spiro heteroatom is counted in both components when one is bridged.
+            if len(shared) == 1 and not shared <= carbons and any(
+                    len(ring & other) >= 3 for ring in (first, second)
+                    for other in rings if other != ring):
+                return True
             # Reproduced nine-atom diaza bridge mappings can reverse the
             # bridge lengths. Spiro and other bridge families are separate.
             if len(shared) >= 3 and len(core) == 9 and numbers.count(7) == 2:
+                return True
+            # Larger bridged heterocycles are numbered from the wrong main
+            # bridge as soon as the bridges differ in length.  Cyclophanes and
+            # other systems with a further ring have their own writer.
+            if len(shared) >= 3 and len(core) >= 10 and set(numbers) != {6} and not any(
+                    1 < len(ring & core) < len(ring) for ring in rings) and sum(
+                    n.GetIdx() in core for i in core
+                    for n in mol.GetAtomWithIdx(i).GetNeighbors()) == 2 * len(core) + 2:
+                return True
+            if shared and 5 in numbers and len(shared) == 2:
                 return True
             if len(shared) == 2 and min(len(first), len(second)) == 4:
                 small = first if len(first) == 4 else second
@@ -741,7 +809,7 @@ def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional
     if oxide:
         # The fast-engine carbonyl writer can omit the terminal charged oxygen.
         return unavailable()
-    guard = _unproved_fast_graph_scope(mol)
+    guard = _unproved_fast_graph_scope(mol) or _misread_group_scope(mol, Chem)
     if guard == 'fused-carbonyl':
         try:
             component = bounded_fused_carbonyl_name(mol, Chem)
@@ -779,7 +847,7 @@ def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional
     use_rescue = bool(rescue and (not name or prefix.isalpha()))
     if use_rescue:
         name = rescue
-    if not name:
+    if not name or _RUN_ON_ALKENYL.search(name):
         return unavailable()
     fused = _bounded_fused_pair(mol, Chem, name)
     mapped = bool(fused)
@@ -810,6 +878,10 @@ def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional
     name = complete_selected_name(name)
     name = locanted_fused_component_presentation(mol, name)
     name = normalize_enclosing_marks(simple_phenylalkyl_prefixes(numbered_biphenyl_ligand(name)))
+    if _loses_configuration(mol, name):
+        full = unavailable()
+        if full if isinstance(full, str) else full.name:
+            return full
     if structured:
         limitations = (_LIMITATION, _FUSED_ARENE_LIMITATION) if use_rescue else (_LIMITATION,)
         route = ('fast:structural-von-baeyer' if use_rescue else

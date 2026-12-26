@@ -951,7 +951,10 @@ def _inventory_build(mol, *, extended=False, subordinate_thioxo=()):
                     # carbonyl is a pseudoketone between two ring substituents.
                     kind, owner = "pseudoketone", single_n[1].GetIdx()
             elif len(single_n) == 1:
-                if nitrogen.IsInRing():
+                if nitrogen.IsInRing() or any(
+                        b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(nitrogen).GetAtomicNum() == 8
+                        for b in nitrogen.GetBonds()):
+                    # Nitro and nitroso groups are prefixes only (P-61.5.1, P-59.1.9).
                     kind = "pseudoketone"
                 elif (any(n.GetAtomicNum() == 7 and not n.GetIsAromatic()
                           and order[ligand] == 1 and mol.GetBondBetweenAtoms(

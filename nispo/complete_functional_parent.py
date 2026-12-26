@@ -2443,15 +2443,7 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
                     n.GetIdx() for n in nitrogen.GetNeighbors()
                     if n.GetIdx() != g.center and n.GetAtomicNum() > 1
                 )
-            nloc = amide_n_labels.get(g.ligand) or (
-                (
-                    ("N" if loc == "1" else "N'")
-                    if kind == "amide" and not external and len(path) == 2
-                    else "N" + loc
-                )
-                if len(groups) > 1
-                else "N"
-            )
+            nloc = amide_n_labels.get(g.ligand) or ("N" + loc if len(groups) > 1 else "N")
             n_labels[g.ligand] = nloc
             for n_idx in n_sites:
                 text, atoms = branch(n_idx, g.ligand)
@@ -2744,7 +2736,11 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
             isotope_role_evidence=isotope_role_evidence,
             isotope_role_evidence_mode=isotope_role_evidence_mode,
             retained_acid_locant_evidence=retained_acid_evidence,
-            omit_methyl_prefix_locant=(general_branches and kind == 'sulfonamide'
+            # P-14.3.4.1: chloromethanesulfonic acid; an amide also has N sites.
+            omit_methyl_prefix_locant=(kind in {'sulfonic-acid', 'sulfinic-acid'}
+                and len(path) == count == 1 and bool(prefixes) and not used_functionalized_proofs
+                and not any(mol.GetAtomWithIdx(i).GetIsotope() for i in mapping)
+                or general_branches and kind == 'sulfonamide'
                 and len(path) == count == len(prefixes) == 1 and prefixes[0][0] == '1'
                 and not any(mol.GetAtomWithIdx(i).GetIsotope() for i in mapping)),
             characteristic_prefix_roles=tuple(characteristic_prefix_roles),
@@ -2765,7 +2761,9 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
     owners = []
     if kind == "ester":
         owners = [x[0] for x in owner_components]
-        if len(set(owners)) == 1:
+        if len(owners) == 1:
+            prefix = owners[0]  # P-65.6.3.2: the organyl group is a word of its own.
+        elif len(set(owners)) == 1:
             prefix = format_prefixes(
                 [("", owner) for owner in owners], omit_locants=True
             )

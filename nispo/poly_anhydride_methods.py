@@ -163,6 +163,9 @@ def _mapped_diacid(mol, Chem, atoms, centers):
     name = decorate_component(mol, Chem, translated)
     if not name:
         return None
+    if name.endswith(' acid'):
+        from .anhydride_names import located_diacid_word
+        name = located_diacid_word(acid, name[:-5]) + ' acid'
     return name, mapped_atoms, tuple(mapped_locants.items())
 
 

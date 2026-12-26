@@ -111,19 +111,20 @@ def _anonymous(core):
 
 def skeleton_of(mol, systems, links=(), joined=()):
     """Joint graph facts of the systems making one parent."""
-    atoms, mancude, degree, bonding, numbers, edges = set(), set(), Counter(), {}, {}, []
+    atoms, mancude, apart, degree, bonding, numbers, edges = set(), set(), set(), Counter(), {}, {}, []
     for system in systems:
         atoms |= set(system.core.atoms)
         bonding.update(system.core.bonding)
         numbers.update(system.core.numbers)
         for unit, core in zip(system.units, system.cores):
             if unit.mancude and (len(system.units) == 1 or any(part.rings > 1 for part in system.units)):
-                mancude |= set(core.atoms) - set(unit.bridge)
+                mancude |= set(core.atoms) - set(unit.bridge) | set(unit.open)
+                apart |= {edge for edge in core.edges if len(set(edge) & set(unit.open)) == 1}
             edges.extend(core.edges)
             for a, b in core.edges:
                 degree[a] += 1
                 degree[b] += 1
-            for head in unit.spent:
+            for head in unit.spent + unit.filled:
                 degree[head] += 1
     edges.extend(links)
     for a, b in joined:
@@ -135,7 +136,7 @@ def skeleton_of(mol, systems, links=(), joined=()):
                     frozenset(i for system in systems for unit in system.units for i in unit.bridge),
                     frozenset(i for system in systems for unit in system.units for i in unit.spent),
                     frozenset(i for system in systems for unit in system.units for i in unit.vague),
-                    any(_ring_alkyne(mol, system.core) for system in systems))
+                    any(_ring_alkyne(mol, system.core) for system in systems), frozenset(apart))
 
 
 def single_frames(system):

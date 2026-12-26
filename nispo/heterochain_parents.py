@@ -3,7 +3,8 @@
 At least four heterounits make an 'a' chain the preferred parent. This module
 covers chains that hold elements beyond nitrogen, oxygen and divalent sulfur,
 lambda atoms and sulfanium centres, with one class of suffix or none:
-6,9-dioxa-2,4,7-trisilaundec-10-ene.
+6,9-dioxa-2,4,7-trisilaundec-10-ene. It also names ordinary polyether and
+polythioether chains that carry one substituted amino group.
 """
 from __future__ import annotations
 
@@ -25,7 +26,8 @@ _BONDS = {5: 3, 7: 3, 8: 2, 14: 4, 15: 3, 16: 2, 32: 4, 33: 3, 34: 2, 50: 4, 51:
           83: 3}
 _ALLOWED = frozenset({1, 6, 9, 17, 35, 53, *_A})
 _TERMINAL = {'carboxylic acid': 'oic acid', 'carboxamide': 'amide', 'carbonitrile': 'nitrile',
-             'carbaldehyde': 'al'}
+             'carbaldehyde': 'al', 'carboximidamide': 'imidamide',
+             **{'carbonyl ' + halide: 'oyl' for halide in ('fluoride', 'chloride', 'bromide', 'iodide')}}
 _LINK = {8: 'oxan', 16: 'thian'}
 
 
@@ -37,7 +39,19 @@ def may_apply(mol):
         if number in _A and not atom.IsInRing() and (atom.GetDegree() > 1 or number in _ENDS):
             chain += 1
             unusual |= number not in (7, 8, 16) or number == 16 and atom.GetTotalValence() != 2
-    return chain > 3 and unusual
+    return chain > 3 and unusual or chain > 4 and _substituted_amine(mol) is not None
+
+
+def _substituted_amine(mol):
+    """The only acyclic nitrogen atom, when it is an amine with two or three chain ligands."""
+    nitrogen = [a for a in mol.GetAtoms() if a.GetAtomicNum() == 7 and not a.IsInRing()]
+    if (len(nitrogen) != 1 or nitrogen[0].GetDegree() < 2 or nitrogen[0].GetFormalCharge()
+            or any(n.GetAtomicNum() != 6 or n.IsInRing() for n in nitrogen[0].GetNeighbors())
+            or any(b.GetBondTypeAsDouble() != 1 for b in nitrogen[0].GetBonds())):
+        return None
+    from .acyclic_parent_scope import has_suffix_group
+    index = nitrogen[0].GetIdx()
+    return None if has_suffix_group(mol, ignored=index) else index
 
 
 def heterochain_decision(mol, Chem):
@@ -50,17 +64,23 @@ def heterochain_decision(mol, Chem):
     if not groups and mol.GetRingInfo().NumRings():
         return None                 # P-44.1.2.2: the ring is senior
     group_atoms = {i for g in groups for i in g.atoms}
+    amine = _substituted_amine(mol)
+    shared = amine is not None and groups and all(g.nitrogens == (amine,) for g in groups)
+    if groups and groups[0].rank[0] == AMINE and not shared and any(
+            groups[0].nitrogens == g.nitrogens for g in groups[1:]):
+        return None
     best = None
     for path in _paths(mol, group_atoms, cations):
         own = [g for g in groups if g.site in path]
-        if len(own) != len(groups) or any(
+        # One amine nitrogen is the suffix of whichever chain is senior.
+        if len(own) != (1 if shared else len(groups)) or any(
                 g.word in _TERMINAL and not any(i in path for i in g.atoms) for g in own):
             continue
         if _units(mol, path) < 4:
             continue
         numbers = [mol.GetAtomWithIdx(i).GetAtomicNum() for i in path]
         hetero = [n for n in numbers if n != 6]
-        if hetero and all(n in (7, 8, 16) for n in hetero) and all(
+        if not shared and hetero and all(n in (7, 8, 16) for n in hetero) and all(
                 mol.GetAtomWithIdx(i).GetTotalValence() <= _BONDS.get(n, 4) for i, n in zip(path, numbers)):
             continue                # the ordinary chains have writers of their own
         key = (-len(hetero), -len(path), tuple(-hetero.count(n) for n in _RANK))
@@ -193,6 +213,16 @@ def _units(mol, path):
     return total
 
 
+def _replacement_prefix(mol, Chem, root, host):
+    """(name, atoms) of a branch that is itself an 'a' chain of four or more heterounits."""
+    branch = frozenset(collect_subtree(mol, root, host))
+    if sum(mol.GetAtomWithIdx(i).GetAtomicNum() in _A for i in branch) < 4:
+        return None
+    from .component_mapping import mapped_general_branch
+    text, owned = mapped_general_branch(mol, Chem, root, host)
+    return (text, branch) if text and ' ' not in text and frozenset(owned) == branch else None
+
+
 def _render(mol, Chem, path, groups, cations):
     if len(path) not in ROOTS:
         return None
@@ -217,7 +247,7 @@ def _render(mol, Chem, path, groups, cations):
             if j in owned or n.GetAtomicNum() == 1:
                 continue
             where = str(locants[i]) if i in locants else names.get(i)
-            row = branch_prefix(mol, Chem, j, i)
+            row = branch_prefix(mol, Chem, j, i) or _replacement_prefix(mol, Chem, j, i)
             if row is None or where is None or set(collect_subtree(mol, j, i)) & owned:
                 return None
             prefixes.append((where, row[0]))
@@ -260,4 +290,5 @@ def _render(mol, Chem, path, groups, cations):
     cited = [(int(w) if w.isdigit() else 0) for w, t in sorted(
         prefixes, key=lambda p: (prefix_alphabetization_key(p[1]), p[0]))]
     raised = [k for k, _ in sorted(raised)], [k for _, k in sorted((v, k) for k, v in raised)]
-    return ((sorted(places), sorted(ranked), raised, sites, sorted(bonds), numbered, cited), text + name)
+    return ((sorted(places), sorted(ranked), raised, sites, sorted(bonds), -len(prefixes),
+             numbered, cited), text + name)

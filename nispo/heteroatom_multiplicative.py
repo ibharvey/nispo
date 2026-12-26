@@ -26,6 +26,7 @@ RULE = 'P-15.3/P-51.3'
 _FREE = {1: 'yl', 2: 'diyl', 3: 'triyl', 4: 'tetrayl', 5: 'pentayl', 6: 'hexayl'}
 _BIS = {2: 'bis', 3: 'tris', 4: 'tetrakis', 5: 'pentakis', 6: 'hexakis'}
 _ONES = {8: 'one', 16: 'thione', 34: 'selone', 52: 'tellone'}
+_OYL_INFIX = {16: 'thio', 34: 'seleno', 52: 'telluro'}
 _CHAIN_ENDING = {'carboxylic acid': 'oic acid', 'carboxamide': 'amide', 'carbonitrile': 'nitrile',
                  'carbaldehyde': 'al', 'carbohydrazide': 'ohydrazide'}
 _BENZENE = {'carboxylic acid': 'benzoic acid', 'carboxamide': 'benzamide',
@@ -226,6 +227,9 @@ def single_parent_decision(mol, Chem):
 def _pseudo(mol, carbon, atom):
     """A bond that makes no acid, ester or amide with the carbonyl group."""
     number, i = atom.GetAtomicNum(), atom.GetIdx()
+    if number == 7 and not atom.IsInRing() and (is_nitro(mol, atom) or atom.GetDegree() == 2 and any(
+            n.GetAtomicNum() == 8 and _order(mol, i, n.GetIdx()) == 2 for n in atom.GetNeighbors())):
+        return True                 # nitro and nitroso are prefixes only (P-61.5.1)
     if atom.IsInRing() or atom.GetFormalCharge():
         return False
     beyond = [n for n in atom.GetNeighbors() if n.GetIdx() != carbon.GetIdx()]
@@ -843,7 +847,15 @@ def _atom_piece(mol, Chem, atom, count, pendants):
         texts.append(row[0])
     text = joined(texts) if texts else ''
     if doubles:
-        if any(mol.GetAtomWithIdx(j).GetAtomicNum() != 8 or _order(mol, i, j) != 2 for j in doubles):
+        elements = [mol.GetAtomWithIdx(j).GetAtomicNum() for j in doubles]
+        if any(_order(mol, i, j) != 2 for j in doubles):
+            raise _Declined
+        if number in (15, 33, 51) and len(doubles) == 1 and elements[0] in _OYL_INFIX and atom.GetTotalValence() == 5:
+            if atom.GetTotalNumHs():
+                raise _Declined
+            stem = {15: 'phosphor', 33: 'arsor', 51: 'stibor'}[number]      # P-67.1.4.1.1.4
+            return f'{text}{stem}o{_OYL_INFIX[elements[0]]}yl', not text
+        if any(z != 8 for z in elements):
             raise _Declined
         if number == 16 and count == 2 and not singles and atom.GetTotalValence() == 2 + 2 * len(doubles):
             return ('sulfinyl' if len(doubles) == 1 else 'sulfonyl'), True
@@ -863,6 +875,17 @@ def _atom_piece(mol, Chem, atom, count, pendants):
     if number == 7 and count == 3:
         return 'nitrilo', True
     return f'{text}{_STEM[number]}e{_FREE[count]}', not text
+
+
+def centre_word(mol, Chem, cuts):
+    """One multivalent centre between (outer atom, centre) bonds, dibutylstannanediyl, or ''."""
+    atom = mol.GetAtomWithIdx(cuts[0][1])
+    outer = {o for o, _i in cuts}
+    pendants = [(atom.GetIdx(), n.GetIdx()) for n in atom.GetNeighbors() if n.GetIdx() not in outer]
+    try:
+        return _atom_piece(mol, Chem, atom, len(cuts), pendants)[0]
+    except (_Declined, KeyError):
+        return ''
 
 
 def _hydride_piece(mol, Chem, piece, joints, pendants, orders):

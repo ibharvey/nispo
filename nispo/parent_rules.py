@@ -730,6 +730,8 @@ def _small_lambda_sulfur_parent_name(mol, Chem) -> str:
         return ""
     if double_oxygen + double_nitrogen != 1:
         return ""
+    if double_oxygen and len(owners) == 2:
+        return ""  # P-63.6: a sulfoxide takes an acid-derived sulfinyl prefix.
     valence = int(sulfur.GetTotalValence())
     if valence not in {4, 6}:
         return ""
@@ -6833,6 +6835,10 @@ class PnictogenHydrideParentRule:
         if len(pnictogen_atoms) != 1:
             return
         pnictogen = pnictogen_atoms[0]
+        # P-44.1.2: a ring that holds an equally senior atom precedes the hydride.
+        if any(15 <= atom.GetAtomicNum() <= pnictogen.GetAtomicNum() and atom.IsInRing()
+               and atom.GetAtomicNum() in (15, 33, 51, 83) for atom in iter_atoms(mol)):
+            return
         pidx = pnictogen.GetIdx()
         neighbors = [nbr.GetIdx() for nbr in pnictogen.GetNeighbors()]
         implicit_hydrogens = pnictogen.GetTotalNumHs()
@@ -8651,6 +8657,10 @@ class SulfonimidamideParentRule:
             )
 
 
+_PLAIN_SULFUR_LIGANDS = frozenset({"methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl", "imino", "vinyl",
+                                   "cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl"})
+
+
 class LambdaSulfanoneParentRule:
     family = "lambda-sulfanone-parent"
     priority = parent_priority("senior-functional-exception")
@@ -8662,9 +8672,15 @@ class LambdaSulfanoneParentRule:
         mol = ctx.mol
         seen: set[str] = set()
         for sulfur_idx, ligand_records in _lambda_sulfanone_parent_records(mol, self._Chem):
-            from .prefix_presentation import enclose_complete_name_unit
+            from .prefix_sequences import PrefixUnit, mononuclear_prefix_sequence
 
-            ligand_text = "".join(enclose_complete_name_unit(name) for _atom_idx, name in ligand_records)
+            # P-68.4.3.6: imino(dimethyl)-lambda6-sulfanone, in alphabetical order.
+            sequence = mononuclear_prefix_sequence(
+                PrefixUnit(component=text, nature="simple" if text in _PLAIN_SULFUR_LIGANDS else "compound")
+                for _atom_idx, text in ligand_records)
+            if sequence is None:
+                continue
+            ligand_text = sequence.text
             name = f"{ligand_text}-lambda6-sulfanone"
             if name in seen:
                 continue

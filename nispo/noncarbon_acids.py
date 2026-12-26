@@ -467,6 +467,7 @@ def unambiguous_esters(ligands, replaced_bridge):
 
 def ester_words(rows, uniform):
     """Alphabetical organyl words; ``rows`` holds (locant, organyl)."""
+    from .heteroatom_prefixes import enclosed
     grouped = {}
     for locant, text in rows:
         grouped.setdefault(text, []).append(locant)
@@ -477,8 +478,8 @@ def ester_words(rows, uniform):
             text, count, nature='compound' if _is_composite_substituent_name(text) else None)
         if not word:
             raise Declined
-        if not uniform and word[0].isdigit():
-            word = enclose_name_unit(word)      # 4-(1,3-dioxan-2-yl) 2-methyl
+        if not uniform and count == 1 and text != 'tert-butyl':
+            word = enclosed(word)               # 4-(1,3-dioxan-2-yl) 2-methyl, OO-(cyanomethyl)
         out.append(word if uniform else ','.join(sorted(locants)) + '-' + word)
     return out
 
@@ -599,6 +600,10 @@ def name_centre(mol, Chem, centre):
         raise Declined                       # the retained sulfamic acid
     if number == 5 and rank >= HALIDE or number == 14 and rank >= HALIDE:
         raise Declined                       # P-67.1.2.5/P-68: named as hydrides
+    if number == 51 and rank == HALIDE:
+        from .halogen_oxoacids import organic_stibane_halide
+        if organic_stibane_halide(atom):
+            raise Declined                   # P-69.1
     if number == 7 and rank > ACID and (rank != HALIDE or not centre.of('oxo')):
         raise Declined
     if (number in _HALOGEN) and rank > ANHYDRIDE:
@@ -743,13 +748,21 @@ def _cites_configuration(mol, Chem, name):
 _P42_ELEMENTS = (7, 15, 33, 51, 5, 14, 16, 34, 52, 9, 17, 35, 53)
 
 
-def _seniority(mol, centre):
-    """P-42.3 to P-42.5 for centres that all carry a free acid group."""
+def _joined_by_nitrogen(mol, first, second):
+    around = [{n.GetIdx() for n in mol.GetAtomWithIdx(c.atom).GetNeighbors() if n.GetAtomicNum() == 7}
+              for c in (first, second)]
+    return bool(around[0] & around[1])
+
+
+def _seniority(mol, centre, joined=False):
+    """P-67.3.1, then P-42.3 to P-42.5, for centres that all carry a free acid group."""
     number = mol.GetAtomWithIdx(centre.atom).GetAtomicNum()
     substituted = bool(centre.hydrogens or centre.of('substituent'))
     doubles = sum(row.double for row in centre.ligands)
     sites = sum(row.kind in _CLASS for row in centre.ligands)
-    return not substituted, _P42_ELEMENTS.index(number), -doubles, -sites
+    acids = len(centre.of('acid', 'anion')) if joined else 0
+    return (-acids, not substituted, _P42_ELEMENTS.index(number), -doubles, -sites,
+            -len(centre.of("acid", "anion")))
 
 
 def _replacement_rank(mol, centre):
@@ -788,8 +801,9 @@ def noncarbon_acid_decision(mol, Chem):
         for centre in senior:
             for ligand in centre.of('anhydride'):
                 ligand.become_substituent()
-        senior.sort(key=lambda centre: _seniority(mol, centre))
-        if _seniority(mol, senior[0]) == _seniority(mol, senior[1]):
+        joined = len(senior) == 2 and _joined_by_nitrogen(mol, *senior)
+        senior.sort(key=lambda centre: _seniority(mol, centre, joined))
+        if _seniority(mol, senior[0], joined) == _seniority(mol, senior[1], joined):
             return None
     elif len(senior) > 1 and best != ANHYDRIDE:
         keys = sorted(((_seniority(mol, centre), _replacement_rank(mol, centre)), k)

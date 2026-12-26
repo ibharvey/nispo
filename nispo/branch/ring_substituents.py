@@ -698,7 +698,10 @@ def _iminomethyl_prefix(mol, idx: int, parent_idx: int) -> str:
         name = substituent_from_root(mol, didx, nidx)
     if not name:
         return ""
-    return name + "iminomethyl"
+    from ..formatting import _prefix_needs_parentheses, enclose_name_unit
+    if _prefix_needs_parentheses(name):
+        name = enclose_name_unit(name)
+    return enclose_name_unit(name + "imino") + "methyl"  # P-16.5.1.1
 
 
 def _difluoro_substituted_methyl_prefix(mol, idx: int, parent_idx: int) -> str:
@@ -1559,6 +1562,9 @@ def _ring_substituent_unsaturated_suffix(
     # configuration locally. This remains valid when the enclosing parent
     # is several branches away and therefore cannot number either end.
     match = re.search(r"-([1-9][0-9]*[a-z]?'*)-ylidene$", suffix)
+    if match is None and acyclic_methine and re.search(r"cyclo(?!\[)[a-z]+ylidene$", suffix):
+        # The free valence of an unlocanted monocycle is position 1 (P-31.1.4.2.1).
+        match = re.match("(1)", "1")
     if match is None:
         return ""  # No proved local free-valence locant in this grammar.
     from ..stereochemistry import _indexed_bond_stereochemistry, assigned_bond_stereochemistry

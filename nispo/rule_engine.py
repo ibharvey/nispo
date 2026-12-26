@@ -54,7 +54,9 @@ from .configuration_presentation import (
 )
 from .prefix_presentation import preferred_prefix_presentation, primed_ring_assembly_presentation
 from .ring_template_presentation import locanted_fused_component_presentation
-from .shape_stereochemistry import SHAPE, helix_presentation, with_shape
+from .biaryl_axis_names import biaryl_axis_name
+from .oxosulfur_isotopes import labelled_acid_name, labelled_oxosulfur_name
+from .shape_stereochemistry import SHAPE, has_shape, helix_presentation, with_shape
 from .stereochemistry import (
     apply_locanted_stereochemical_prefix,
     apply_stereochemical_prefix,
@@ -464,6 +466,8 @@ class NamingEngine:
             if outermost:
                 mol = with_shape(mol, self._Chem)
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
+        if outermost and not name:
+            return self._annotated_component_name(mol)
         name = locanted_fused_component_presentation(mol, name)
         name = _implicit_unknown_configuration(primed_ring_assembly_presentation(name))
         if not outermost:
@@ -472,6 +476,12 @@ class NamingEngine:
         name = preferred_configuration_presentation(mol, self._Chem, helix_presentation(mol, name))
         name = unknown_bond_presentation(mol, self._Chem, name, self.name)
         return centre_presentation(mol, self._Chem, name, self.name)
+
+    def _annotated_component_name(self, mol) -> str:
+        """Name the constitution and cite an annotation that no writer places."""
+        if has_shape(mol):
+            return biaryl_axis_name(mol, self._Chem, self.name)
+        return labelled_oxosulfur_name(mol, self._Chem, self.name) or labelled_acid_name(mol, self._Chem, self.name)
 
     def name_result(self, mol, *, telemetry: CandidateTelemetry | None = None) -> NamingResult:
         state = _SelectionState()
@@ -494,6 +504,8 @@ class NamingEngine:
             name = preferred_configuration_presentation(source, self._Chem, helix_presentation(source, name))
             name = unknown_bond_presentation(source, self._Chem, name, self.name)
             name = centre_presentation(source, self._Chem, name, self.name)
+        if outermost and not name:
+            name = self._annotated_component_name(source)
         _retain_unproved_stereochemistry(state, source, self._Chem, name)
         return state.result(name)
 

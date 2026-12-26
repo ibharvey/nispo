@@ -220,6 +220,7 @@ def assert_graphs(opsin_paths):
             from _name_oracles.unread_centres import recover_unread_centres
             from _name_oracles.composite_locants import recover_composite_locants
             from _name_oracles.aminylidene import recover_aminylidene
+            from _name_oracles.aminium_suffixes import recover_aminium_suffixes
             from _name_oracles.chalcogen_sites import recover_chalcogen_sites
             for name, proof in verify_names(missing, include_uppercase=True).items():
                 if proof.get('unique'):
@@ -275,6 +276,7 @@ def assert_graphs(opsin_paths):
                 for decoder, label in (
                         (recover_amine_dianion, 'unique-primary-amine-dianion'),
                         (recover_aminylidene, 'unique-primary-amine-aminylidene'),
+                        (recover_aminium_suffixes, 'aminium-cation-at-the-marked-site'),
                         (recover_chalcogen_sites, 'unique-chalcogen-site-letters'),
                         (recover_symmetric_dianhydride, 'unique-symmetric-dianhydride')):
                     if parsed[name] is None:

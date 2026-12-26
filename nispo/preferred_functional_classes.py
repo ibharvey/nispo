@@ -547,6 +547,11 @@ def _related_name_routes(mol, Chem, numbers):
         decision = carbamic_decision(mol, Chem)
         if decision is not None:
             return decision
+    if numbers[7] and numbers[6] >= 2 and numbers[8] + numbers[16] + numbers[34] + numbers[52] >= 2:
+        from .mixed_ester_names import carbamic_ester_decision
+        decision = carbamic_ester_decision(mol, Chem)
+        if decision is not None:
+            return decision
     if numbers[6] >= 4 and numbers[8] >= 4:
         from .polyester_names import polyester_decision
         decision = polyester_decision(mol, Chem)

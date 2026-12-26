@@ -16,6 +16,14 @@ def select(mol, Chem):
     numbers = Counter(a.GetAtomicNum() for a in iter_atoms(mol))
     if not numbers.keys() - {1, 6}:
         return None
+    if numbers[7]:
+        carbene = next((a for a in iter_atoms(mol) if a.GetAtomicNum() == 6
+                        and a.GetNumRadicalElectrons() == 2 and a.GetDegree() == 1), None)
+        if carbene is not None:
+            from .carbene_imines import carbene_imine_decision
+            decision = carbene_imine_decision(mol, Chem, carbene)
+            if decision is not None:
+                return decision
     if numbers[7] > 1 and numbers[8] > 1 and any(numbers[z] for z in (5, 14, 32)) and not (
             numbers.keys() - {1, 5, 6, 7, 8, 14, 32}):
         from .heteroatom_multiplicative import linked_oxyamine_decision
@@ -45,8 +53,9 @@ def select(mol, Chem):
         if decision is not None:
             return decision
     if numbers[16] + numbers[34] + numbers[52] > 1:
-        from .chalcogen_chain_ones import oxidized_chain_decision
-        decision = oxidized_chain_decision(mol, Chem)
+        from .chalcogen_chain_ones import lambda_nitrile_decision, oxidized_chain_decision
+        decision = oxidized_chain_decision(mol, Chem) or (
+            lambda_nitrile_decision(mol, Chem) if numbers[7] else None)
         if decision is not None:
             return decision
     if _may_be_acid(mol, numbers):

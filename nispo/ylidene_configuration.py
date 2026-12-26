@@ -19,6 +19,8 @@ def configured_ylidene(mol, Chem, root, blocked, atoms):
         return '', frozenset()
     if any(int(mol.GetAtomWithIdx(i).GetChiralTag()) for i in atoms) or any(
             bond.GetStereo() and {bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()} <= atoms for bond in mol.GetBonds()):
+        if mol.GetAtomWithIdx(root).IsInRing():
+            return '', frozenset()      # that ring writer cites the shared bond itself
         from .branch.carbon import _terminal_locanted_acyclic_substituent_chain_prefix
         from .configured_parent_choice import without_configuration
 
@@ -46,11 +48,11 @@ def _plain_prefix(mol, Chem, root, blocked):
 
 
 def shared_bond_label(mol, Chem, root, blocked):
-    """E or Z of an acyclic C=C bond between a chain atom and its branch."""
+    """E or Z of a C=C bond between a chain atom and its acyclic or cyclic branch."""
     from .stereochemistry import _indexed_bond_stereochemistry
 
     ends = mol.GetAtomWithIdx(root), mol.GetAtomWithIdx(blocked)
-    if any(atom.GetAtomicNum() != 6 or atom.IsInRing() for atom in ends):
+    if any(atom.GetAtomicNum() != 6 for atom in ends) or ends[1].IsInRing():
         return ''
     return next((d for a, b, d in _indexed_bond_stereochemistry(mol, Chem)
                  if {a, b} == {root, blocked} and d in {'E', 'Z'}), '')

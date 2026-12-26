@@ -185,9 +185,9 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
         if sulfimidoyl:
             return sulfimidoyl
         if len(heavy) == 1 and mol.GetAtomWithIdx(heavy[0]).GetSymbol() == "O":
-            lambda6_dioxy = _lambda6_dioxythio_prefix(mol, idx, parent_idx, heavy)
-            if lambda6_dioxy:
-                return lambda6_dioxy
+            peroxysulfanyl = _peroxysulfanyl_prefix(mol, idx, parent_idx, heavy)
+            if peroxysulfanyl:
+                return peroxysulfanyl
     if not heavy:
         return "sulfanyl"
     if len(heavy) == 1:
@@ -777,7 +777,7 @@ def _lambda6_tetrafluorosulfanyl_ligand_prefix(mol, ligand_idx: int, sulfur_idx:
     return ""
 
 
-def _lambda6_dioxythio_prefix(mol, sulfur_idx: int, parent_idx: int, non_parent: Sequence[int]) -> str:
+def _peroxysulfanyl_prefix(mol, sulfur_idx: int, parent_idx: int, non_parent: Sequence[int]) -> str:
     sulfur = mol.GetAtomWithIdx(sulfur_idx)
     if sulfur.GetSymbol() != "S" or sulfur.GetFormalCharge() != 0:
         return ""
@@ -817,7 +817,7 @@ def _lambda6_dioxythio_prefix(mol, sulfur_idx: int, parent_idx: int, non_parent:
         return ""
 
     ligand = _dioxythio_ligand_prefix(mol, distal_oxygens[0], oxygen_idx)
-    return f"{_sulfur_imidoyl_s_group(ligand)}dioxy-lambda6-thio" if ligand else ""
+    return f"({_sulfur_imidoyl_s_group(ligand)}peroxy)sulfanyl" if ligand else ""
 
 
 def _dioxythio_ligand_prefix(mol, oxygen_idx: int, blocked_idx: int) -> str:
@@ -1497,8 +1497,9 @@ def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
         return "formyl" if _formyl_prefix_allowed(mol, idx, parent_idx) else ""
     if not has_double_o or len(heavy) != 1:
         return ""
-    if _is_carboxylate_carbon(mol, idx) and _atom_has_multiple_bond_outside(mol, parent_idx, idx):
-        return "1-oxido-1-oxo-methyl"
+    ligand = mol.GetAtomWithIdx(heavy[0])
+    if ligand.GetAtomicNum() == 8 and ligand.GetFormalCharge() == -1 and ligand.GetDegree() == 1:
+        return "carboxylato"
     distal = heavy[0]
     aminoacyl = _retained_aminoacyl_prefix(mol, idx, distal, parent_idx=parent_idx)
     if aminoacyl:

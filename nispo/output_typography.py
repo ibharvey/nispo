@@ -296,6 +296,8 @@ def present_name(name):
     name = _tidy(_unwrap_first_simple_prefixes(omit_unique_locants(name)))
     if "yn" in name:
         name = _ENE_BEFORE_MULTIPLIED_YNE.sub(r"\1e", name)
+    if name.endswith("guanidin"):  # P-66.4.1.2.1: the retained name is guanidine
+        name += "e"
     if "lambda" in name:
         name = _LAMBDA.sub("λ", name)
     if "anylidene" in name:

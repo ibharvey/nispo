@@ -555,7 +555,8 @@ def _functionalized_carbon_prefix(mol, Chem, root, parent_host, principal_groups
                 counts[token] = counts.get(token, 0) + 1
             compound_names = {arm.text for arm in compound_arms}
             sequence = mononuclear_prefix_sequence(
-                PrefixUnit(token, "compound" if token in compound_names else "simple", count)
+                PrefixUnit(token, "compound" if token in compound_names and token != "anilino" else "simple",
+                           count)
                 for token, count in counts.items()
             )
             if sequence is None:

@@ -205,6 +205,12 @@ def binary_ionic_assembly(fragments,Chem,engine,*,source_atom_maps=None,
     counts=Counter(components)
     def term(component):
         count=counts[component];name=component.name
+        # P-63.8.1/P-65.6.2.1: the number of organic anions already gives the
+        # charge of a single metal ion (lead tetraacetate).
+        others=[c for c in counts if c is not component]
+        if (component.charge>1 and count==1 and name.endswith(f'({component.charge}+)')
+                and len(others)==1 and others[0].charge==-1 and others[0].organic):
+            name=name[:name.rindex('(')]
         if count==1:return name
         # P-16.3.2(c): a substituted component needs bis/tris even when
         # retained-parent locant omission removes every punctuation clue.

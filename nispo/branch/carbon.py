@@ -633,6 +633,9 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
                 -sum(order in (2, 3) for order in orders),
                 -orders.count(2),
                 root_locant,
+                # P-31.1.4.2.4: multiple bonds get low locants before prefixes.
+                [n for n, order in enumerate(orders, 1) if order in (2, 3)],
+                [n for n, order in enumerate(orders, 1) if order == 2],
                 _substituent_path_locant_key(mol, path, atoms, parent_idx),
                 len(name),
                 _citation_key(name),
@@ -1143,9 +1146,10 @@ def _heteroatom_methyl_prefix(mol, hetero_idx: int, methylene_idx: int) -> str:
                 return ""
             nitrogen_prefix = mapped
         if nitrogen_prefix.endswith(("amino", "anilino")):
-            if _complex_hetero_methyl_prefix(nitrogen_prefix):
-                return f"({nitrogen_prefix})methyl"
-            return nitrogen_prefix + "methyl"
+            if nitrogen_prefix in {"amino", "anilino"}:
+                return nitrogen_prefix + "methyl"
+            from ..formatting import enclose_name_unit
+            return enclose_name_unit(nitrogen_prefix) + "methyl"  # P-16.5.1.1
         if nitrogen_prefix.endswith("amido"):
             from ..formatting import _prefix_needs_parentheses
             if nitrogen_prefix.isalpha() and not _prefix_needs_parentheses(nitrogen_prefix):
@@ -1223,10 +1227,6 @@ def _carbamoyloxy_methyl_prefix(mol, oxygen_idx: int, methylene_idx: int, parent
         return "carbamoyloxymethyl"
     ligand_text = "".join(f"({name})" for name in sorted(ligand_names))
     return f"({ligand_text}carbamoyloxy)methyl"
-
-
-def _complex_hetero_methyl_prefix(prefix: str) -> bool:
-    return "(" in prefix or ")" in prefix
 
 
 def _terminal_carboxymethyl_prefix(mol, carbonyl_idx: int, methylene_idx: int, parent_idx: int) -> str:

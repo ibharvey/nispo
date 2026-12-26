@@ -517,6 +517,8 @@ def _prefix_needs_parentheses(name: str) -> bool:
         return False
     if name.startswith("(") or ")" in name or "-" in name or " " in name:
         return True
+    if name.startswith("carboxylato") and name != "carboxylato":
+        return True
     return _is_composite_substituent_name(name)
 
 

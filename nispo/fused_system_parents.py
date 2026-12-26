@@ -109,17 +109,15 @@ def _peripheral_locants(numbers, perimeter, junctions):
     return key, tuple(locants[i] for i in range(len(numbers)))
 
 
-def _drawn_numberings(mol):
+def _drawn_numberings(mol, stretched_octagon=False):
     """P-25.3.2.3/P-25.3.3 on a drawing that satisfies the orientation rules."""
     from .catacondensed_numbering import peripheral_numbering_frontier
     from .fused_orientation import fused_orientation_frontier
 
     scope = dict(allow_three_face_n_junction=True, allow_multi_face_n_junction=True,
                  allow_larger_system=True, allow_peri_fused=True)
-    drawing = fused_orientation_frontier(mol, **scope)
-    if not drawing.admitted:
-        return ()
-    if not settled_drawing(drawing):
+    drawing = fused_orientation_frontier(mol, stretched_octagon=stretched_octagon, **scope)
+    if not settled_drawing(drawing, stretched_octagon):
         return ()
     numbering = peripheral_numbering_frontier(
         mol, orientation_seeds=drawing.orientation_seeds, **scope)
@@ -133,12 +131,41 @@ def _drawn_numberings(mol):
     return tuple(rows)
 
 
-def settled_drawing(drawing):
-    """Whether the ring shapes used here decide the orientation."""
+def _longest_shared_run(faces):
+    """Neighbouring fusion bonds of the largest ring."""
+    ring = max(faces, key=len)
+    others = [set(face) for face in faces if face is not ring]
+    shared = [any(a in face and b in face for face in others) for a, b in zip(ring, (*ring[1:], ring[0]))]
+    return max(len(run) for run in ''.join('x' if one else ' ' for one in shared * 2).split(' '))
+
+
+def settled_drawing(drawing, stretched_octagon=False):
+    """Whether the ring shapes used here decide the orientation.
+
+    An octagon as a hexagon with two more bonds is accepted where the whole
+    system lies undistorted on the hexagonal grid and three rings share a row,
+    unless other rings hold three neighbouring bonds of the octagon.
+    """
+    if not drawing.admitted:
+        return False
     faces = drawing.graph_frontier.ring_faces
+    if stretched_octagon and (sorted(map(len, faces))[-2:] not in ([5, 8], [6, 8]) or any(
+            candidate.horizontal_row_count < 3 or variant.startswith(('distorted_', 'free_'))
+            for candidate in drawing.candidates for _, variant in candidate.face_shapes)
+            or _longest_shared_run(faces) > 2):
+        return False
+    leaning = {variant for candidate in drawing.candidates for _, variant in candidate.face_shapes
+               if variant.startswith('free_')}
+    if leaning:
+        # A three-membered ring has no place in the grid: it may lean, with the hexagon it is on.
+        # Two pentagons leave no other ring that could lean instead.
+        small = [set(face) for face in faces if len(face) == 3]
+        if leaning != {'free_3', 'free_6'} or sorted(map(len, faces)) != [3, 5, 5, 6, 7] or not any(
+                len(face) == 6 and len(small[0] & set(face)) == 2 for face in faces):
+            return False
     if equal_rows(faces):
         return False
-    if max(map(len, faces)) > 7 and any(
+    if not stretched_octagon and max(map(len, faces)) > 7 and any(
             candidate.horizontal_row_count != len(faces) for candidate in drawing.candidates):
         return False  # Which fusion bonds of a larger ring may slant is not settled here.
     # Another heptagon shape could put an inner ring in a longer row.

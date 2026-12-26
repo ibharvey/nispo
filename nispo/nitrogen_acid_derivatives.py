@@ -93,6 +93,13 @@ def amidino_prefix(mol, Chem, root, blocked, atoms):
         if not configuration and len(carbon_prefixes) == 2 and (
                 '1', 'amino') in carbon_prefixes and not imino_texts:
             return 'carbamimidoylamino', atoms
+        ligand = next((n for n in carbon.GetNeighbors() if n.GetIdx() not in {root, imino}
+                       and n.GetAtomicNum() not in {1, 6, 7}), None)
+        if ligand is not None and not configuration:
+            from .modified_acid_prefixes import _carbonimidoyl
+            acyl = _carbonimidoyl(mol, Chem, center, mol.GetAtomWithIdx(imino), ligand)
+            if acyl:  # P-66.1.6.1.2.2
+                return enclose_name_unit(acyl) + 'amino', atoms
         ylmethyl = format_prefixes(carbon_prefixes, omit_locants=True,
                                   hierarchical_enclosures=True,
                                   separate_unlocanted=True) + 'methyl'

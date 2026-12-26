@@ -224,6 +224,8 @@ def _carbon_prefix(mol, Chem, atom, host, atoms):
                 return _unit(text, 'carbonyl') if text else ''
         return ''
     # Carbon-nitrogen double bond: imidoyl and carbonimidoyl prefixes.
+    if other is not None and other.GetAtomicNum() not in {6, 7}:
+        return _carbonimidoyl(mol, Chem, root, double, other)
     site = Site(root, None, '', '', {root})
     kind = _nitrogen_ligand(mol, site, double, 'D')
     if kind is None:
@@ -268,6 +270,34 @@ def _carbon_prefix(mol, Chem, atom, host, atoms):
         return {('NN', 'N'): 'carbamohydrazonoyl', ('N', 'NN'): 'hydrazinecarboximidoyl',
                 ('NN', 'NN'): 'hydrazinecarbohydrazonoyl'}.get((kind, kind2), '')
     return ''
+
+
+def _carbonimidoyl(mol, Chem, root, double, other):
+    """P-65.2.1.5: -C(=N-R)-X on the divalent acyl group of carbonimidic acid.
+
+    A halogen is part of the acid name (carbonochloridimidoyl); every other
+    ligand is a prefix with the italic locant C. Writing the group as
+    (X)(imino)methyl would leave open which atom carries X.
+    """
+    site = Site(root, None, '', '', {root})
+    kind = _nitrogen_ligand(mol, site, double, 'N')
+    if kind is None or kind == 'NN' and site.arms or len(site.arms) > 1:
+        return ''
+    rows = [('N', arm_text(mol, Chem, arm, blocked)) for _slot, arm, blocked in site.arms]
+    ending = 'imidoyl' if kind == 'N' else 'ohydrazonoyl'
+    if other.GetAtomicNum() in _HALIDO:
+        if other.GetDegree() != 1 or other.GetIsotope():
+            return ''
+        parent = 'carbono' + _HALIDO[other.GetAtomicNum()] + ending
+    else:
+        if other.IsInRing() or other.GetFormalCharge() and other.GetAtomicNum() not in {15, 16}:
+            return ''
+        parent = 'carbon' + ending
+        rows.insert(0, ('C', arm_text(mol, Chem, other.GetIdx(), root)))
+    if not all(text for _locant, text in rows) or any(' ' in text for _locant, text in rows):
+        return ''
+    text = format_prefixes(rows, hierarchical_enclosures=True)
+    return re.sub('^N,C-', 'C,N-', text) + parent
 
 
 def _carbon_reach(mol, root, atoms):
@@ -539,6 +569,13 @@ def modified_acid_prefix(mol, Chem, root, blocked):
             return None
         tail = {8: 'oxy', 16: 'sulfanyl', 34: 'selanyl', 52: 'tellanyl'}[number]
         return _unit(inner[0], tail), inner[1] | {root}
+    if number == 6 and atom.GetDegree() == 3 and not atom.IsInRing() and not atom.GetIsotope():
+        ends = _others(mol, atom, blocked)
+        if (order(mol, root, blocked) == 1 and all(
+                n.GetAtomicNum() == 8 and n.GetDegree() == 1 and not n.GetIsotope() for n in ends)
+                and sorted((n.GetFormalCharge(), order(mol, root, n.GetIdx()), n.GetTotalNumHs())
+                           for n in ends) == [(-1, 1, 0), (0, 2, 0)]):
+            return 'carboxylato', frozenset({root, *(n.GetIdx() for n in ends)})  # P-72.6.1
     if number == 6 and not atom.IsInRing() and order(mol, root, blocked) == 2:
         return _carbon_ylidene(mol, Chem, root, blocked)
     if number == 6 and atom.GetTotalNumHs() and not atom.IsInRing() and all(
@@ -576,22 +613,29 @@ _ALKYL_PARENT = re.compile(r"(?P<root>[a-z]+?)(?P<ene>(?:a?-[\d,]+-(?:di|tri|tet
 _CARBON_ROOTS = {root: count for count, root in ROOTS.items()}
 
 
+_OXOALKYL = {8: ('oxo', 'oyl'), 16: ('sulfanylidene', 'ethioyl'), 34: ('selanylidene', 'eselenoyl'),
+             52: ('tellanylidene', 'etelluroyl')}
+
+
 def acyl_from_oxoalkyl(mol, root, blocked, text):
-    """P-65.1.7.2: 2-chloro-1-oxopropyl is cited as 2-chloropropanoyl.
+    """P-65.1.7.2: 2-chloro-1-oxopropyl is cited as 2-chloropropanoyl, and
+    2-chloro-1-sulfanylidenepropyl as 2-chloropropanethioyl.
 
     Only the spelling changes. The prefixes, their locants and the
     descriptors of the original branch stay as they were written.
     """
-    if 'oxo' not in text or text[0] in '[{':
+    if not any(word in text for word, _ending in _OXOALKYL.values()) or text[0] in '[{':
         return text
     atom, host = mol.GetAtomWithIdx(root), mol.GetAtomWithIdx(blocked)
     if (atom.GetAtomicNum() != 6 or atom.IsInRing() or atom.GetDegree() != 3
             or order(mol, root, blocked) != 1 or host.GetAtomicNum() == 6 and not host.IsInRing()):
         return text
     around = [n for n in atom.GetNeighbors() if n.GetIdx() != blocked]
-    if (sorted((n.GetAtomicNum(), order(mol, root, n.GetIdx())) for n in around) != [(6, 1), (8, 2)]
-            or any(n.GetAtomicNum() == 8 and (n.GetIsotope() or n.GetDegree() != 1) for n in around)):
+    kinds = sorted((n.GetAtomicNum(), order(mol, root, n.GetIdx())) for n in around)
+    if (len(kinds) != 2 or kinds[0] != (6, 1) or kinds[1][0] not in _OXOALKYL or kinds[1][1] != 2
+            or any(n.GetAtomicNum() != 6 and (n.GetIsotope() or n.GetDegree() != 1) for n in around)):
         return text
+    word, ending = _OXOALKYL[kinds[1][0]]
     stereo = re.match(r'\((?:\d+[RSEZrs],?)+\)-', text)
     head = stereo.group(0) if stereo else ''
     split = split_prefixes(text[len(head):])
@@ -600,20 +644,21 @@ def acyl_from_oxoalkyl(mol, root, blocked, text):
     rows, parent = split
     match = _ALKYL_PARENT.fullmatch(parent)
     count = _CARBON_ROOTS.get(match['root']) if match else None
-    if (count is None or count < 2 or [p for loc, p in rows if loc == '1'] != ['oxo']
+    if (count is None or count < 2 or [p for loc, p in rows if loc == '1'] != [word]
             or any(not loc.isdigit() for loc, _ in rows)):
         return text
-    rows.remove(('1', 'oxo'))
+    rows.remove(('1', word))
     if count > 2:
         prefix = format_prefixes(rows, hierarchical_enclosures=True)
         ene = match['ene']
-        parent = match['root'] + (ene + 'oyl' if ene else 'anoyl')
+        parent = match['root'] + (ene or 'an') + ending
         return head + prefix + parent
-    if match['ene'] or any(p.endswith('ylidene') for _, p in rows):
+    if match['ene'] or any(p.endswith('ylidene') and not re.search(r'(?:sulf|sel|tell)anylidene$', p)
+                          for _, p in rows):
         return text
     prefix = format_prefixes([('', p) for _, p in rows], omit_locants=True,
                              hierarchical_enclosures=True, separate_unlocanted=True)
-    return head.replace('2', '', 1) + prefix + 'acetyl'
+    return head.replace('2', '', 1) + prefix + ('acetyl' if ending == 'oyl' else 'ethan' + ending)
 
 
 _LIGAND_JOIN = re.compile(

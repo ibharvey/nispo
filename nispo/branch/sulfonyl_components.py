@@ -236,7 +236,7 @@ def _mapped_ring_sulfonyl_component(mol, Chem, root, blocked, atoms, ending):
         return '', frozenset()
     # P-14.3.3: a substituted sulfonic acid component cites the sulfur
     # attachment even when the underlying monosubstituted ring would omit it.
-    cite_locant = not carbon_ring or (general and bool(component.prefixes))
+    cite_locant = not carbon_ring or bool(component.prefixes)
     suffix = f'-{locant}-{ending}' if cite_locant else ending
     name = decorate_component(mol, Chem, replace(component, parent=acid_parent + suffix))
     return (name, atoms) if name else ('', frozenset())

@@ -163,6 +163,7 @@ def _branch_prefix_text(
         telemetry.branch_prefix_calls_by_rule[active_rule_family] += 1
     else:
         active_rule_family = ""
+    from .centre_parents import aminiumyl_prefix
     cache = mol_cache_dict(mol, "branch_prefix_cache")
     key = (
         idx,
@@ -189,6 +190,10 @@ def _branch_prefix_text(
 
     in_progress.add(key)
     try:
+        prefix = aminiumyl_prefix(mol, Chem, idx, parent_idx)
+        if prefix:
+            cache[key] = prefix
+            return prefix
         prefix = _hydride_chain_prefix(mol, idx, parent_idx)
         if prefix:
             cache[key] = prefix

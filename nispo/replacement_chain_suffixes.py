@@ -1,0 +1,119 @@
+"""P-51.4 with P-65.5 and P-66.4: 'a' chains that end in an acid, halide, amide, amidine or nitrile group.
+
+A chain with four or more heterounits is the preferred parent of a terminal
+group: 3-oxo-...-tetraazahexadecanedioyl difluoride, -amide, -diimidamide.
+The chain is taken between carbon atoms, through C=N bonds where these are
+part of it. Groups that no chain end can hold are left to other writers.
+"""
+from __future__ import annotations
+
+from .bluebook_ionic_acid_methods import _plain
+from .constants import MULT
+from .heteroatom_hydrides import Group
+from .heterochain_parents import _render, _units
+from .polycarbonic_names import polycarbonic_decision
+
+RULE = 'P-51.4.1/P-65.5.1/P-66.4.1'
+_HALIDE = {9: 'fluoride', 17: 'chloride', 35: 'bromide', 53: 'iodide'}
+_CHAIN = (6, 7, 8, 16)
+
+
+def terminal_chain_name(mol, Chem, _numbers):
+    if not _plain(mol, Chem, {1, *_CHAIN, *_HALIDE}) or any(
+            a.GetAtomicNum() == 16 and a.GetTotalValence() != 2 or a.GetAtomicNum() == 7 and a.GetTotalValence() != 3
+            for a in mol.GetAtoms()):
+        return ''
+    ends = {}
+    for atom in mol.GetAtoms():
+        found = _terminal(mol, atom)
+        if found:
+            ends.setdefault(found[0], []).append((atom.GetIdx(), *found[1:]))
+    if not ends or polycarbonic_decision(mol, Chem) is not None:
+        return ''
+    rank = min(ends)
+    if len(ends[rank]) > 2 or len({word for _c, word, _atoms in ends[rank]}) != 1 or _senior_elsewhere(mol, rank):
+        return ''
+    word, sites = ends[rank][0][1], ends[rank]
+    if len(sites) == 2:
+        paths = [Chem.GetShortestPath(mol, sites[0][0], sites[1][0])]
+    else:
+        paths = [Chem.GetShortestPath(mol, sites[0][0], a.GetIdx()) for a in mol.GetAtoms()
+                 if a.GetAtomicNum() == 6 and a.GetIdx() != sites[0][0]]
+    best = None
+    for path in paths:
+        atoms = [mol.GetAtomWithIdx(i) for i in path]
+        if any(a.IsInRing() or a.GetAtomicNum() not in _CHAIN for a in atoms) or _units(mol, path) < 4:
+            continue
+        hetero = [a.GetAtomicNum() for a in atoms if a.GetAtomicNum() != 6]
+        # P-44.3: most heteroatoms, longest chain, then the senior heteroatoms O, S, N.
+        key = (-len(hetero), -len(path), [-hetero.count(z) for z in (8, 16, 7)])
+        if best is not None and key > best[0]:
+            continue
+        groups = [Group((rank, 0), word, next(n.GetIdx() for n in mol.GetAtomWithIdx(c).GetNeighbors()
+                                              if n.GetIdx() in path), frozenset(own | {c})) for c, _w, own in sites]
+        for way in (path, path[::-1]):
+            row = _render(mol, Chem, way, groups, [])
+            if row is not None and (best is None or (key, row) < best):
+                best = key, row
+    if best is None:
+        return ''
+    name = best[1][1]
+    if rank == 1:
+        halide = _HALIDE[mol.GetAtomWithIdx(min(i for i in sites[0][2] if mol.GetAtomWithIdx(
+            i).GetAtomicNum() in _HALIDE)).GetAtomicNum()]
+        name += ' ' + (MULT[len(sites)] if len(sites) > 1 else '') + halide
+    if rank in (1, 3, 4) and len(sites) == 2:
+        # The two ends need no locants: tetraazaheptadecanediimidamide.
+        ending = {1: 'dioyl', 3: 'diimidamide', 4: 'dinitrile'}[rank]
+        head, _dash, tail = name.rpartition('-' + ending)
+        name = head.rpartition('-')[0] + ending + tail
+    return name
+
+
+def _terminal(mol, atom):
+    """(rank in P-41, suffix word, own atoms) of a group on a chain end, or None."""
+    if atom.GetAtomicNum() != 6 or atom.IsInRing():
+        return None
+    leaves, onward = [], []
+    for bond in atom.GetBonds():
+        n = bond.GetOtherAtom(atom)
+        if n.GetDegree() == 1 and n.GetAtomicNum() != 6:
+            leaves.append((n.GetAtomicNum(), bond.GetBondTypeAsDouble(), n.GetTotalNumHs()))
+        else:
+            onward.append(n)
+    own = {n.GetIdx() for n in atom.GetNeighbors()} - {n.GetIdx() for n in onward}
+    if len(onward) != 1 or onward[0].GetAtomicNum() not in _CHAIN:
+        return None
+    kinds = sorted(leaves)
+    if kinds == [(8, 1.0, 1), (8, 2.0, 0)]:
+        return 0, 'carboxylic acid', own
+    if len(kinds) == 2 and kinds[0] == (8, 2.0, 0) and kinds[1][0] in _HALIDE:
+        return 1, 'carbonyl ' + _HALIDE[kinds[1][0]], own
+    if kinds == [(7, 1.0, 2), (8, 2.0, 0)]:
+        return 2, 'carboxamide', own
+    if kinds == [(7, 1.0, 2), (7, 2.0, 1)]:
+        return 3, 'carboximidamide', own
+    if kinds == [(7, 3.0, 0)]:
+        return 4, 'carbonitrile', own
+    return None
+
+
+def _senior_elsewhere(mol, rank):
+    """An acid derivative of carbon outside the chain ends that would compete for the parent."""
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() != 6 or atom.IsInRing():
+            continue
+        oxo = [b for b in atom.GetBonds() if b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(atom).GetAtomicNum() in (8, 16)]
+        if not oxo:
+            continue
+        kin = [n for n in atom.GetNeighbors() if n.GetIdx() != oxo[0].GetOtherAtom(atom).GetIdx()]
+        carbons = [n for n in kin if n.GetAtomicNum() == 6]
+        for n in kin:
+            beyond = [m for m in n.GetNeighbors() if m.GetIdx() != atom.GetIdx()]
+            if n.GetAtomicNum() == 7 and carbons and beyond:
+                return True                 # amides and peptides keep their acid components
+            if n.GetAtomicNum() in (8, 16) and rank and any(m.GetAtomicNum() == 6 for m in beyond):
+                return True                 # an ester is senior to every group but the acid
+            if n.GetAtomicNum() in (8, 16) and not beyond and rank:
+                return True
+    return False

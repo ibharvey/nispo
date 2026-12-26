@@ -173,3 +173,78 @@ def carbamic_decision(mol, Chem):
         if not charged or len(set(texts)) == 1:
             prefixes = _run(texts)          # ethyl(phenyl)carbamate would read as an ester
     return _whole(mol, prefixes + ('carbamate' if charged else 'carbamic acid'), [carbon], 'P-65.2.1.4')
+
+
+_INFIXES = {16: 'thio', 34: 'seleno', 52: 'telluro'}
+
+
+def _chalcogen_infix(numbers):
+    """'thio', 'dithio', 'selenothio' or '' for the chalcogen atoms of one group (P-65.2.1.2)."""
+    words = sorted(_INFIXES[n] for n in numbers if n != 8)
+    return ('di' + words[0] if len(words) == 2 and words[0] == words[1] else ''.join(words))
+
+
+def carbamic_ester_decision(mol, Chem):
+    """Esters and anions of carbamic acid and its chalcogen analogues (P-65.2.1.2, P-65.6.3.3).
+
+    The carbonic oxygen analogue is named, and the infix goes into its 'carbamate'."""
+    from .acid_class_seniority import _nitro_charges
+    from .amine_oxide_names import _run
+    from .centre_operations import _engine_name
+    from .modified_acid_names import split_prefixes
+    from .noncarbon_acids import Declined, ester_words
+    site = '[$([O,S,Se,Te;X2;!R][#6;!$([#6]=[O,S,Se,Te,N]);!$([#6]#N)]),$([S,Se,Te;X1;-]),$([OX1-][CX3]=[S,Se,Te])]'
+    query = Chem.MolFromSmarts(f'[NX3,NX2;+0;!$(N~[!#6;!#1])]-[CX3;!R](=[O,S,Se,Te;X1])-{site}')
+    rows = mol.GetSubstructMatches(query)
+    if len(rows) != 1 or len(Chem.GetMolFrags(mol)) != 1:
+        return None
+    nitrogen, carbon, double, single = rows[0]
+    if mol.GetAtomWithIdx(nitrogen).IsInRing():
+        return None                 # a carboxylic acid of the ring
+    link = mol.GetAtomWithIdx(single)
+    charged = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - _nitro_charges(mol)
+    if charged - {single} or any(a.GetIsotope() for a in (link, mol.GetAtomWithIdx(double))):
+        return None
+    numbers = [mol.GetAtomWithIdx(i).GetAtomicNum() for i in (double, single)]
+    infix = _chalcogen_infix(numbers)
+    if not infix and mol.GetAtomWithIdx(nitrogen).GetDegree() < 3:
+        return None
+    copy = Chem.RWMol(mol)
+    mark_origins(copy)
+    for i in (double, single):
+        atom = copy.GetAtomWithIdx(i)
+        atom.SetAtomicNum(8)
+        atom.SetFormalCharge(0)
+        atom.SetNumExplicitHs(0)
+    if charged:
+        copy.AddBond(single, copy.AddAtom(Chem.Atom(6)), Chem.BondType.SINGLE)
+    unit = copy.GetMol()
+    if Chem.SanitizeMol(unit, catchErrors=True):
+        return None
+    if infix:
+        unit = with_original_descriptors(mol, unit, Chem)
+        if unit is None:
+            return None
+    match = re.fullmatch(r'(\S+) (\S*)carbamate', _engine_name(unit))
+    if not match:
+        return None
+    organyl, prefixes = match.groups()
+    if prefixes.startswith('N'):
+        # The nitrogen atom is the only site, so alike groups need no locant (P-31.1.4.2.1).
+        split = split_prefixes(prefixes + 'carbamate')
+        if split is None or split[1] != 'carbamate' or any(where != 'N' for where, _ in split[0]):
+            return None
+        texts = [text for _, text in split[0]]
+        if len(set(texts)) == 1:
+            prefixes = _run(texts)
+        elif not infix:
+            return None             # ethyl(phenyl)carbamate would read as an ester
+    ending = f'carbamo{infix}ate' if infix else 'carbamate'
+    ending = prefixes + ending
+    if not charged:
+        letter = link.GetSymbol() if numbers[0] != numbers[1] else ''
+        try:
+            organyl, = ester_words([(letter, organyl)], not letter)
+        except Declined:
+            return None
+    return _whole(mol, ending if charged else f'{organyl} {ending}', [carbon], 'P-65.2.1.2')

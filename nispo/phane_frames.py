@@ -13,8 +13,8 @@ from itertools import product
 
 from .constants import MULT
 from .number_terms import basic_number_term
-from .ring_frames import Frame, Skeleton, locant_key
-from .ring_units import CoreGraph, HETERO, ORDER, core_graph, nonstandard, ring_unit
+from .ring_frames import Frame, Skeleton, hydrogen_states, locant_key
+from .ring_units import CoreGraph, HETERO, ORDER, core_graph, keeps_ring_pi, nonstandard, ring_unit
 from .spiro_frames import _monocyclic, component_text
 
 _MAX_FRAMES = 6000
@@ -28,6 +28,7 @@ class Phane:
     near: dict            # node -> {node: atom of the first node that is bonded}
     cyclic: bool
     rings: int
+    saturated: frozenset = frozenset()   # mancude atoms without a double bond in their unit
 
 
 def _amplificant_text(name):
@@ -95,8 +96,25 @@ def _phane(mol, near, groups, cyclic, rings):
             links.append((i, j))
     skeleton = Skeleton(frozenset(atoms), frozenset(mancude), dict(degree), bonding, numbers,
                         tuple(edges + links), frozenset(links) | {(b, a) for a, b in links})
+    double = set()
+    for a, b in edges:
+        if mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() > 1 and all(
+                not mol.GetAtomWithIdx(i).GetIsAromatic() or keeps_ring_pi(mol.GetAtomWithIdx(i), bonding[i])
+                for i in (a, b)):
+            double |= {a, b}
     return Phane(skeleton, tuple(units), tuple(near), near, cyclic,
-                 rings + sum(unit.rings for unit, _ in units))
+                 rings + sum(unit.rings for unit, _ in units), frozenset(mancude - double))
+
+
+def _indicated_choices(phane, unit, core):
+    """Atoms of one amplificant that can hold its indicated hydrogen."""
+    inside = frozenset(core.atoms)
+    if not unit.mancude or unit.bridge or not inside & phane.saturated:
+        return ()
+    whole = phane.skeleton
+    part = Skeleton(inside, inside, {i: whole.degree[i] for i in inside}, {i: whole.bonding[i] for i in inside},
+                    {i: whole.numbers[i] for i in inside}, core.edges)
+    return tuple({state.indicated for state in hydrogen_states(part, inside - phane.saturated, {})})
 
 
 def _basis(core):
@@ -315,16 +333,23 @@ def phane_frames(phane):
             replaced |= {i for i in core.atoms if core.numbers[i] != 6}
         else:
             marks.extend(nonstandard(core))
+    hydrogen = [_indicated_choices(phane, unit, core) for unit, core in phane.units]
     for numbers in numberings:
         if first(numbers) != lowest:
             continue
-        choices, attached = [], []
+        choices, attached, unsymmetrical = [], [], {}
         for k, (unit, _) in enumerate(phane.units):
             ends = [atom for _, atom in sorted((numbers[other], atom) for other, atom in phane.near['u', k].items())]
-            rows, value = [], None
+            rows, value, low = [], None, None
             for row in unit.skeletal or unit.numberings:
                 located = dict(row)
                 directed = tuple(locant_key(located[i]) for i in ends)
+                # P-31.1.4.2.4: indicated hydrogen before the attachments.
+                cited = min((tuple(sorted(locant_key(located[i]) for i in atoms)) for atoms in hydrogen[k]), default=())
+                if low is None or cited < low:
+                    low, value, rows = cited, None, []
+                if cited > low:
+                    continue
                 key = (tuple(sorted(directed)), directed)
                 if value is None or key < value:
                     value, rows = key, []
@@ -332,10 +357,16 @@ def phane_frames(phane):
                     rows.append((located, tuple(located[i] for i in ends)))
             choices.append(rows)
             attached.append(value)
+            if not any(tuple(locant_key(dict(row)[i]) for i in ends) == value[1][::-1]
+                       for row in unit.skeletal or unit.numberings):
+                unsymmetrical[k] = value[1]
         by_rank = {}
         for k, rank in enumerate(ranks):
             by_rank.setdefault(rank, []).append((numbers['u', k], attached[k][0]))
+        # P-26.4.2.3: a single unsymmetrical amplificant beside identical ones.
+        single = [directed for k, directed in unsymmetrical.items() if ranks.count(ranks[k]) == 1]
         fixed = (lowest, tuple(tuple(ends for _, ends in sorted(rows)) for _, rows in sorted(by_rank.items())),
+                 single[0] if len(single) == 1 else (),
                  tuple(value[1] for _, value in sorted((numbers['u', k], value) for k, value in enumerate(attached))),
                  # P-26.5.4.1: heteroatoms of the phane skeleton precede those inside amplificants.
                  tuple(sorted(numbers[i] for i in chain)),

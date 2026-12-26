@@ -274,6 +274,10 @@ def _bounded_urea_decision(mol, Chem):
     n_map = {n_order[0]: "N", n_order[1]: "N′"}
     bindings = ((core_carbon,"1"),(chalcogen,"X"),*n_map.items())
     omission = substitution_locant_presentation(mol,Chem,bindings,substitutions)
+    if len(substitutions) == 1 and mol.GetAtomWithIdx(chalcogen).GetAtomicNum() != 8:
+        # P-66.1.6.1.3.1: names based on thiourea and its analogues cite N and N'
+        # although P-14.3.4.3 omits the locant of a monosubstituted urea.
+        omission = None
     prefix = (_unlocanted_substitution_prefix(mol, substitutions)
               if omission is not None else _substitution_prefix(side_names))
     if prefix is None:

@@ -21,7 +21,7 @@ _ROOTS = {"eth": 2, "prop": 3, "but": 4, "pent": 5, "hex": 6}
 _ONE = {"azano": "N", "sulfano": "S", "selano": "Se", "tellano": "Te", "epoxy": "O", "epithio": "S", "episeleno": "Se", "epitelluro": "Te", "epimino": "N", "phosphano": "P",
         "arsano": "As", "silano": "Si", "germano": "Ge", "borano": "B", "stibano": "Sb", "stannano": "Sn"}
 _TWO = {"diazano": "N", "disulfano": "S", "diselano": "Se", "epidioxy": "O", "epidithio": "S", "diazeno": "N", "biimino": "N"}
-_RINGS = {"benzeno": "CCCCCC", "furano": "OCCCC", "thiopheno": "SCCCC", "pyridino": "NCCCCC"}
+_RINGS = {"furano": "OCCCC", "thiopheno": "SCCCC", "pyridino": "NCCCCC"}
 _HYDRO = {"di": 2, "tetra": 4, "hexa": 6, "octa": 8, "deca": 10, "dodeca": 12, "tetradeca": 14, "hexadeca": 16,
           "octadeca": 18, "icosa": 20, "docosa": 22, "tetracosa": 24}
 _HALO = {"fluoro": "F", "chloro": "Cl", "bromo": "Br"}
@@ -84,7 +84,7 @@ def split(name):
             break
         times, word, length = body
         pairs = [tuple(pair.split(",")) for pair in match[1].split(":")]
-        if len(pairs) != times or any(len(pair) != 2 for pair in pairs):
+        if len(pairs) != times or any(len(pair) != _heads(word) for pair in pairs):
             raise ValueError(name)
         bridges.append((pairs, word))
         rest = rest[match.end() + length:].removeprefix("-")
@@ -101,7 +101,35 @@ def _bridge(text):
     return None
 
 
+def _heads(word):
+    return len(word[0][2]) if word[0][0] == "many" else 2
+
+
+def _many(text):
+    """A carbon chain with three or more bonds outwards, each cited at its chain atom."""
+    if single := re.match(r"\((epiphosphanetriyl|episilanetriyl|epinitrilo)\)", text):
+        symbol = {"p": "P", "s": "Si", "n": "N"}[single[1][3]]
+        return [("many", (symbol,), ((1, 1),) * 3, (), 0)], single.end()
+    match = re.match(r"\(epi(meth|eth|prop|but|pent|hex)a?((?:\[[\d,]+\])?)(?:di)?(?:ane?|en?e?)"
+                     r"((?:(?:\[[\d,]+\])?(?:di|tri|tetra)?(?:ylidene|yl))+)\)", text)
+    if not match:
+        return None
+    size = 1 if match[1] == "meth" else _ROOTS[match[1]]
+    slots = []
+    for places, times, kind in re.findall(r"(\[[\d,]+\])?(di|tri|tetra)?(ylidene|yl)", match[3]):
+        sites = [int(i) for i in places[1:-1].split(",")] if places else [1] * _TIMES[times]
+        if len(sites) != _TIMES[times] or size > 1 and not places:
+            return None
+        slots += [(site, 2 if kind == "ylidene" else 1) for site in sites]
+    if len(slots) < 3:
+        return None
+    doubles = tuple(int(i) for i in match[2][1:-1].split(",")) if match[2] else (1,) if match[0].startswith("(epiethene") else ()
+    return [("many", "C" * size, tuple(slots), doubles, 0)], match.end()
+
+
 def _word(text):
+    if many := _many(text):
+        return many
     if text.startswith("(["):
         inner = _word(text[1:])
         if inner is not None and text[1 + inner[1]] == ")":
@@ -134,7 +162,10 @@ def _special(match):
 
 def _simple(text, later):
     """((kind, elements, double bonds, first bond, last bond), length) of one simple bridge."""
-    if match := re.match(r"\[(\d),(\d)\](benzeno|furano|thiopheno|pyridino)", text):
+    if match := re.match(r"\[(\d),(\d)\](benzeno|epicyclo(prop|but|pent|hept|oct)a)", text):
+        size = {None: 6, "prop": 3, "but": 4, "pent": 5, "hept": 7, "oct": 8}[match[4]]
+        return ("cycle", "C" * size, (int(match[1]), int(match[2])), 1, 1), match.end()
+    if match := re.match(r"\[(\d),(\d)\](furano|thiopheno|pyridino)", text):
         return ("ring", _RINGS[match[3]], (int(match[1]), int(match[2])), 1, 1), match.end()
     if later and text.startswith("epietheno"):
         return ("chain", "CC", (1,), 1, 1), 9
@@ -163,7 +194,7 @@ def rebuild(name, frame):
     frame = _interior(frame, name)
     elements, bonds = dict(frame[0]), {pair: 1 for pair in frame[1]}
     replaced = _replacements(name)[1]
-    fused, fixed, loose = set(elements), {}, []
+    fused, fixed, loose, cycles = set(elements), {}, [], []
     # Dependent bridges are written first but read last: their heads are bridge atoms.
     waiting = [(pair, word) for pairs, word in bridges for pair in pairs]
     number = max(int(re.match(r"\d+", locant)[0]) for locant in elements)
@@ -173,7 +204,9 @@ def rebuild(name, frame):
             raise ValueError(name)
         waiting = [row for row in waiting if row not in ready]
         for pair, word in sorted(ready, key=lambda row: sorted(map(_order, row[0]), reverse=True), reverse=True):
-            number = _add(elements, bonds, fixed, loose, pair, word, number)
+            number = _add(elements, bonds, fixed, loose, cycles, pair, word, number)
+    # Atoms of a carbon ring take double bonds and hydrogen like the fused system, but apart from it.
+    fused |= {i for cycle in cycles for i in cycle}
     for locant, element in replaced:
         if elements[locant] != "C":
             raise ValueError(name)
@@ -198,7 +231,8 @@ def rebuild(name, frame):
             saturated = set(hydro or ()) | set(indicated)
         if not saturated <= able:
             continue
-        double = perfect_matching(able - saturated, [p for p in trial if p <= able - saturated])
+        double = perfect_matching(able - saturated, [p for p in trial if p <= able - saturated and all(
+            len(p & cycle) != 1 for cycle in cycles)])
         if double is None:
             continue
         hydrogens = {i: free[i] - (i in able - saturated) - fixed.get(i, 0) for i in elements}
@@ -226,14 +260,25 @@ def _order(locant):
     return int(match[1]), match[2]
 
 
-def _add(elements, bonds, fixed, loose, pair, word, number):
+def _add(elements, bonds, fixed, loose, cycles, pair, word, number):
     """Number the bridge from the higher of its two bridgeheads (P-25.4.3.1.2)."""
+    if word[0][0] == "many":
+        _, symbols, slots, places, _ = word[0]
+        high = [max((_order(head) for (site, _), head in zip(slots, pair) if site == end), default=(0, ""))
+                for end in (1, len(symbols))]
+        order = range(1, len(symbols) + 1) if high[0] >= high[1] else range(len(symbols), 0, -1)
+        names = {atom: str(number + k) for k, atom in enumerate(order, 1)}
+        elements.update((names[atom], symbols[atom - 1]) for atom in order)
+        bonds.update((frozenset((names[k], names[k + 1])), 2 if k in places else 1) for k in range(1, len(symbols)))
+        for (site, times), head in zip(slots, pair):
+            bonds[frozenset((names[site], head))] = times
+        return number + len(symbols)
     first_high = _order(pair[0]) > _order(pair[1])
     parts = list(word)
     keys, inner, doubles, ends = [], [], [], []
     for k, (kind, symbols, places, left, right) in enumerate(parts):
         keys.append([(k, n) for n in range(len(symbols))])
-        if kind == "ring":
+        if kind in ("ring", "cycle"):
             size = len(symbols)
             inner += [((k, n), (k, (n + 1) % size)) for n in range(size)]
             ends.append(((k, places[0] - 1), (k, places[1] - 1)))
@@ -246,7 +291,7 @@ def _add(elements, bonds, fixed, loose, pair, word, number):
     for k in range(len(parts)) if first_high else reversed(range(len(parts))):
         row = keys[k]
         start, other = ends[k] if first_high else ends[k][::-1]
-        if parts[k][0] == "ring":
+        if parts[k][0] in ("ring", "cycle"):
             symbols, size = parts[k][1], len(row)
             turns = [[(start[1] + step * n) % size for n in range(size)] for step in (1, -1)]
             turn = min(turns, key=lambda t: ([n for n, i in enumerate(t) if symbols[i] != "C"], t.index(other[1])))
@@ -263,7 +308,10 @@ def _add(elements, bonds, fixed, loose, pair, word, number):
         bonds[frozenset((label[one], label[two]))] = 1
     for one, two in doubles:
         bonds[frozenset((label[one], label[two]))] = 2
-    for kind, symbols, _, _, _ in parts:
+    for k, (kind, symbols, _, _, _) in enumerate(parts):
+        if kind == "cycle":
+            # Cycloprop-1-ene has its hydrogen at C-3, whatever hydro prefixes follow.
+            cycles.append(frozenset(label[k, n] for n in range(2 if len(symbols) == 3 else len(symbols))))
         if kind == "ring":
             k = [row[0] for row in parts].index("ring")
             for n, symbol in enumerate(symbols):

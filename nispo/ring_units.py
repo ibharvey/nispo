@@ -62,6 +62,8 @@ class Unit:
     bridge: tuple = ()         # atoms of the bridges of a bridged fused system
     spent: tuple = ()          # bridgeheads that hold a double bond to a bridge
     vague: frozenset = frozenset()   # bridge atoms whose locants are not settled
+    open: tuple = ()           # atoms of bridge rings that take hydro prefixes
+    filled: tuple = ()         # those that the word of the bridge leaves without a double bond
     alternatives: tuple = ()   # units whose bridges are other atoms of the same skeleton
 
 
@@ -331,7 +333,8 @@ def von_baeyer_unit(core):
     head = ring_word(result.rings) + result.descriptor
     elements = set(core.numbers.values())
     retained = _CAGES.get(head)
-    if retained and 6 in elements:
+    # Without carbon, P-23.5 names of alternating cages have no lambda form.
+    if retained and (6 in elements or len(elements) > 1 and nonstandard(core)):
         return Unit(retained, False, lowest(rows, lambda row: _replacement_order(core, row)),
                     elements != {6}, 'von-baeyer', result.rings, result.seniority, skeletal=rows)
     if elements == {6}:
@@ -411,6 +414,12 @@ def ring_unit(mol, core):
     if rings == 1:
         pi = ring_pi_atoms(mol, core)
         return _monocycle(core, len(pi) == len(core.atoms) if set(core.numbers.values()) == {6} else bool(pi))
+    if len(core.atoms) >= 60:
+        from .fullerene_units import fullerene_unit
+
+        cage = fullerene_unit(core)
+        if cage is not None:
+            return cage
     fused = fused_unit(core)
     if fused is not None:
         return fused

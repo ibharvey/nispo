@@ -57,6 +57,7 @@ class Skeleton:
     spent: frozenset = frozenset()   # bridgeheads with a double bond to a bridge
     vague: frozenset = frozenset()   # atoms without a settled locant
     alkyne: bool = False             # a small heteromonocycle with a triple bond
+    apart: frozenset = frozenset()   # single bonds between a bridge ring and other atoms
 
 
 @dataclass(slots=True)
@@ -129,6 +130,8 @@ def _matchings(vertices, adjacency, limit=400):
 def _matching_size(vertices, adjacency):
     """Maximum matching (Edmonds through networkx-free augmentation for small graphs)."""
     vertices = frozenset(vertices)
+    if len(vertices) > 40:
+        return _blossom_size(vertices, adjacency)
 
     @lru_cache(maxsize=None)
     def best(rest):
@@ -155,6 +158,63 @@ def _matching_size(vertices, adjacency):
     return best(vertices)
 
 
+def _blossom_size(vertices, adjacency):
+    """Maximum matching of a large graph by Edmonds' algorithm."""
+    mate = dict.fromkeys(vertices)
+
+    def augment(root):
+        parent, base = {}, {i: i for i in vertices}
+        queue, used = [root], {root}
+
+        def common(a, b):
+            seen = set()
+            while True:
+                a = base[a]
+                seen.add(a)
+                if mate[a] is None:
+                    break
+                a = parent[mate[a]]
+            while base[b] not in seen:
+                b = parent[mate[base[b]]]
+            return base[b]
+
+        def mark(i, stem, child, blossom):
+            while base[i] != stem:
+                blossom |= {base[i], base[mate[i]]}
+                parent[i] = child
+                child = mate[i]
+                i = parent[mate[i]]
+
+        for i in queue:
+            for j in adjacency[i] & vertices:
+                if base[i] == base[j] or mate[i] == j:
+                    continue
+                if j == root or mate[j] is not None and mate[j] in parent:
+                    stem, blossom = common(i, j), set()
+                    mark(i, stem, j, blossom)
+                    mark(j, stem, i, blossom)
+                    for k in vertices:
+                        if base[k] in blossom:
+                            base[k] = stem
+                            if k not in used:
+                                used.add(k)
+                                queue.append(k)
+                elif j not in parent:
+                    parent[j] = i
+                    if mate[j] is None:
+                        while j is not None:
+                            before = parent[j]
+                            following = mate[before]
+                            mate[before], mate[j] = j, before
+                            j = following
+                        return True
+                    used.add(mate[j])
+                    queue.append(mate[j])
+        return False
+
+    return sum(augment(i) for i in sorted(vertices) if mate[i] is None)
+
+
 @dataclass(frozen=True, slots=True)
 class _State:
     indicated: tuple = ()
@@ -173,7 +233,7 @@ def hydrogen_states(skeleton, unsaturated, demand):
     able = frozenset(i for i, c in capacity.items() if c > 0)
     adjacency = {i: set() for i in able}
     for a, b in skeleton.edges:
-        if a in able and b in able and (a, b) not in skeleton.links:
+        if a in able and b in able and (a, b) not in skeleton.links and (a, b) not in skeleton.apart:
             adjacency[a].add(b)
             adjacency[b].add(a)
     adjacency = {i: frozenset(row) for i, row in adjacency.items()}
@@ -493,6 +553,8 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
                 continue
             if bond.GetIsAromatic():
                 continue
+            if bond.GetBondTypeAsDouble() == 2 and (a, b) in skeleton.apart:
+                return (), ''
             if bond.GetBondTypeAsDouble() == 2:
                 cumulated |= unsaturated & {a, b}
                 unsaturated |= {a, b}
@@ -557,7 +619,8 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
                  if site in skeleton.mancude and chemistry.demand[site] >= skeleton.bonding[site] - skeleton.degree[site]}
         crowded = {}
         for state in states:
-            count = sum(skeleton.degree[i] > 2 for i in (*state.indicated, *state.added) if i not in sites)
+            count = sum(skeleton.degree[i] > 2 and i not in skeleton.bridge
+                        for i in (*state.indicated, *state.added) if i not in sites)
             crowded[state.indicated] = min(count, crowded.get(state.indicated, count))
         full = keep(full, lambda r: (not sites <= set(r[3].indicated), crowded[r[3].indicated]))
     full = keep(full, lambda r: _low(r[2][i] for i in r[3].indicated))
@@ -630,6 +693,10 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=fr
     complete = not skeleton.links and not skeleton.spent and skeleton.mancude | skeleton.bridge == skeleton.atoms and len(
         {*state.hydro, *state.indicated, *state.added, *(site for _, site in chemistry.suffix), *(site for site, _ in chemistry.charges)}) == sum(
             skeleton.bonding[i] > skeleton.degree[i] for i in skeleton.mancude)
+    # P-58.2.3.1.2: hydro prefixes keep their locants beside indicated hydrogen that
+    # is left over once other indicated hydrogen accommodates the suffixes.
+    held = {site for _, site in chemistry.suffix if site in state.indicated and chemistry.demand.get(site, 0) == 2}
+    complete = complete and not (held and set(state.indicated) - held)
     if dehydro:
         pieces.append(cite(dehydro) + '-' + MULT[len(dehydro)] + 'dehydro')
     if state.hydro:

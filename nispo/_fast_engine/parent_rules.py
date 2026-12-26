@@ -6773,6 +6773,10 @@ class PnictogenHydrideParentRule:
         if len(pnictogen_atoms) != 1:
             return
         pnictogen = pnictogen_atoms[0]
+        # P-44.1.2: a ring that holds an equally senior atom precedes the hydride.
+        if any(15 <= atom.GetAtomicNum() <= pnictogen.GetAtomicNum() and atom.IsInRing()
+               and atom.GetAtomicNum() in (15, 33, 51, 83) for atom in iter_atoms(mol)):
+            return
         pidx = pnictogen.GetIdx()
         neighbors = [nbr.GetIdx() for nbr in pnictogen.GetNeighbors()]
         implicit_hydrogens = pnictogen.GetTotalNumHs()

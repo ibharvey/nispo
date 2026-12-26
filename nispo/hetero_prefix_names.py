@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from .amine_oxide_names import _nested, _run, fused_marker, marker_left
-from .formatting import format_prefixes
+from .formatting import format_prefixes, prefix_alphabetization_key
 from .modified_acid_names import arm_text, order, split_prefixes
 from .naming_methods import MethodDecision
 
@@ -244,10 +244,15 @@ def _marked_name(mol, Chem, found, acids):
     texts = {row: _own_text(mol, Chem, row[1], row[0]) for row in found}
     if not any(texts.values()) or acids > 1 and len(set(texts.values())) > 1:
         return ''
-    for host, root in found:
+    # The markers keep the alphabetical order of the real prefixes; of two that differ in
+    # bonding number only, the higher one stays on the parent chain (P-45.3).
+    def citation(row):
+        number = re.match(r'(?:lambda|λ)(\d+)-', texts[row])
+        word = texts[row][number.end():] if number else texts[row]
+        return prefix_alphabetization_key(word), int(number.group(1)) if number else 0
+
+    for host, root in sorted((row for row in found if texts[row]), key=citation):
         text = texts[host, root]
-        if not text:
-            continue  # the ordinary route has the prefix
         if text not in words:
             if not free:
                 return ''

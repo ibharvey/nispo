@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+RULE_DELOCALIZED = 'P-76.1'
 RULE_YLIUM = 'P-73.2.2/P-73.2.3'
 RULE_N_RADICAL = 'P-71.3.2'
 
@@ -102,7 +103,11 @@ def _ylium(mol, Chem):
             return CentreName('benzenylium', RULE_YLIUM)
         if not name.endswith('yl') or name.endswith('diyl') or name.endswith('triyl'):
             return None
-        return CentreName(name + 'ium', RULE_YLIUM)
+        parent = _delocalized_parent(mol, name)
+        if parent:
+            return CentreName(parent + 'ylium', RULE_DELOCALIZED)
+        amine = _aminoxylium(mol, centres[0], Chem) if mol.GetAtomWithIdx(centres[0]).GetAtomicNum() == 8 else ''
+        return CentreName(amine or name + 'ium', RULE_YLIUM)
     count = _COUNT.get(len(centres))
     # Nitrogen centres already cited as bis(aminyl) or bis(carboxamidyl).
     match = re.fullmatch(r'(.*)' + _MULT.get(len(centres), '#') + r'\(((?:amin|(?:carbox)?amid)yl)\)', name)
@@ -113,6 +118,46 @@ def _ylium(mol, Chem):
         return None
     return CentreName(match.group(1) + match.group(2) + '-' + _MULT[len(centres)] + '(ylium)',
                       RULE_YLIUM)
+
+
+def _delocalized_parent(mol, name):
+    """P-76.1: no locants where the charge belongs to a whole fused ring system.
+
+    That holds for a bare mancude hydrocarbon whose atoms share 4n + 2
+    electrons. Position 1 is asked for, since the bare name is read that way.
+    """
+    match = re.fullmatch(r'1H-(.+en)-1-yl', name)
+    count = mol.GetNumAtoms()
+    if not match or count % 4 != 3 or mol.GetRingInfo().NumRings() < 2 or any(
+            atom.GetAtomicNum() != 6 or not atom.IsInRing() or atom.GetIsotope()
+            or not atom.GetFormalCharge() and atom.GetTotalDegree() != 3 for atom in mol.GetAtoms()):
+        return None
+    return match.group(1)
+
+
+def _aminoxylium(mol, oxygen, Chem):
+    """N-methylmethanaminoxylium: the oxylium suffix on the amine (P-73.2.3.3)."""
+    nitrogen = next(iter(mol.GetAtomWithIdx(oxygen).GetNeighbors()), None)
+    if (nitrogen is None or nitrogen.GetAtomicNum() != 7 or nitrogen.IsInRing()
+            or _configured(mol)):
+        return ''
+    working = Chem.RWMol(mol)
+    atom = working.GetAtomWithIdx(nitrogen.GetIdx())
+    atom.SetNumExplicitHs(nitrogen.GetTotalNumHs() + 1)
+    atom.SetNoImplicit(True)
+    working.RemoveAtom(oxygen)
+    amine = working.GetMol()
+    try:
+        Chem.SanitizeMol(amine)
+    except (ValueError, RuntimeError):
+        return ''
+    name = _engine_name(amine)
+    if not re.search(r'(?<!di)(?<!tri)(?<!tetr)amine$', name or '') or '(amine)' in name:
+        return ''
+    if sum(_n_class(amine, a.GetIdx(), Chem) == 'amine' for a in amine.GetAtoms()
+           if a.GetAtomicNum() == 7 and not a.IsInRing()) != 1:
+        return ''
+    return name[:-1] + 'oxylium'
 
 
 def _n_class(mol, idx, Chem):
@@ -251,6 +296,8 @@ def _acyl_radical(mol, Chem):
     for acid, acyl in _ACID_TO_ACYL:
         if not name.endswith(acid):
             continue
+        if element != (15 if acid.startswith('phosph') else 16 if acid.startswith('sulf') else 6):
+            return None  # the suffix names another acid group of the molecule
         stem = name[:-len(acid)]
         if k == 1:
             if stem.endswith(('di', 'tri', 'tetra')):
@@ -424,6 +471,9 @@ def _anion(mol, Chem, charged=None):
         if kind not in classes:
             return None
         name = match.group(1) + match.group(2) + match.group(3)[:-len('ic acid')] + 'ate'
+        if re.search(r'(?:yl|[)\]}])diazenecarboxylate$', name):
+            # Without locants the organyl group reads as that of an ester.
+            name = f'2-{name[:-len("diazenecarboxylate")]}diazene-1-carboxylate'
         changed.add(kind)
     else:
         if 'amine' in classes and name.endswith('amine') and len(classes['amine']) == 1:
@@ -801,8 +851,10 @@ def _suffix_n_class(atom):
         return None
     acyl = [n for n in heavy
             if any(b.GetBondTypeAsDouble() == 2.0
-                   and b.GetOtherAtom(n).GetAtomicNum() == 8
                    and b.GetOtherAtom(n).GetDegree() == 1
+                   and (b.GetOtherAtom(n).GetAtomicNum() == 8
+                        or b.GetOtherAtom(n).GetAtomicNum() == 7 and not b.GetOtherAtom(n).GetFormalCharge()
+                        and b.GetOtherAtom(n).GetTotalNumHs() == 1)
                    for b in n.GetBonds())]
     if acyl:
         return 'amide' if len(acyl) == 1 else None

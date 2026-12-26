@@ -21,6 +21,7 @@ from .ion_followups import CHARGED, LABELLED
 from .modified_acid_names import arm_text, merge_prefixes, order, split_prefixes
 from .molecule_iteration import iter_atoms
 from .naming_methods import MethodDecision
+from .replacement_chain_suffixes import terminal_chain_name
 
 _MARKERS = ((35, 'bromo'), (53, 'iodo'), (17, 'chloro'), (9, 'fluoro'))
 _HALIDE = {9: 'fluoride', 17: 'chloride', 35: 'bromide', 53: 'iodide'}
@@ -147,6 +148,29 @@ def _halogen_oxo(mol, Chem, _n):
         stem = {17: 'chlor', 35: 'brom', 53: 'iod'}[atom.GetAtomicNum()]
         rows.append((host, root, {1: stem + 'osyl', 2: stem + 'yl', 3: 'per' + stem + 'yl'}[len(ends)]))
     return _with_prefixes(mol, Chem, rows) if rows else ''
+
+
+_PSEUDOHALIDES = (('[NX2]=[CX2]=[OX1]', 'isocyanato'), ('[NX2]=[CX2]=[SX1]', 'isothiocyanato'),
+                  ('[NX2]=[CX2]=[$([Se]);X1]', 'isoselenocyanato'), ('[OX2][CX2]#[NX1]', 'cyanato'),
+                  ('[SX2][CX2]#[NX1]', 'thiocyanato'), ('[$([Se]);X2][CX2]#[NX1]', 'selenocyanato'))
+
+
+def _pseudohalide_beside_sulfonic(mol, Chem, _n):
+    """P-41, P-61.8/P-61.9: beside a sulfur acid, sulfone or sulfoxide a cyanato, thiocyanato or
+    isocyanato group is a prefix."""
+    if not _matches(mol, '[#6][SX4](=O)(=O)[OX2H1,NX3,#6]') and not _matches(mol, '[#6][SX3](=O)[OX2H1,NX3,#6]'):
+        return ''
+    cuts = [(host, root, text) for smarts, text in _PSEUDOHALIDES
+            for host, root, _c, _end in _matches(mol, '[#6]' + smarts)]
+    return _with_prefixes(mol, Chem, cuts) if cuts else ''
+
+
+def _cyanodiazenyl(mol, Chem, _n):
+    """P-41, P-68.3.1.3.2: N=N-CN on carbon is a cyanodiazenyl prefix beside an imidic acid group."""
+    if not _matches(mol, '[CX3](=[NX2])[OX2]'):
+        return ''
+    cuts = [(host, root, 'cyanodiazenyl') for host, root, *_ in _matches(mol, '[#6][NX2]=[NX2][CX2]#[NX1]')]
+    return _with_prefixes(mol, Chem, cuts) if cuts else ''
 
 
 def _trithiosulfo(mol, Chem, _n):
@@ -290,6 +314,22 @@ def _acyclic_thioimide(mol, Chem, n):
     return format_prefixes(rows, hierarchical_enclosures=True) + stem + 'ethioamide'
 
 
+def _n_hetero_thioamide(mol, Chem, _n):
+    """P-66.1.4.1: a thioamide with a heteroatom group on nitrogen is named as its amide is."""
+    rows = _matches(mol, '[#6,#1][CX3;!R](=[SX1])[NX3;!R;+0][!#6;!#1]')
+    if len(rows) != 1 or _matches(mol, '[CX3](=[OX1,NX2])[N,OX2H1,OX1-]') or _matches(
+            mol, '[S,P,B;!$([SX2])](=O)[OX2H1,OX1-]') or len(_matches(mol, '[CX3](=[SX1])[N,O,S]')) != 1:
+        return ''
+    copy = Chem.RWMol(mol)
+    copy.GetAtomWithIdx(rows[0][2]).SetAtomicNum(8)
+    name = _name(copy, Chem)
+    for old, new in (('carboxamide', 'carbothioamide'), ('benzamide', 'benzenecarbothioamide'),
+                     ('acetamide', 'ethanethioamide'), ('formamide', 'methanethioamide')):
+        if name.endswith(old):
+            return name[:-len(old)] + new
+    return name[:-5] + 'ethioamide' if re.search('(?:an|en|yn)amide$', name) else ''
+
+
 def _fused_hydrazides(mol, Chem, n):
     """P-66.3.1.2: carbohydrazide suffixes on ring systems, numbered as carboxamides are.
 
@@ -344,7 +384,7 @@ def _fused_hydrazides(mol, Chem, n):
             if len(where) != 1 or not re.fullmatch(r"N[′']?(\^\d+)?" if gem else r'N(\^\d+)?', where[0]):
                 return ''
             # Two groups on one atom: the nitrogen atoms of the second follow those of the first.
-            place = "'" * ((4 if x.double == 'NN' else 2) * (gem and size != sizes_in_order[0])) + (
+            place = "'" * ((3 if x.double == 'NN' else 2) * (gem and size != sizes_in_order[0])) + (
                 where[0].removeprefix('N').lstrip("′'"))
             for slot, root, blocked in x.arms:
                 text = arm_text(mol, Chem, root, blocked)
@@ -633,12 +673,15 @@ _ROUTES = (
     (lambda n: n[16] == 1 and n[7] == 2 and not n[6], _hydrazine_acid, 'P-68.3.1.2'),
     (lambda n: n[16] == 1 and n[7] and n[8] >= 2, _hydroxy_sulfinamide, 'P-66.1.1.3.2'),
     (lambda n: n[17] + n[35] + n[53] and n[8], _halogen_oxo, 'P-67.1.4'),
+    (lambda n: n[7] >= 4 and n[8], _cyanodiazenyl, 'P-41/P-68.3.1.3.2'),
+    (lambda n: n[16] and n[7] and n[8], _pseudohalide_beside_sulfonic, 'P-41/P-61.8'),
     (lambda n: n[16] and n[7] and n[8] >= 3, _sulfonylimino, 'P-66.1.1.4.3'),
     (lambda n: n[16] and n[7] and n[8] >= 2, _sulfonamide_ylidene, 'P-66.1.1.3.1/P-68.4.3'),
     (lambda n: n[16] >= 4 or n[16] == 3 and n[8], _trithiosulfo, 'P-65.3.2.3'),
     (lambda n: n[16] and n[8] >= 3 and n[6] >= 10, _assembly_sulfonic, 'P-52.2.8/P-65.3.0'),
     (lambda n: n[8] >= 3 and n[6] >= 5, _carbaldehydes, 'P-66.6.1.1.3'),
     (lambda n: n[6] == 1 and n[7] == 2 and n[8] == 1 and n[9] + n[17] + n[35] + n[53], _halogen_urea, 'P-66.1.6.1.1'),
+    (lambda n: n[16] and n[7] and sum(n.values()) - n[1] - n[6] >= 3, _n_hetero_thioamide, 'P-66.1.4.1'),
     (lambda n: n[16] == 2 and n[7] and not n[8], _acyclic_thioimide, 'P-66.1.4/P-66.2'),
     (lambda n: n[6] <= 2 and n[9] + n[17] + n[35] + n[53] == 1, _carbonic_halide, 'P-65.5/P-65.2.1.5'),
     (lambda n: n[8] >= 2, _ring_ketone_with_acyl, 'P-44.1.2.2/P-64.5'),
@@ -653,6 +696,7 @@ _ROUTES = (
     (lambda n: n[34] == 1 and n[16] >= 2, _acyl_beside_thiones, 'P-64.3'),
     (lambda n: n[8] >= 4 and n[7] + n[16] >= 2 and n[6] >= 14, _diamido_link, 'P-66.1.1.4.3/P-65.2.1.7'),
     (lambda n: n[16] <= 1 and n[7] >= 2 and n[8] >= 2, _carbonyl_link, 'P-65.2.1.4'),
+    (lambda n: n[7] + n[8] + n[16] >= 5, terminal_chain_name, 'P-51.4.1/P-65.5.1/P-66.4.1'),
 )
 
 

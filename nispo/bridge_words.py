@@ -26,10 +26,20 @@ class Bridge:
     back: tuple          # atoms as numbered from the last bridgehead
     spent: tuple = ()    # bridgeheads that hold a double bond to the bridge
     vague: tuple = ()    # atoms whose locants are not settled here
+    slots: tuple = ()    # sizes of the groups of bridgeheads cited in numerical order
+    tips: tuple = ()     # bridgeheads at the first and at the last atom
+    rounds: tuple = ()   # (atoms, (atom, bridgehead) pairs) for each way round a ring
+    open: tuple = ()     # ring atoms whose hydrogen is cited in front of the whole name
+    filled: tuple = ()   # ring atoms that the word itself leaves without a double bond
 
     @property
     def composite(self):
-        return self.fixed and self.word[0] == '('
+        return self.fixed and self.word[0] == '(' and not self.word.startswith(('(epi', '(metheno)', '(azeno)'))
+
+    @property
+    def valence(self):
+        """P-25.4.3.4.2(h): place in diyl, ylylidene, triyl, diylidene, diylylidene, tetrayl."""
+        return len(self.heads) + len(self.spent), len(self.heads)
 
     @property
     def size(self):
@@ -203,7 +213,8 @@ def _polyvalent(mol, core, path, outer):
     if len(path) == 1:
         if sorted(outer) != [1, 2]:
             return None
-        return {6: 'metheno', 7: 'azeno'}[core.numbers[path[0]]], None
+        # P-25.4.3.2.2: the single bond is cited first.
+        return {6: 'metheno', 7: 'azeno'}[core.numbers[path[0]]], outer == (2, 1)
     if core.numbers[path[0]] != 6 or len(path) > 12:
         return None
     both = outer == (2, 2)
@@ -270,6 +281,8 @@ def _ring_bridges(mol, core, group, near, ends):
     if any(_order(mol, a, b) != 1 for a, b in core.edges
            if (a in ring) != (b in ring) and {a, b} <= group | {one, two}):
         return []
+    if ring == group and all(core.numbers[i] == 6 for i in ring):
+        return _carbocycle(mol, core, ring, near, joints, (one, two))
     if any(not any(_order(mol, i, j) == 2 for j in near[i] & ring) for i in ring if core.numbers[i] == 6):
         return []
     if any(core.numbers[i] == 7 and mol.GetAtomWithIdx(i).GetTotalNumHs() for i in ring):
@@ -279,7 +292,7 @@ def _ring_bridges(mol, core, group, near, ends):
         heads, sides, meets = ((two, one), arms[::-1], joints[::-1]) if turned else ((one, two), arms, joints)
         if not arms[0] and not arms[1]:
             found.append(Bridge(word, word[-7:] != 'benzeno', _round(core, ring, near, *meets), heads,
-                                _round(core, ring, near, *meets[::-1])))
+                                _round(core, ring, near, *meets[::-1]), open=tuple(sorted(ring))))
             continue
         if word[-7:] != 'benzeno':
             continue
@@ -290,11 +303,47 @@ def _ring_bridges(mol, core, group, near, ends):
             # The arms are written from their own ends; the ring is numbered between them.
             path = left + _round(core, ring, near, a, b) + right[::-1]
             back = right + _round(core, ring, near, b, a) + left[::-1]
-            found.append((name[0], Bridge(name[1], True, path, (x, y), back, (), tuple(sorted(group)))))
+            found.append((name[0], Bridge(name[1], True, path, (x, y), back, (), tuple(sorted(group)),
+                                         open=tuple(sorted(ring)))))
     if arms[0] or arms[1]:
         best = min((key for key, _ in found), default=None)
         return list(dict.fromkeys(row for key, row in found if key == best))
     return list(dict.fromkeys(found))
+
+
+def _carbocycle(mol, core, ring, near, joints, heads):
+    """P-25.4.2.1.2, P-25.4.2.1.3: a bridge that is one carbon ring.
+
+    The ring is mancude apart from its two free valences; hydrogen beyond that is
+    cited in front of the whole name. Cyclopropa has its double bond from C-1, so
+    that [1,3] and [1,2] settle the place of the hydrogen as well.
+    """
+    held = {i for i in ring if any(_order(mol, i, j) == 2 for j in near[i] & ring)}
+    count = len(ring)
+    if count == 3:
+        turned = ((joints, heads), (joints[::-1], heads[::-1]))
+        apex, = ring - set(joints)
+        if held == set(joints):
+            path = (*joints, apex)
+            return [Bridge('[1,2]epicyclopropa', False, path, heads, (*joints[::-1], apex))]
+        # C-1 holds the double bond, C-3 the hydrogen atom.
+        return [Bridge('[1,3]epicyclopropa', True, (first, last, apex), ends, (last, first, apex), (), (), (), (), (),
+                       () if held else tuple(sorted(ring)), () if held else (last,))
+                for (first, last), ends in turned if not held or held == {first, apex}]
+    distance = _round(core, ring, near, *joints).index(joints[1])
+    distance = min(distance, count - distance)
+    word = f'[1,{distance + 1}]' + ('benzeno' if count == 6 else f'epicyclo{ROOTS[count]}a')
+    return [Bridge(word, False, path, heads, back, open=tuple(sorted(ring)))
+            for path in _rounds(core, ring, near, *joints) for back in _rounds(core, ring, near, *joints[::-1])]
+
+
+def _rounds(core, ring, near, start, other):
+    """Both ways round a ring when nothing in it decides between them."""
+    path = _round(core, ring, near, start, other)
+    again = path[:1] + path[:0:-1]
+    even = again.index(other) == path.index(other) and [core.numbers[i] for i in again] == [
+        core.numbers[i] for i in path]
+    return [path, again] if even else [path]
 
 
 def _round(core, ring, near, start, other):
@@ -363,6 +412,17 @@ def readings(mol, core, group, ends, depth=2, absent=frozenset()):
             return [((row,), ()) for row in rows]
     if not depth or len(ends) < 2:
         return []
+    if not absent:
+        from .polyvalent_bridges import divided, polyvalent_bridges
+
+        return list(dict.fromkeys([*_chained(mol, core, group, ends, depth, absent),
+                                   *(((row,), ()) for row in polyvalent_bridges(mol, core, group, ends)),
+                                   *divided(mol, core, group)]))
+    return _chained(mol, core, group, ends, depth, absent)
+
+
+def _chained(mol, core, group, ends, depth, absent):
+    """Readings with dependent chains taken off one after the other."""
     near = neighbors(set(core.atoms) - absent, core.edges)
     found = []
     for chain, (x, y) in _loose_chains(group, near):

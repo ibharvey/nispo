@@ -1095,9 +1095,20 @@ def mixed_cation_acid_salt(fragments, components):
             return ''
         return multiplier + enclose_name_unit(component.name) if complex_unit else multiplier + component.name
 
-    positive = sorted({c for c in cations}, key=lambda c: prefix_alphabetization_key(c.name))
+    # P-65.6.2.3.1(2): when the hydron has no stated place among the acid groups,
+    # it is cited as the separate word 'hydrogen' between the cations and the anion.
+    hydrons = [c for fragment, c in pairs if c.charge == 1 and fragment.GetNumAtoms() == 1
+               and fragment.GetAtomWithIdx(0).GetAtomicNum() == 1
+               and not fragment.GetAtomWithIdx(0).GetIsotope()]
+    positive = sorted({c for c in cations if c not in hydrons},
+                      key=lambda c: prefix_alphabetization_key(c.name))
     negative = anions[0][1]
-    terms = [term(c) for c in positive] + [term(negative)]
+    terms = [term(c) for c in positive]
+    if hydrons:
+        terms.append({1: '', **MULT}.get(len(hydrons), ' ') + 'hydrogen')
+        if terms[-1].startswith(' '):
+            return ''
+    terms.append(term(negative))
     return ' '.join(terms) if all(terms) else ''
 
 

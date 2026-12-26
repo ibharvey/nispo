@@ -9,10 +9,12 @@ and other heteroatom chemistry are outside this small closed grammar.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
 from .molecule_iteration import iter_atoms, iter_bonds
+from .formatting import enclose_name_unit
 from .naming_methods import MethodDecision
 
 RULE = "P-41/P-43/P-44/P-67.1.2.6.3/P-14.5/P-16.3/P-16.5.1.1/P-16.5.1.3.2"
@@ -277,11 +279,94 @@ def nitrous_amide_proposal(mol, Chem=None) -> NitrousAmideProposal | None:
 
 
 def nitrous_amide_decision(mol, Chem=None) -> MethodDecision | None:
+    if Chem is None:
+        from rdkit import Chem
     proposal = nitrous_amide_proposal(mol, Chem)
-    return proposal.as_method_decision() if proposal is not None else None
+    return proposal.as_method_decision() if proposal is not None else _composed_decision(mol, Chem)
+
+
+def _composed_decision(mol, Chem):
+    """N-substituents of any kind, ylidene groups included, on one nitramide or
+    nitrous amide without a senior class: (propan-2-ylidene)nitramide."""
+    cores = _recognized_local_cores(mol, Chem)
+    if len(cores) != 1:
+        return None
+    acid_n, amide_n, oxygens, kind = cores[0]
+    nitrogen = mol.GetAtomWithIdx(amide_n)
+    core = {acid_n, amide_n, *oxygens}
+    arms = [n for n in nitrogen.GetNeighbors() if n.GetIdx() != acid_n]
+    if (nitrogen.IsInRing() or nitrogen.GetFormalCharge() or nitrogen.GetTotalValence() != 3 or mol.GetStereoGroups()
+            or not arms or _guanidine_nitrogen(nitrogen) or any(n.GetAtomicNum() != 6 for n in arms)
+            or any(a.GetNumRadicalElectrons() or a.GetIdx() in core and a.GetIsotope() for a in mol.GetAtoms())):
+        return None
+    if _class_disposition(mol, Chem).status != 'pending' and not _imidic_carbon(nitrogen):
+        return None
+    from .bluebook_ionic_acid_methods import _out
+    from .branch_rules import collect_subtree
+    from .centre_parents import neutral_carbon_prefix
+    from .heteroatom_prefixes import branch_prefix, joined
+    texts, geometry = [], ''
+    for arm in arms:
+        i = arm.GetIdx()
+        if collect_subtree(mol, i, amide_n) & core:
+            return None
+        bond = mol.GetBondBetweenAtoms(i, amide_n)
+        if bond.GetBondTypeAsDouble() == 2:
+            text = neutral_carbon_prefix(mol, Chem, i, amide_n)
+            if int(bond.GetStereo()) and bond.GetStereo() != Chem.BondStereo.STEREOANY:
+                from rdkit.Chem import rdCIPLabeler
+                labelled = Chem.Mol(mol)
+                rdCIPLabeler.AssignCIPLabels(labelled)
+                bond = labelled.GetBondWithIdx(bond.GetIdx())
+                if not bond.HasProp('_CIPCode'):
+                    return None
+                geometry = f"({bond.GetProp('_CIPCode')})-"
+        else:
+            row = branch_prefix(mol, Chem, i, amide_n)
+            text = row[0] if row else ''
+        if not text:
+            return None
+        texts.append(text)
+    prefix = joined(texts)
+    if len(texts) == 1 and (re.search(r'\d', prefix) or _compound(prefix)):
+        prefix = enclose_name_unit(prefix)
+    stem = 'nitramide' if kind == 'nitric' else 'nitrous amide'
+    return _out(mol, geometry + prefix + stem, [acid_n, amide_n], 'P-67.1.2.6.3')
+
+
+def _compound(prefix):
+    from .formatting import _prefix_needs_parentheses
+    return prefix[0] not in '([{' and _prefix_needs_parentheses(prefix)
+
+
+def _imidic_carbon(nitrogen):
+    """C(=N-NO2) with an acyclic O, S or single amino ligand, which no acid route can write."""
+    for bond in nitrogen.GetBonds():
+        carbon = bond.GetOtherAtom(nitrogen)
+        if bond.GetBondTypeAsDouble() == 2 and not carbon.IsInRing():
+            ligands = [n.GetAtomicNum() for n in carbon.GetNeighbors() if n.GetIdx() != nitrogen.GetIdx()]
+            return any(z in (8, 16) for z in ligands) or ligands.count(7) == 1
+    return False
+
+
+def _guanidine_nitrogen(nitrogen):
+    return any(bond.GetBondTypeAsDouble() == 2 and not bond.GetOtherAtom(nitrogen).IsInRing()
+               and sum(n.GetAtomicNum() == 7 for n in bond.GetOtherAtom(nitrogen).GetNeighbors()) == 3
+               for bond in nitrogen.GetBonds())
 
 
 def nitrous_amide_disposition(mol, Chem=None) -> NitrousAmideDisposition:
+    """The class disposition, "renderable" also for composed N-substituents."""
+    if Chem is None:
+        from rdkit import Chem
+    found = _class_disposition(mol, Chem)
+    if found.status in {"pending", "higher-class-route"} and _composed_decision(mol, Chem) is not None:
+        return NitrousAmideDisposition("renderable", "composed P-67.1.2.6.3 name is available",
+                                       found.recognition, core_sites=found.core_sites)
+    return found
+
+
+def _class_disposition(mol, Chem) -> NitrousAmideDisposition:
     """Return whether a source-shaped core is named, deferred, or outranked.
 
     External P-41 groups are inspected on a private graph with only the
@@ -291,9 +376,6 @@ def nitrous_amide_disposition(mol, Chem=None) -> NitrousAmideDisposition:
     projected inventory is evidence of group candidates only; it never proves
     coverage or a name for the original molecule.
     """
-    if Chem is None:
-        from rdkit import Chem as RDKitChem
-        Chem = RDKitChem
     recognition = recognize_nitrous_amide(mol, Chem)
     core_sites = _recognized_local_cores(mol, Chem)
     if recognition.status == "not-applicable":

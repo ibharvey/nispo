@@ -315,7 +315,8 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
             locator = "" if omit_locants else f"{loc}-"
             # Without its own locant, an open nuclide locant would seem to
             # belong to the complete name.
-            if _prefix_needs_parentheses(name) or omit_locants and _LOCANTED_NUCLIDE.match(name):
+            if (not _imidoyl_on_nitrogen(loc, name) and _prefix_needs_parentheses(name)
+                    or omit_locants and _LOCANTED_NUCLIDE.match(name)):
                 return locator+_enclose_prefix(name, hierarchical_enclosures)
             return f"{locator}{name}"
     grouped: dict[str, list[str]] = defaultdict(list)
@@ -332,14 +333,16 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
     if isinstance(prefixes, (list, tuple)) and len(prefixes) == 1:
         loc, name = prefixes[0]
         locator = "" if omit_locants else f"{loc}-"
-        if _prefix_needs_parentheses(name):
+        if not _imidoyl_on_nitrogen(loc, name) and _prefix_needs_parentheses(name):
             return locator+_enclose_prefix(name, hierarchical_enclosures)
         return f"{locator}{name}"
     parts = []
     complex_parts = []
     ordered_names = (list(ordered_override) if ordered_override is not None else
                      sorted(grouped) if legacy_complex_order else
-                     sorted(grouped, key=prefix_alphabetization_key))
+                     sorted(grouped, key=prefix_alphabetization_key)
+                     if omit_locants or not any(_BOND_DESCRIPTOR.search(name) for name in grouped) else
+                     sorted(grouped, key=lambda name: _bond_configuration_key(name, grouped[name])))
     labelled = set()
     if omit_locants and ordered_override is None and len(grouped) > 1:
         # Without locants a leading nuclide descriptor would seem to cover the
@@ -359,7 +362,8 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
         if name in labelled:
             parts.append(COMPLEX_MULT.get(len(locs), "") + enclose_name_unit(name))
             continue
-        if _prefix_needs_parentheses(name):
+        if _prefix_needs_parentheses(name) and not (
+                len(locs) == 1 and _imidoyl_on_nitrogen(locs[0], name)):
             output_parts = complex_parts if legacy_complex_order else parts
             if len(locs) == 1:
                 output_parts.append(locator+_enclose_prefix(name, hierarchical_enclosures))
@@ -403,6 +407,14 @@ def format_prefixes(prefixes: list[tuple[str, str]], *, legacy_complex_order: bo
     if legacy_complex_order:
         parts.extend(sorted(complex_parts))
     return ("" if omit_locants else "-").join(parts)
+
+
+_IMIDOYL = re.compile(r'(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec)animidoyl')
+
+
+def _imidoyl_on_nitrogen(locant, name: str) -> bool:
+    """P-66.4.1.6: N-propanimidoylpropanimidamide, one imidoyl group on the other amide."""
+    return str(locant).startswith('N') and _IMIDOYL.fullmatch(name) is not None
 
 
 def multiply_component(name: str, count: int, *, nature: str | None = None) -> str:
@@ -459,7 +471,7 @@ def prefix_alphabetization_key(name: str) -> tuple:
     italic = tuple(value.lower() for value in re.findall(
         r"(?<=\d)H(?=-)|(?<![a-z])(?:tert|sec|t|as|s)(?=-)", text))
     text = re.sub(r"(?<=\d)H(?=-)", "", text)
-    text = re.sub(r"(?<![a-z])[HNOSP](?:[0-9']*)-(?=[([{a-z])", "", text)
+    text = re.sub(r"(?<![A-Za-z])(?:[HNOSP][0-9'^]*,)*[HNOSP](?:[0-9'^]*)-(?=[([{a-z])", "", text)
     text = re.sub(r"(?<![a-z])(?:tert|sec|t|as|s)-", "", text)
     letters = re.sub(r"[^a-zA-Z]", "", text).lower()
     locants = tuple(int(loc) for loc in re.findall(r"\d+", text))
@@ -482,6 +494,20 @@ def _configuration_order(name: str) -> str:
         return name
     return re.sub(r"(?<=[(,])\d*[EZ](?=[,)])",
                   lambda match: match[0].translate(_CONFIGURATION_ORDER), name)
+
+
+_BOND_DESCRIPTOR = re.compile(r"(?<=[(,])(\d*)[EZ](?=[,)])")
+
+
+def _bond_configuration_key(name: str, locants: Sequence[str]) -> tuple:
+    """Cite prefixes that differ only in E and Z in the order of their locants.
+
+    Z already has the lower locant where the numbering leaves a choice
+    (P-31.1.4.3.4), so Z leads only where both prefixes share one locant.
+    """
+    letters, italic, internal, order = prefix_alphabetization_key(name)
+    return (letters, italic, internal, _BOND_DESCRIPTOR.sub(r"\1", order),
+            min(map(_locant_sort_key, locants)), order)
 
 
 def _multiplied_prefix_unit_name(name: str) -> str:
@@ -837,9 +863,14 @@ _SOURCE_HYDROGEN_STRIP = _strip_leading_indicated_hydrogen
 _SOURCE_HYPHENLESS_TOKEN = _is_simple_hyphenless_parent_token
 
 
+_RING_ACYL = re.compile(r"([a-z]+)(-[1-9][0-9]*[a-z]?-)?(?:carbonyl|sulfonyl|sulfinyl)")
 _SIMPLE_LOCANT_YL = re.compile(
     r"[a-z]+(?:\[[0-9.,^a-z\-]+\][a-z]*)?(?:-[1-9][0-9]*[a-z]?(?:,[1-9][0-9]*[a-z]?)*-"
     r"(?:di|tri|tetra)?(?:en|yn))?-[1-9][0-9]*[a-z]?-yl(?:idene)?")
+
+
+_ASSEMBLY_YL = re.compile(r"\[[\d,:'^(){}a-e]+-(?:bi|ter|quater|quinque|sexi|septi|octi|novi|deci)"
+                          r"(?:[a-z]+|\([a-z]+\))\]-[\d^()]+'*-yl")
 
 
 @lru_cache(maxsize=4096)
@@ -849,7 +880,18 @@ def _simple_locant_yl_prefix(name: str) -> bool:
     Its locants only need enclosing marks (di(propan-2-yl),
     di(naphthalen-1-yl), di(bicyclo[2.2.1]heptan-2-yl)). A prefix that
     starts with locants (bis(1,3-thiazol-2-yl)) or is substituted keeps bis.
+    P-66.1.2: so are unsubstituted acyl prefixes, di(cyclopentanecarbonyl).
+    An unsubstituted ring assembly is a simple component that contains
+    brackets, P-16.3.4(f): di([1,1'-biphenyl]-3-yl).
     """
+    if _ASSEMBLY_YL.fullmatch(name):
+        return True
+    acyl = _RING_ACYL.fullmatch(name)
+    if acyl is not None:
+        if acyl[2]:
+            name = acyl[1] + acyl[2] + 'yl'
+        else:
+            return _simple_sulfur_hydride_parent(acyl[1])
     if _SIMPLE_LOCANT_YL.fullmatch(name) is None:
         return False
     stem = re.sub(r"\[[^\]]*\]", "", name)
@@ -866,6 +908,9 @@ _SUBSTITUTED_HYDRIDE = re.compile(
 @lru_cache(maxsize=32768)
 def _prefix_needs_parentheses(name: str) -> bool:
     if name.endswith(('hydrazonamido', 'carbamoylamino', 'oxyimino', 'ylimino')):
+        return True
+    if (name.startswith('carboxylato') and name != 'carboxylato'
+            or name.startswith('anilino') and name != 'anilino'):
         return True
     # P-65.2.2 cites the complete thiocyanato substituent as a unit.
     if name == 'thiocyanato':
@@ -1063,7 +1108,7 @@ def _is_composite_substituent_name(name: str) -> bool:
 _SUBSTITUTED_HYDRIDE_PREFIX = re.compile(
     r"[a-z]*(?:yl|oxy|amino|ylidene|imino|hydroxy|oxo|fluoro|chloro|bromo|iodo|cyano|cyanato|azido|ane)"
     r"(?:silyl|germyl|stannyl|plumbyl|phosphanyl|arsanyl|stibanyl|bismuthanyl|boranyl|hydrazinyl|"
-    r"sulfamoyl|sulf(?:on|in)(?:yl|othioyl|oselenoyl|imidoyl)|phosph(?:or|on|in)(?:yl|oyl|othioyl|oselenoyl)|"
+    r"sulfamoyl|sulf(?:on|in)(?:yl|othioyl|oselenoyl|imidoyl|odiimidoyl)|phosph(?:or|on|in)(?:yl|oyl|othioyl|oselenoyl|imidoyl|ohydrazonoyl)|"
     r"arsoryl|arsinoyl|stiboryl|(?<=ane)(?:selen|tellur|thi)oyl|(?<=ylidene)amino)")
 
 
@@ -1215,6 +1260,9 @@ def multiplied_suffix(count: int, suffix: str) -> str:
     """
     if count == 1:
         return suffix
+    if re.fullmatch(r"(?:di|[STeO]+-)[a-z]+peroxol", suffix):
+        # P-16.3.6(e): bis(dithioperoxol) and the like
+        return f"{COMPLEX_MULT[count]}({suffix})" if count in COMPLEX_MULT else ""
     multiplier = MULT.get(count)
     if not multiplier:
         return ""
@@ -1235,15 +1283,15 @@ def attach_suffix(parent: str, suffix: str, locants=()) -> str:
 
 
 _INNER_MARKS = re.compile(
-    r"\(\d+'*[a-z]?H(?:,\d+'*[a-z]?H)*\)|\[\d+'*[a-z]?,\d+'*[a-z]?-bi[a-z]*(?:\([a-z]+\))?\]"
-    r"|(?<=\d)\(\d+[a-z]?(?:,\d+[a-z]?)*\)(?=[,-])")
+    r"\(\d+(?:\^\d+)?'*[a-z]?H(?:,\d+(?:\^\d+)?'*[a-z]?H)*\)"
+    r"|\[\d+'*[a-z]?,\d+'*[a-z]?-bi[a-z]*(?:\([a-z]+\))?\]")
 
 
 def enclose_name_unit(text: str) -> str:
     """P-16.5 enclosing marks around a complete, already rendered unit.
 
-    Marks that belong to a locant or to the hydride itself do not count:
-    '1(2H)', the '[1,1'-bi(...)]' of an assembly and '1,4(1,3)-' in a phane.
+    Added hydrogen, '1(2H)', and the '[1,1'-bi(...)]' of an assembly do not
+    count; compound locants and those of amplificants do (P-16.5.4.1).
     """
     seen = _INNER_MARKS.sub('', text) if '(' in text else text
     if '(' in seen and '[' in seen:return '{'+text+'}'
