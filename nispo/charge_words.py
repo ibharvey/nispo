@@ -14,6 +14,9 @@ _CATIONIC = re.compile(r'ium|onia|uron')
 _ANIONIC = re.compile(r'at[eo]|id[eo](?!n)|idyl|id-|anid|olate|[a-z]ite\b')
 # P-65.1.6, P-66.1 and P-61.7: words of neutral classes that look like those of anions, and fusion prefixes.
 _NEUTRAL = re.compile(r'(?:am|im|anil|az|hydraz|pyr|pyrim|acr|perox|anhydr|lact|pept)id[eo]|cyanat[eo]')
+# Names of ions that hold none of these words: the anions of P-65.2.2 (cyanate, thiocyanate), choline, and the
+# amides of thiophosphoryl and sulfonyl whose deprotonated forms have no other construction here.
+_ION_NAME = re.compile(r'^(?:thio|seleno|telluro)?cyanate$|choline$|phosphoryltriamide$|^sulfonylamide$')
 
 
 def _unbalanced(mol):
@@ -49,7 +52,7 @@ def _missing(plus, minus, text):
 def drops_charge(mol, name):
     """Whether the name of the one-component structure ``mol`` has no word for its cations or for its anions."""
     plus, minus = _unbalanced(mol)
-    return bool((plus or minus) and name and ' ' not in name.replace(' acid', '') and _missing(
+    return bool((plus or minus) and name and not _ION_NAME.search(name) and ' ' not in name.replace(' acid', '') and _missing(
         plus, minus, _without_oxides(mol, name) if minus else name))
 
 

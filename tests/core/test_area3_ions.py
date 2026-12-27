@@ -107,3 +107,9 @@ def test_ylidene_cations_on_a_ring_keep_its_added_hydrogen(naming):
     for name in naming.names(("C[NH+]=C1C=CC=CN1CC(=O)[O-]", "[NH2+]=C1SC=CN1CCC(=O)[O-]",
                               "[NH2+]=C1C=CC=CN1Cc1ccc(C(=O)[O-])cc1", "C[N+](C)=C1C=CN(CC(=O)[O-])C=C1")):
         assert re.search(r"\(\d+H\)-yl", name) and re.search(r"iumylidene", name) and name.endswith("ate"), name
+
+
+def test_ions_with_a_name_of_their_own_keep_it(naming):
+    """P-65.2.2: cyanate and its analogues state the charge, though 'cyanato' and 'isocyanate' are neutral words."""
+    names = naming.names(("N#C[O-]", "N#C[S-]", "N#C[Se-]"))
+    assert all(name.endswith("cyanate") for name in names), names
