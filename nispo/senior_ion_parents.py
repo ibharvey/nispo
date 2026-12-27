@@ -50,8 +50,8 @@ def _phosphate_chains(mol, charge, acyl=False):
                             return None
                         free.add(oxygen.GetIdx())
                 elif beyond[0].GetAtomicNum() == 6 and (acyl or beyond[0].IsInRing() or not any(
-                        b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(beyond[0]).GetAtomicNum() != 6
-                        for b in beyond[0].GetBonds())):        # an acyl group makes an anhydride (P-67.1.3.3)
+                        b.GetBondTypeAsDouble() > 1 and b.GetOtherAtom(beyond[0]).GetAtomicNum() != 6
+                        for b in beyond[0].GetBonds())):        # an acyl or cyano group makes an anhydride (P-67.1.3.3)
                     arms.append((beyond[0].GetIdx(), oxygen.GetIdx(), 2 * len(chain) - 1))
                 elif beyond[0].GetAtomicNum() == 15 and onward is None:
                     onward, before = beyond[0], oxygen.GetIdx()

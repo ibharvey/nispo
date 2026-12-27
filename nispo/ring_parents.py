@@ -846,6 +846,11 @@ def _chain_group_count(mol, groups):
             n.IsInRing() for n in mol.GetAtomWithIdx(g.center).GetNeighbors()) for g in groups)
 
 
+def _apart(winners):
+    """Whether two equal parents have no atom in common, as the units of a multiplicative name (P-51.3.1)."""
+    return any(not row[1].atoms & other[1].atoms for row in winners for other in winners)
+
+
 def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
     """Name of the whole molecule on its senior ring parent, or ''.
 
@@ -880,7 +885,8 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
     winners = [row for row in counted if row[0] == first]
     count = -first[0]
     if groups and (not count or len(groups) - count >= count and len(groups) != count
-                  and (any(row[2].endswith('phane') for row in winners) or _chain_group_count(mol, groups) >= count)
+                  and (any(row[2].endswith('phane') for row in winners) or _chain_group_count(mol, groups) >= count
+                       or _apart(winners))
                   and not ((has_shape(mol) or last_resort) and 2 * count == len(groups))):
         return ''
     if any(system is None and phane is None and not any(atoms <= row[1].atoms for row in winners)

@@ -920,3 +920,19 @@ def test_long_peptide_keeps_its_amido_prefixes(naming, assert_graphs):
     names = naming.names(structures)
     assert not any("aza" in name or "carbonyl" in name for name in names), names
     assert_graphs(structures, names, raw_only=True)
+
+
+@pytest.mark.full_only
+def test_equal_acids_on_two_assemblies_are_multiplied(naming, assert_graphs):
+    """P-51.3.1: neither of two equal ring assemblies is the parent of a symmetrical molecule."""
+    structures = ("OC(=O)c1ccc(cc1)-c1ccc(CCc2ccc(cc2)-c2ccc(cc2)C(=O)O)cc1",
+                  "OC(=O)c1ccc(cc1)-c1ccc(SSc2ccc(cc2)-c2ccc(cc2)C(=O)O)cc1")
+    names = naming.names(structures)
+    assert all(name.endswith("dibenzoic acid") for name in names), names
+    assert_graphs(structures, names, raw_only=True)
+
+
+@pytest.mark.full_only
+def test_cyanates_of_phosphoric_acid_are_no_organyl_esters(naming):
+    """P-67.1.2.4.1.3: the cyanato group modifies the acid."""
+    assert not any("cyano" in name for name in naming.names(("N#COP(=O)(O)OC#N", "CCOP(=O)(O)OC#N")))
