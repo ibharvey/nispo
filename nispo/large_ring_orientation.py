@@ -24,32 +24,29 @@ def reading_groups(rim, edges, faces):
 
     Every two rings share one bond at most, no atom is in three rings, and one ring is large.
     """
-    large = [k for k, face in enumerate(faces) if len(face) > _LARGEST_SHAPE]
+    import os
+    lim=int(os.environ.get('LIM','6'))
+    large = frozenset(k for k, face in enumerate(faces) if len(face) > lim)
     owners = Counter(i for face in faces for i in face)
-    if len(large) != 1 or len(faces) < 4 or max(owners.values()) > 2 or len(rim) != len(owners):
+    if not large or len(faces) < 4 or max(owners.values()) > 2 or len(rim) != len(owners):
         return ()
-    system = _Rings(rim, edges, faces, large[0])
+    system = _Rings(rim, edges, faces, large)
     if any(len(row) != len(set(row)) for row in system.near.values()):
         return ()
     groups = set()
-    for share in system.row_limits():
-        rows = system.rows(share)
-        longest = max(map(len, rows))
-        if longest < 2:
-            return ()
-        found = [system.outcomes(row) for row in rows if len(row) == longest]
-        if any(not options for options in found):
-            return ()
-        count = 1
-        for options in found:
-            count *= len(options)
-        if count > _MAX_READINGS:
-            return ()
-        for choice in product(*found):
-            best = max(score for score, _ in choice)
-            groups.add(frozenset().union(*(orders for score, orders in choice if score == best)))
-        if len(groups) > _MAX_READINGS:
-            return ()
+    rows = system.rows()
+    longest = max(map(len, rows))
+    if longest < 2:
+        return ()
+    found = [system.outcomes(row) for row in rows if len(row) == longest]
+    count = 1
+    for options in found:
+        count *= len(options)
+    if not 0 < count <= _MAX_READINGS:
+        return ()
+    for choice in product(*found):
+        best = max(score for score, _ in choice)
+        groups.add(frozenset().union(*(orders for score, orders in choice if score == best)))
     return tuple(tuple(sorted(group)) for group in sorted(groups, key=sorted))
 
 
@@ -79,25 +76,18 @@ class _Rings:
         cut = next(p for p in range(len(order)) if order[p] in last)
         return order, cut - 1, len(order) - cut - 3
 
-    def _share(self, k, one, two):
-        """The shorter side as a part of the ring, 1/2 when the bonds are opposite."""
+    def _opposite(self, k, one, two):
+        """Whether both bonds of ring k can be vertical: an odd ring has one atom more on one side."""
         _, a, b = self._sides(k, one, two)
-        return 0.5 if abs(a - b) <= 1 else (min(a, b) + 2) / len(self.faces[k])
+        return abs(a - b) <= 1
 
-    def row_limits(self):
-        """What may count as approximate halves of the large ring: strictly opposite bonds, then less."""
-        near = self.near[self.large]
-        shares = {self._share(self.large, a, b) for a in near for b in near if a < b}
-        return (0.5, *sorted((share for share in shares if 0.4 <= share < 0.5), reverse=True))
-
-    def rows(self, limit):
+    def rows(self):
         """Every path of rings through opposite bonds, each in one direction."""
         found = []
 
         def grow(path):
             longer = [j for j in self.near[path[-1]] if j not in path and (
-                len(path) < 2 or self._share(path[-1], path[-2], j) >= (
-                    limit if path[-1] == self.large else 0.5))]
+                len(path) < 2 or self._opposite(path[-1], path[-2], j))]
             for j in longer:
                 grow((*path, j))
             if path[0] <= path[-1]:
@@ -151,7 +141,7 @@ class _Rings:
                     ux, uy = -ux, -uy
                 height = radius * cos(pi / size)
                 cx, cy = mx + ux * height, my + uy * height
-                centers[j], beyond[j] = (cx, cy), beyond[k] or k == self.large
+                centers[j], beyond[j] = (cx, cy), beyond[k] or k in self.large
                 order = self.cycles[j]
                 start = next(p for p in range(size) if {order[p - 1], order[p]} == {a, b})
                 order = order[start:] + order[:start]
@@ -170,22 +160,25 @@ class _Rings:
     def outcomes(self, row):
         """The scores and starting orders that the drawings of one row can give (P-25.3.2.3.3 (b-d))."""
         place, centers, beyond = self._place(row)
-        large, radius = self.large, 0.5 / sin(pi / len(self.faces[self.large]))
         others = [k for k in range(len(self.faces)) if k not in row]
         choices = []
         for k in others:
             x, y = centers[k]
             slack = _FAR if beyond[k] else _NEAR
             across, up = _signs(x, slack), _signs(y, slack)
-            if k == large:
+            beside = [j for j in row if j in self.large and k in self.near[j]]
+            if k in self.large:
+                radius = 0.5 / sin(pi / len(self.faces[k]))
                 across, up = _signs(x, radius), _signs(y, radius, away=False)
-            elif large in row and k in self.near[large]:
+            elif beside:
+                large, = beside
+                radius = 0.5 / sin(pi / len(self.faces[large]))
                 up = _signs(y, max(slack, 0.3 * radius))
                 if abs(centers[large][0]) > _NEAR:
                     # The large ring lies on one side of the middle, and so does a ring on it. Only
                     # next to the common bond could a ring stand over the middle.
                     side = 1 if centers[large][0] > 0 else -1
-                    across = (side,) if x * side > _NEAR or len(row) > 2 or self._next_to_row(k, row) > 0 else (side, 0)
+                    across = (side,) if x * side > _NEAR or len(row) > 2 or self._next_to_row(k, row, large) > 0 else (side, 0)
                 else:
                     across = _signs(x, max(slack, 0.3 * radius))
             choices.append(tuple(product(across, up)))
@@ -215,9 +208,9 @@ class _Rings:
                 found.add((best, frozenset().union(*chosen)))
         return tuple(sorted(found, key=lambda row: (row[0], sorted(row[1])))) if len(found) <= _MAX_READINGS else ()
 
-    def _next_to_row(self, k, row):
-        beside = next(j for j in row if j in self.near[self.large])
-        return min(self._sides(self.large, beside, k)[1:])
+    def _next_to_row(self, k, row, large):
+        beside = next(j for j in row if j in self.near[large])
+        return min(self._sides(large, beside, k)[1:])
 
     def _clockwise(self, place):
         area = sum(place[self.rim[p - 1]][0] * place[i][1] - place[i][0] * place[self.rim[p - 1]][1]
@@ -232,7 +225,7 @@ class _Rings:
         first = max(centers, key=lambda k: (round(height[k], 3), fx * centers[k][0]))
         rings = {first}
         for k in centers:
-            slack = _FAR if beyond[k] or beyond[first] or self.large in (k, first) else _NEAR
+            slack = _FAR if beyond[k] or beyond[first] or self.large & {k, first} else _NEAR
             if abs(height[k] - height[first]) > slack:
                 continue
             if abs(height[k] - height[first]) < 1e-3 and not (beyond[k] or beyond[first]):

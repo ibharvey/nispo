@@ -1179,8 +1179,10 @@ def _numbered(numbers, edges, faces):
     query.UpdatePropertyCache(strict=False)
     from .fused_numbering_extension import numberings, stands_in_a_row
 
-    # The drawing search grows with the number of rings; a long straight row needs none.
-    rows = () if len(faces) > 5 and stands_in_a_row(edges, faces) else _drawn_numberings(query)
+    # The drawing search grows with the number of rings; a long straight row needs none. With a
+    # ring of more than seven members nothing but a full row is settled by it.
+    rows = () if len(faces) > 5 and stands_in_a_row(edges, faces) or len(faces) > 3 and max(map(len, faces)) > 7 else (
+        _drawn_numberings(query))
     if not rows:
         rows = numberings(numbers, edges, faces)
         # Four rings on alternate bonds make a tetraphenylene or tetranaphthylene (P-25.1.2.4,

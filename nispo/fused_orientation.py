@@ -29,6 +29,7 @@ _MAX_FACE_TREE_DEGREE = 3
 _MAX_EMBEDDINGS = 50_000
 _MAX_EMBEDDING_WORK = 60_000
 _MAX_DISTORTED = 2
+_WIDE = ('wide', 'turned')
 _ROOT_SOURCE = "Blue Book P-25.3.2.3.1 / P-25.3.2.3.3"
 
 
@@ -113,7 +114,9 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
     connected horizontal row and source-supported numbering starts on the
     selected uppermost faces. A recognized polynaphthylene may also use the
     FR-5.1 stretched octagon or decagon and hexagons fused outside the row.
-    With ``stretched_octagon='wide'`` the only octagon is that of P-25.3.2.3.1.
+    With ``stretched_octagon='wide'`` the only outlines of eight and nine members are the wide ones of
+    P-25.3.2.3.1, which larger rings continue; with 'turned', smaller rings may also stand on their
+    horizontal bonds.
     With ``crowded``, one ring at each atom of three rings may be distorted
     (P-25.3.2.3.2): it does not fit beside two hexagonal outlines.
     With ``parted``, two rings that share only an atom of four ring bonds may lie side
@@ -134,7 +137,8 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
     sizes = tuple(map(len, faces))
     if polynaphthylene_core and (sizes.count(6) != len(sizes) - 1 or not set(sizes) <= {6, 8, 10}):
         return FusedOrientationFrontier(False, "requires one octagon or decagon with hexagonal arms", graph)
-    if any(not 3 <= size <= 8 and not (polynaphthylene_core and size == 10) for size in sizes):
+    if any(not 3 <= size <= 8 and not (polynaphthylene_core and size == 10)
+           and not (stretched_octagon in _WIDE and size > 8) for size in sizes):
         return FusedOrientationFrontier(False, "ring size outside illustrated 3–8 templates", graph)
     proved_five_seven_six = (sorted(map(len, faces)) == [5, 6, 7]
                              and _bounded_five_seven_six_oxygen_tree(mol, faces))
@@ -151,8 +155,14 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
     if allow_larger_system:
         ordinary_shapes = shape_provider
         def shape_provider(size):
+            if size >= 8 and stretched_octagon in _WIDE:
+                return _wide_outlines(size)
+            if stretched_octagon == 'turned':
+                small = _nonrow_pentagon_shapes() if size == 5 else ordinary_shapes(size)
+                return (*small, *(_Shape(size, 'free_turned_' + shape.variant, tuple((-y, x) for x, y in shape.vertices))
+                                  for shape in small if size != 4 and not shape.variant.startswith('pentagon_side_')))
             if size == 8 and stretched_octagon:
-                return _stretched_octagons()[:1] if stretched_octagon == 'wide' else _stretched_octagons()
+                return _stretched_octagons()
             return _nonrow_pentagon_shapes() if size == 5 else ordinary_shapes(size)
     if polynaphthylene_core:
         shape_provider = _polynaphthylene_shapes
@@ -583,6 +593,23 @@ def _stretched_octagons():
                                        (width, 0.5), (0.5, 1.0), (-0.5, 1.0), (-width, 0.5))),
             _Shape(8, 'octagon_tall', ((0.0, -1.5), (side, -1.0), (side, 0.0), (side, 1.0),
                                        (0.0, 1.5), (-side, 1.0), (-side, 0.0), (-side, -1.0))))
+
+
+@lru_cache(maxsize=64)
+def _wide_outlines(size):
+    """The hexagon with more horizontal bonds: P-25.3.2.3.1 for eight and nine members, continued.
+
+    An odd ring has one bond more on one side; the bonds of the other side are longer.
+    """
+    side, long = math.sqrt(3) / 2, (size - 5) // 2
+    short = size - 6 - long
+    width = side + long / 2
+
+    def outline(above, below):
+        return ((-width, 0.5), *((long * (k / above - 0.5), 1.0) for k in range(above + 1)), (width, 0.5),
+                (width, -0.5), *((long * (0.5 - k / below), -1.0) for k in range(below + 1)), (-width, -0.5))
+    return tuple(_Shape(size, f'wide_{above}_{below}', outline(above, below))
+                 for above, below in dict.fromkeys(((long, short), (short, long))))
 
 
 def _nonrow_pentagon_shapes():

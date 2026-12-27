@@ -17,9 +17,6 @@ _PAIRS = ((0, 1), (0, 2), (1, 2))
 
 def numberings(numbers, edges, faces):
     """Tied locant rows of the skeleton, or () when its orientation is not settled."""
-    from rdkit import Chem
-    from .catacondensed_numbering import PeripheralOrientationSeed, _number_seed
-    from .fused_system_parents import _skeleton
     from .large_ring_orientation import reading_groups
 
     owners = Counter(frozenset(edge) for edge in edges for face in faces if set(edge) <= face)
@@ -29,16 +26,48 @@ def numberings(numbers, edges, faces):
     rim = _rim(outer)
     if rim is None:
         return ()
-    groups = (_three_rings(rim, faces, owners) if len(faces) == 3
-              else (straight_row(rim, faces) or _around_heptagon(rim, faces, numbers)
-                    or _roomy(edges, faces, len(numbers))
-                    or len(rim) == len(numbers) and _crowded(edges, faces, len(numbers))
-                    or _drawn(edges, faces, len(numbers))
-                    or _wide_octagon(edges, faces, len(numbers)) or _between_two_indoles(rim, faces),))
-    if len(faces) > 3 and not all(groups):
-        groups = reading_groups(rim, edges, faces)
-    if not groups or not all(groups):
+    count = len(numbers)
+    if len(faces) == 3:
+        groups = _three_rings(rim, faces, owners)
+    else:
+        groups = straight_row(rim, faces) or _around_heptagon(rim, faces, numbers),
+        # A drawing with a larger ring is slow, and settled only where the readings agree.
+        readings = () if all(groups) or max(map(len, faces)) < 8 else reading_groups(rim, edges, faces)
+        rows = _agreed(numbers, edges, faces, rim, outer, readings) if readings else ()
+        if rows:
+            return rows
+        if not all(groups):
+            groups = (_roomy(edges, faces, count) or len(rim) == count and _crowded(edges, faces, count)
+                      or _drawn(edges, faces, count) or _wide_octagon(edges, faces, count)
+                      or _between_two_indoles(rim, faces)),
+        if not all(groups):
+            groups = readings or reading_groups(rim, edges, faces)
+            if len(groups) > 1 and sum(len(face) > 6 for face in faces) == 1:
+                rows = _agreed(numbers, edges, faces, rim, outer, groups)
+                return rows or _on_outlines(numbers, edges, faces, rim, outer, groups)
+    return _agreed(numbers, edges, faces, rim, outer, groups) if groups and all(groups) else ()
+
+
+def _on_outlines(numbers, edges, faces, rim, outer, groups):
+    """The one of several readings that the wide outline of the largest ring draws, or ().
+
+    Smaller rings may stand on its horizontal bonds or not: both must lead to one numbering. For seven to
+    nine members, whose outlines are illustrated, the second drawing decides when the first fails.
+    """
+    drawn = tuple(_wide_outlines(edges, faces, len(numbers), outlines) for outlines in ('wide', 'turned'))
+    if not drawn[1] or not drawn[0] and max(map(len, faces)) > 9:
         return ()
+    rows = _agreed(numbers, edges, faces, rim, outer, tuple(filter(None, drawn)))
+    return rows if any(set(rows) & set(_agreed(numbers, edges, faces, rim, outer, (group,)))
+                       for group in groups) else ()
+
+
+def _agreed(numbers, edges, faces, rim, outer, groups):
+    """The locant rows to which every group of starting orders leads, or ()."""
+    from rdkit import Chem
+    from .catacondensed_numbering import PeripheralOrientationSeed, _number_seed
+    from .fused_system_parents import _skeleton
+
     mol = _skeleton(numbers, edges, Chem)
     core = frozenset(range(len(numbers)))
     owned = {i: {k for k, face in enumerate(faces) if i in face} for i in core}
@@ -142,21 +171,20 @@ def _three_rings(rim, faces, owners):
     first = {order: _first_side(order, faces[middle] - ends, faces[one], faces[two]) for order in either}
     long, short = max(first.values()), min(first.values())
     size = len(faces[middle])
-    steps = 1 if faces[one] & faces[two] else short + 2
-    if 2 * steps >= size - 1 or size == 6 and steps == 1:
+    met = bool(faces[one] & faces[two])
+    if not met and long - short <= 1 or met and size in (3, 6):
         # A row of three rings, or two that meet in an atom of a hexagon.
         return (either,)
     # An end ring lies wholly in the upper right quadrant only when the longer
     # side of the middle ring follows it clockwise.
     outward = tuple(order for order in either if first[order] == long)
-    if size <= 7 and 6 * steps > size or size == 8 and steps == 3:
+    # The outlines of P-25.3.2.3.1 have both vertical bonds of an even ring opposite each other, and
+    # of an odd ring with one atom more on one side. Other bonds make no row of three rings, and the
+    # end ring that is not in the row of two lies above it, nearer to the first ring over the top.
+    if not met or size < 6:
         return (outward,)
-    if 5 * steps >= 2 * size or size > _LARGEST_DRAWN and steps > 1:
-        # Nearly a row, where only the side of the shorter path is open. The axis of the row
-        # halves a larger ring too (P-25.3.2.3.1): a ring above it closes the shorter path there.
-        return outward, either
-    # Larger rings may be drawn in several ways, which leave that angle open:
-    # every reading must give the same numbering.
+    # Two rings that meet in an atom of a larger ring leave the angle open: every reading
+    # must give the same numbering.
     return outward, tuple(order for order in either if first[order] == short), either
 
 
@@ -359,6 +387,23 @@ def _between_two_indoles(rim, faces):
         return ()
     fused = {i for i in rim if sum(i in face for face in faces) > 1}
     return tuple(_starts(rim, fused, top))
+
+
+def _wide_outlines(edges, faces, count, outlines):
+    """Orders for a system with rings of eight and more members that the wide outlines draw as they are."""
+    from rdkit import Chem
+    from .fused_orientation import fused_orientation_frontier
+    from .fused_system_parents import _skeleton
+
+    query = _skeleton((6,) * count, edges, Chem)
+    query.UpdatePropertyCache(strict=False)
+    drawing = fused_orientation_frontier(
+        query, allow_three_face_n_junction=True, allow_multi_face_n_junction=True,
+        allow_larger_system=True, allow_peri_fused=True, stretched_octagon=outlines)
+    if not (drawing.admitted if outlines == 'turned' else _permitted_shapes(drawing, ('distorted_', 'free_'))) or any(candidate.horizontal_row_count != _longest_row(edges, faces)
+                                             for candidate in drawing.candidates):
+        return ()
+    return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
 
 
 def best_possible(drawing, edges, faces):
