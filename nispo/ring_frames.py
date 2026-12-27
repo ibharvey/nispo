@@ -73,7 +73,7 @@ class _Chemistry:
     prefixes: tuple = ()
     branches: tuple = ()
     embedded: frozenset = frozenset()
-    charges: tuple = ()      # (site, 'ylium' or 'uide')
+    charges: tuple = ()      # (site, 'ium', 'ylium' or 'uide')
     nitrogen: tuple = ()     # prefixes on the nitrogen atom of the one amide suffix
 
 
@@ -550,7 +550,7 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
     if nitrogen is None:
         return None
     result.nitrogen = nitrogen[0]
-    from .ring_units import AMINE_OXIDE, RING_ION
+    from .ring_units import AMINE_OXIDE, RING_ION, RING_ONIUM
 
     oxide = tuple(i for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(AMINE_OXIDE)) if free is None else ()
     owned |= {n.GetIdx() for i in oxide for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.HasProp(AMINE_OXIDE)}
@@ -573,6 +573,7 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
         return None
     result.charges = tuple((i, 'ylium' if mol.GetAtomWithIdx(i).GetFormalCharge() > 0 else 'uide')
                            for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_ION)) + tuple(
+                               (i, 'ium') for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_ONIUM)) + tuple(
                                (i, 'oxide') for i in oxide)
     for i, word in result.charges:
         if word == 'ylium':
@@ -702,7 +703,7 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
         bond = mol.GetBondBetweenAtoms(a, b)
         if a in skeleton.mancude and b in skeleton.mancude:
             if bond.GetBondType() == Chem.BondType.TRIPLE:
-                if skeleton.mancude != skeleton.atoms or skeleton.bridge or any(
+                if skeleton.mancude | skeleton.bridge != skeleton.atoms or any(
                         skeleton.degree[i] != 2 for i in (a, b)):
                     return (), ''
                 dehydro |= {a, b}  # P-31.2: a mancude double bond less two hydrogen atoms.
@@ -788,8 +789,11 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
             full = keep(full, lambda r: crowded[r[3].indicated])
         # P-58.2.3.1.3 (1): else a single one takes that nonfusion atom, whatever hydrogen has to be added.
     full = keep(full, lambda r: _low(r[2][i] for i in r[3].indicated))
-    full = keep(full, lambda r: _low(r[2][site] for site, _ in chemistry.charges))
-    full = keep(full, lambda r: _low(r[2][site] for _, site in chemistry.suffix))
+    ions = lambda r: _low(r[2][site] for site, _ in chemistry.charges)
+    ends = lambda r: _low(r[2][site] for _, site in chemistry.suffix)
+    # P-73.6: free valences are low before the cationic centres of a prefix, P-74.1.2: those before other suffixes.
+    for low in (ions, ends) if free is None else (ends, ions):
+        full = keep(full, low)
     expanded = []
     for frame, located, key, state in full:
         after = _sequence(frame.locants)
@@ -869,7 +873,7 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=fr
     # A partly mancude parent (spiro, phane) needs its hydro locants.
     # So does one with a double bond from a bridge to one of two bridgeheads.
     complete = not skeleton.links and not skeleton.spent and skeleton.mancude | skeleton.bridge == skeleton.atoms and len(
-        {*state.hydro, *state.indicated, *state.added, *(site for _, site in chemistry.suffix), *(site for site, word in chemistry.charges if word != 'oxide')}) == sum(
+        {*state.hydro, *state.indicated, *state.added, *(site for _, site in chemistry.suffix), *(site for site, word in chemistry.charges if word not in ('ium', 'oxide'))}) == sum(
             skeleton.bonding[i] > skeleton.degree[i] for i in skeleton.mancude)
     # P-58.2.3.1.2: hydro prefixes keep their locants beside indicated hydrogen that
     # is left over once other indicated hydrogen accommodates the suffixes.
@@ -918,6 +922,16 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=fr
         name = name.removesuffix('ne') + MULT[len(bonds)] + 'ene'  # P-31.1.3.3
     else:
         name = _unsaturation_text(name, bonds)
+    # P-74.1.2 and P-73.6: the cationic centres of the hydride precede its other endings.
+    for word in ('ium', 'ylium', 'uide'):
+        sites = [site for site, kind in chemistry.charges if kind == word]
+        if sites:
+            ending = (word if len(sites) == 1 else MULT[len(sites)] + word if word == 'ium' else
+                      {2: 'bis', 3: 'tris', 4: 'tetrakis'}.get(len(sites), '?') + f'({word})')
+            locants = cite(sites)
+            if state.added and not chemistry.suffix:
+                locants += '(' + cite(state.added, 'H') + ')'
+            name = _ending(name, ending) + '-' + locants + '-' + ending
     if chemistry.suffix:
         kind = chemistry.suffix[0][0]
         word = _multiple(len(chemistry.suffix), _ENDINGS[kind][0])
@@ -932,14 +946,6 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=fr
             name if len(chemistry.suffix) > 1 else _ending(name, word)) + '-' + locants + '-' + word
     elif state.added and not chemistry.charges:
         return ''
-    for word in ('ylium', 'uide'):
-        sites = [site for site, kind in chemistry.charges if kind == word]
-        if sites:
-            ending = word if len(sites) == 1 else {2: 'bis', 3: 'tris', 4: 'tetrakis'}.get(len(sites), '?') + f'({word})'
-            locants = cite(sites)
-            if state.added and not chemistry.suffix:
-                locants += '(' + cite(state.added, 'H') + ')'
-            name = _ending(name, ending) + '-' + locants + '-' + ending
     text = ''
     for piece in pieces:
         if text and not text.endswith('-') and piece[0].isdigit():

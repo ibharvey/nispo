@@ -25,24 +25,30 @@ def _bridge_atom(atom):
     return sorted(b.GetBondTypeAsDouble() for b in atom.GetBonds()) == [1.0, 2.0]
 
 
-def _unsaturated_word(count, positions):
-    """P-25.4.2.1.1: etheno, prop[1]eno, buta[1,3]dieno; '' for cumulated or unnamed chains."""
+def _unsaturated_word(count, positions, triples=()):
+    """P-25.4.2.1.1: etheno, prop[1]eno, buta[1,3]dieno, hept[3]en[1,5]diyno; '' for cumulated or unnamed chains."""
     from .constants import MULT, ROOTS
 
-    if any(b == a + 1 for a, b in zip(positions, positions[1:])) or count not in ROOTS:
+    every = sorted((*positions, *triples))
+    if any(b == a + 1 for a, b in zip(every, every[1:])) or count not in ROOTS:
         return ''
     if count == 2:
-        return 'etheno'
-    if len(positions) == 1:
-        return f'{ROOTS[count]}[{positions[0]}]eno'
-    return f"{ROOTS[count]}a[{','.join(map(str, positions))}]{MULT[len(positions)]}eno" if len(positions) in MULT else ''
+        return 'ethyno' if triples else 'etheno'
+    if any(len(places) > 1 and len(places) not in MULT for places in (positions, triples)):
+        return ''
+    word = ROOTS[count]
+    for places, ending in ((positions, 'en'), (triples, 'yn')):
+        if places:
+            several = MULT[len(places)] if len(places) > 1 else ''
+            word += ('a' if several and word == ROOTS[count] else '') + f"[{','.join(map(str, places))}]{several}{ending}"
+    return word + 'o'
 
 
 def _carbon_word(mol, group):
     """The prefix of a carbon segment, numbered in the direction of the composite name (P-25.4.2.3.2)."""
     orders = [mol.GetBondBetweenAtoms(a.GetIdx(), b.GetIdx()).GetBondTypeAsDouble() for a, b in zip(group, group[1:])]
-    positions = tuple(k + 1 for k, order in enumerate(orders) if order == 2.0)
-    return _unsaturated_word(len(group), positions) if positions else _bridge_prefix(group)
+    positions, triples = (tuple(k + 1 for k, order in enumerate(orders) if order == wanted) for wanted in (2.0, 3.0))
+    return _unsaturated_word(len(group), positions, triples) if positions or triples else _bridge_prefix(group)
 
 
 def _bridge_specs(mol, path):
@@ -53,14 +59,15 @@ def _bridge_specs(mol, path):
         elements = [a.GetAtomicNum() for a in atoms]
         bonds = [mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble()
                  for a, b in zip(ordered, ordered[1:])]
-        if any(order not in (1.0, 2.0) for order in bonds):
+        if any(order not in (1.0, 2.0, 3.0) for order in bonds):
             continue
-        if len(set(elements)) == 1 and elements[0] == 6 and 2.0 in bonds:
-            positions = tuple(i + 1 for i, order in enumerate(bonds) if order == 2.0)
-            word = _unsaturated_word(len(atoms), positions)
+        if len(set(elements)) == 1 and elements[0] == 6 and max(bonds, default=1.0) > 1.0:
+            positions, triples = (tuple(i + 1 for i, order in enumerate(bonds) if order == wanted)
+                                  for wanted in (2.0, 3.0))
+            word = _unsaturated_word(len(atoms), positions, triples)
             if not word:
                 continue
-            records.append(((0, positions), word, ordered))
+            records.append(((0, tuple(sorted(positions + triples)), positions), word, ordered))
             continue
         if len(set(elements)) < 2 or any(
                 order != 1.0 and set(pair) != {6} for order, pair in zip(bonds, zip(elements, elements[1:]))):

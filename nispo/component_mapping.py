@@ -1379,6 +1379,10 @@ def mapped_general_branch(mol, Chem, root, blocked):
             text, atoms = again if again[0] or not text else (text, atoms)
         if not text:
             text, atoms = _configured_alkoxy(mol, Chem, root, blocked)
+        if text and ('onia' in text or '-ium' in text):
+            from .ring_onium_names import needs_onium_prefix, onium_ring_prefix
+            if needs_onium_prefix(text):   # P-73.6
+                text, atoms = next(row for row in (onium_ring_prefix(mol, Chem, root, blocked), (text, atoms)) if row[0])
         cache[key] = (acyl_from_oxoalkyl(mol, root, blocked, text) if text else text), atoms
     return cache[key]
 

@@ -401,7 +401,7 @@ def _parent_stereo_texts_in_name(name: str, kinds: str) -> set[str]:
 
 def _prepend_stereochemical_descriptors(name: str, descriptors: list[str]) -> str:
     existing, body = _leading_stereochemical_descriptors(name)
-    if not existing:
+    if not existing and any(len(text) < 2 for text in descriptors):
         return f"({','.join(descriptors)})-{body}"
     combined = existing + descriptors
     # Locanted units can be written in parent order. Preserve the sequence of

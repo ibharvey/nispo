@@ -48,6 +48,7 @@ from .rule_dispatch import RuleSpec, compile_rules_for_context
 from .principal_selection import PrincipalDecision, PrincipalRequirement, PrincipalSelectionPipeline
 from .parent_selection import ParentFacts, parent_frontier
 from .heteroatom_centre_names import centre_presentation
+from .multiplied_ring_words import multiplied_ring_presentation
 from .saturated_hydro_presentation import saturated_hydro_presentation
 from .configuration_presentation import (
     outermost_name, preferred_configuration_presentation, unknown_bond_presentation,
@@ -476,7 +477,7 @@ class NamingEngine:
         name = saturated_hydro_presentation(mol, name)
         name = preferred_configuration_presentation(mol, self._Chem, helix_presentation(mol, name))
         name = unknown_bond_presentation(mol, self._Chem, name, self.name)
-        return centre_presentation(mol, self._Chem, name, self.name)
+        return multiplied_ring_presentation(mol, centre_presentation(mol, self._Chem, name, self.name))
 
     def _annotated_component_name(self, mol) -> str:
         """Name the constitution and cite an annotation that no writer places."""
@@ -505,6 +506,7 @@ class NamingEngine:
             name = preferred_configuration_presentation(source, self._Chem, helix_presentation(source, name))
             name = unknown_bond_presentation(source, self._Chem, name, self.name)
             name = centre_presentation(source, self._Chem, name, self.name)
+            name = multiplied_ring_presentation(source, name)
         if outermost and not name:
             name = self._annotated_component_name(source)
         _retain_unproved_stereochemistry(state, source, self._Chem, name)
@@ -861,7 +863,9 @@ class NamingEngine:
                 from .senior_class_repairs import senior_class_name
                 from .senior_ion_parents import anionic_diester_name
                 from .ring_cation_parents import cationic_ring_name
-                name = (senior_ester_name(recovery_graph, self._Chem, name)
+                from .ring_onium_names import onium_ring_name
+                name = (onium_ring_name(recovery_graph, self._Chem, name)
+                        or senior_ester_name(recovery_graph, self._Chem, name)
                         or anionic_diester_name(recovery_graph, self._Chem, name)
                         or senior_class_name(recovery_graph, self._Chem, name)
                         or cationic_ring_name(recovery_graph, self._Chem, name))
@@ -1092,6 +1096,13 @@ class NamingEngine:
             _record_general_construction(
                 result_state, 'general:linear-phane-ester', 'functional-class', 'P-52.2.5.3/P-65.6.3.3.1',
                 'The linear phane with the most ester groups is the acid component.')
+            return repaired
+        from .ring_onium_names import onium_ring_name
+        repaired = onium_ring_name(mol, self._Chem, name)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:ring-onium', 'cation', 'P-73.4/P-73.7/P-74.1.2',
+                'The cationic centres of the ring are cited with the ending ium.')
             return repaired
         from .anion_parent_repairs import anion_parent_name
         repaired = anion_parent_name(mol, self._Chem, name)

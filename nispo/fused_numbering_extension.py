@@ -12,6 +12,7 @@ from collections import Counter
 from functools import lru_cache
 
 _LARGEST_DRAWN = 8
+_LARGEST_ILLUSTRATED = 9   # P-25.3.2.3.1 shows the shapes of rings up to this size
 _PAIRS = ((0, 1), (0, 2), (1, 2))
 
 
@@ -39,12 +40,17 @@ def numberings(numbers, edges, faces):
         if not all(groups):
             groups = (_roomy(edges, faces, count) or len(rim) == count and _crowded(edges, faces, count)
                       or _drawn(edges, faces, count) or _wide_octagon(edges, faces, count)
-                      or _between_two_indoles(rim, faces)),
+                      or _between_two_indoles(rim, faces) or _filled_corners(edges, faces, outer, count)),
         if not all(groups):
             groups = readings or reading_groups(rim, edges, faces)
             if len(groups) > 1 and sum(len(face) > 6 for face in faces) == 1:
                 rows = _agreed(numbers, edges, faces, rim, outer, groups)
-                return rows or _on_outlines(numbers, edges, faces, rim, outer, groups)
+                rows = rows or _on_outlines(numbers, edges, faces, rim, outer, groups)
+                if not rows and max(map(len, faces)) > _LARGEST_ILLUSTRATED:
+                    # No outline is illustrated for such a ring, so every reading is a permitted drawing,
+                    # and among permitted orientations the low locants decide (P-25.3.1.3, P-25.3.3.1.2).
+                    rows = _agreed(numbers, edges, faces, rim, outer, (tuple(sorted(set().union(*groups))),))
+                return rows
     return _agreed(numbers, edges, faces, rim, outer, groups) if groups and all(groups) else ()
 
 
@@ -83,7 +89,9 @@ def _agreed(numbers, edges, faces, rim, outer, groups):
                                    for row in rows if row.criterion_key == best)))
     if len({best for best, _ in found}) != 1:
         return ()
-    return tuple(sorted(min((rows for _, rows in found), key=len)))
+    # A reading may admit more than another; readings that admit different locants are equal choices.
+    least = min(len(rows) for _, rows in found)
+    return tuple(sorted(frozenset().union(*(rows for _, rows in found if len(rows) == least))))
 
 
 def decided(mol, drawing):
@@ -172,8 +180,9 @@ def _three_rings(rim, faces, owners):
     long, short = max(first.values()), min(first.values())
     size = len(faces[middle])
     met = bool(faces[one] & faces[two])
-    if not met and long - short <= 1 or met and size in (3, 6):
-        # A row of three rings, or two that meet in an atom of a hexagon.
+    if not met and long - short <= 1 or met and size in (3, 6, 7):
+        # A row of three rings, or two that meet in an atom of a hexagon. Two that meet in an atom of a
+        # heptagon fit only on its vertical bond and the bond beside its lower vertex, as on a hexagon.
         return (either,)
     # An end ring lies wholly in the upper right quadrant only when the longer
     # side of the middle ring follows it clockwise.
@@ -262,6 +271,38 @@ def _drawn(edges, faces, count):
     if not drawing.admitted or not settled_drawing(drawing):
         return ()
     return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
+
+
+def _filled_corners(edges, faces, outer, count):
+    """Orders for a system with three- or four-membered rings peri-fused between larger ones, or ().
+
+    Such a ring, as in cyclobuta[def]phenanthrene, is a hexagon that lacks the atoms on its free side: the
+    smallest distortion of it (P-25.3.2.3.2) leaves the other rings, the row and the quadrants as they
+    are with that hexagon. A ring without a nonfusion atom passes the start on (P-25.3.3.1.1).
+    """
+    corners = [k for k, face in enumerate(faces)
+               if len(face) < 5 and any(sum(i in other for other in faces) > 2 for i in face)]
+    if not corners or len(faces) > 7:
+        return ()
+    bonds, rings, size = [tuple(edge) for edge in edges], list(map(set, faces)), count
+    for k in corners:
+        free = sorted(tuple(sorted(edge)) for edge in outer if edge <= faces[k])
+        if not free or len(faces[k]) - len(free) < 2:
+            return ()
+        a, b = free[0]
+        added = range(size, size + 6 - len(faces[k]))
+        size += len(added)
+        bonds = [edge for edge in bonds if set(edge) != {a, b}]
+        path = (a, *added, b)
+        bonds += zip(path, path[1:])
+        rings[k].update(added)
+    fused = {i for i in range(count) if sum(i in face for face in faces) > 1}
+    rows = set()
+    for order in _drawn(tuple(bonds), tuple(map(frozenset, rings)), size):
+        order = tuple(i for i in order if i < count)
+        start = next(p for p, i in enumerate(order) if i not in fused and order[p - 1] in fused)
+        rows.add(order[start:] + order[:start])
+    return tuple(sorted(rows))
 
 
 def _crowded(edges, faces, count):
