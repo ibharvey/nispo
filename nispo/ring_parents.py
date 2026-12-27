@@ -1000,7 +1000,7 @@ def von_baeyer_suffix_name(mol, Chem, name):
         _RING_ON_METHANE.search(name) is not None and mol.GetRingInfo().NumRings() > 0) or (
         _CENTRE_CHAIN_ON_IMINO.search(name) is not None)
     if not unsettled and not broken and (name_suffix_class(name) not in {None, (HYDRIDE, 0)}
-                          or name.endswith((' acid', 'ate', 'ide', 'yl'))):
+                          or name.endswith((' acid', 'ate', 'ate)', 'ate]', 'ate}', 'ide', 'yl'))):
         return ''
     if not unsettled and not broken and not _GROUP_PREFIX.search(name):
         return ''                   # a retained natural product name covers its groups (P-101.2)

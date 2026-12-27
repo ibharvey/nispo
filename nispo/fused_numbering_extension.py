@@ -9,6 +9,7 @@ distance between the two fusion bonds of the middle ring gives the direction.
 from __future__ import annotations
 
 from collections import Counter
+from functools import lru_cache
 
 _LARGEST_DRAWN = 8
 _PAIRS = ((0, 1), (0, 2), (1, 2))
@@ -230,6 +231,21 @@ def _drawn(edges, faces, count):
 
 
 def _crowded(edges, faces, count):
+    """The orders of _crowded_orders for one skeleton however its atoms are numbered; the drawing is slow."""
+    from rdkit import Chem
+    from .fused_system_parents import _skeleton
+
+    query = _skeleton((6,) * count, edges, Chem)
+    query.UpdatePropertyCache(strict=False)
+    place = list(Chem.CanonicalRankAtoms(query, breakTies=True))
+    back = {rank: i for i, rank in enumerate(place)}
+    orders = _crowded_orders(tuple(sorted(tuple(sorted(place[i] for i in edge)) for edge in edges)),
+                             tuple(sorted(tuple(sorted(place[i] for i in face)) for face in faces)), count)
+    return tuple(tuple(back[i] for i in order) for order in orders)
+
+
+@lru_cache(maxsize=256)
+def _crowded_orders(edges, rings, count):
     """Orders for a system in which three rings meet in an atom of four ring bonds.
 
     One of the three has to be distorted (P-25.3.2.3.2), in a shape that the book
@@ -244,6 +260,7 @@ def _crowded(edges, faces, count):
     from .fused_orientation import fused_orientation_frontier
     from .fused_system_parents import _skeleton, equal_rows
 
+    faces = tuple(map(frozenset, rings))
     degree = Counter(i for edge in edges for i in edge)
     if max(map(len, faces)) > _LARGEST_DRAWN - 1 or max(degree.values()) != 4 or len(faces) > 6 or _longest_row(edges, faces) < 3:
         return ()

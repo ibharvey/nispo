@@ -88,8 +88,7 @@ FAMILIES = {
         "CNC(=O)ON=CC", "CC(C)(SC)C=NOC(=O)NC", "CCN(C)C(=O)ON=C(C)C", "CN(C)SN(C)C(=O)ON=CC"),
     "esters-on-separate-parents": (
         "CC(=O)OC[C@H]1OC[C@@H](O)[C@H]2OC(=O)C(=C)[C@H]12", "CC(=O)OCC1CC2(OC(=O)CC)CCC1O2",
-        "[H][C@@]12C[C@H](C)[C@](OC(=O)CC)(C(=O)COC(=O)CC)[C@@]1(C)C[C@H](O)[C@@]1(Cl)[C@@]2([H])CCC2=CC(=O)C=C[C@@]21C",
-        "[H][C@@]12OC(=O)C(=C)[C@@]1([H])[C@H](OC(=O)C(C)C)C(=O)[C@@H](C)C[C@H](O)C[C@](C)(O)[C@H]2OC(=O)/C(C)=C\\C"),
+        "[H][C@@]12C[C@H](C)[C@](OC(=O)CC)(C(=O)COC(=O)CC)[C@@]1(C)C[C@H](O)[C@@]1(Cl)[C@@]2([H])CCC2=CC(=O)C=C[C@@]21C"),
     "imidic-esters": (
         "CSC(C)=NOC(=O)NC", "CSC(C(=O)N(C)C)=NOC(=O)NC", "CS/C(C(=O)N(C)C)=N\\OC(=O)NC", "CCOC(C)=NOC(=O)OC",
         "CC(=O)ON=C(SC)c1ccccc1", "CNC(=O)OCCN=C(C)OC", "C/C(SC)=N\\OC", "CO/N=C(/SC)c1ccccc1",
@@ -436,6 +435,7 @@ UNLIKE_POLYOL_ESTERS = (
     ("O=C({0})OC1CCC2CCCCC2C1OC(=O){1}", 2), ("O=C({0})OC1OCC2(CCCCC2)C1OC(=O){1}", 2),
     ("O=C({0})O[C@H]1COCC[C@@H]1OC(=O){1}", 2), ("O=C({0})Oc1ccc(OC(=O){1})c(Cl)c1", 2),
     ("[H][C@@]12[C@H](OC(=O){0})[C@H](OC(=O){1})[C@@]3(C)O[C@@](C)(C=C)CC(=O)[C@]3(O)[C@@]1(C)[C@@H](O)CCC2(C)C", 2),
+    ("[H][C@@]12OC(=O)C(=C)[C@@]1([H])[C@H](OC(=O){0})C(=O)[C@@H](C)C[C@H](O)C[C@](C)(O)[C@H]2OC(=O){1}", 2),
 )
 
 
@@ -448,6 +448,16 @@ def test_unlike_acids_share_one_multivalent_group(naming, assert_graphs, pattern
         group, *anions = name.split(" ")
         assert group.endswith(("diyl", "phenylene")) and len(anions) == count
         assert_graphs((pattern.format("C", "C"),), (f"{group} diacetate",), raw_only=True)
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize("structure", (
+    "[H][C@@]12OC(=O)C(=C)[C@@]1([H])[C@H](OC(=O)C(C)C)C(=O)[C@@H](C)C[C@H](O)C[C@](C)(O)[C@H]2OC(=O)/C(C)=C\\C",
+    "CCCCC/C=C\\CCCC(=O)O[C@H](COC(=O)CCCC/C=C\\CCC)CO[C@@H]1O[C@H](CO)[C@H](O)[C@H](O)[C@H]1O"))
+def test_unlike_compound_acids_share_one_multivalent_group(naming, structure):
+    # P-65.6.3.3.3.2 (1): the acids need enclosing marks, the group before them does not change.
+    group, *anions = naming.names((structure,))[0].split(" ")
+    assert group.endswith("diyl") and len(anions) == 2 and all(re.match(r"\d+-[\[({]", anion) for anion in anions)
 
 
 @pytest.mark.full_only
