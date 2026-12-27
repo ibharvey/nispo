@@ -4701,7 +4701,6 @@ def test_large_kekulized_bridge_polycycle_orientation_roundtrips(input_smiles):
 @pytest.mark.parametrize(
     "input_smiles",
     [
-        "O=C1Oc2ccccc2-c2ccc(cc2)-c2ccccc2OC(=O)c2ccc1cc2C(=O)[O-]",
         "O=C(O)c1ccc2c3ccc4c5c(ccc(c6ccc(C(=O)O)c1c26)c53)C(=O)OC4=O",
     ],
 )
@@ -4713,11 +4712,20 @@ def test_large_hetero_kekulized_bridge_polycycle_orientation_roundtrips(input_sm
     assert _canonical_smiles(parsed_smiles) == _canonical_smiles(input_smiles)
 
 
+def test_macrocycles_of_separate_rings_are_cyclic_phanes():
+    # P-52.2.5.1: OPSIN 2.9 reads no such name; the Blue Book suite holds both with their OPSIN 2.10 structures.
+    acid, anion = (smiles_to_iupac(structure) for structure in (
+        "CC(C)(CN1CCCCCCc2ccccc2-c2nc(sc2I)NS(=O)(=O)c2cccc1n2)C(=O)O",
+        "O=C1Oc2ccccc2-c2ccc(cc2)-c2ccccc2OC(=O)c2ccc1cc2C(=O)[O-]",
+    ))
+    assert "cyclododecaphan-6-yl]" in acid and acid.endswith("propanoic acid")
+    assert "tetrabenzenacyclooctaphane-6" in anion and anion.endswith("-carboxylate")
+
+
 @pytest.mark.parametrize(
     "input_smiles",
     [
         "O=C(O)Cc1ccc(-n2c(=O)c3ccc4oc5ccc(C(F)(F)F)cc5c5ccc(c2=O)c3c45)cc1",
-        "CC(C)(CN1CCCCCCc2ccccc2-c2nc(sc2I)NS(=O)(=O)c2cccc1n2)C(=O)O",
     ],
 )
 def test_large_hetero_kekulized_bridge_order_preserves_lower_unsaturation_controls(input_smiles):
