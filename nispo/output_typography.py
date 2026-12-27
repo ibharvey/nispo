@@ -203,6 +203,9 @@ def _acyl_word(match):
     return stem + match["end"]
 
 
+_OXIDANIDYL = re.compile(r"(?<![a-z])oxidanidyl(?![a-z])")
+
+
 def _omitted_locants(name):
     """P-31.1.4: locants that say nothing are left out."""
     if "enta" in name or "hexa" in name:
@@ -240,6 +243,8 @@ def _tidy(name):
             name = _COMPOUND_SULFONYL.sub(r"(\g<unit>)", name)
     if "dimethylethyl)imino" in name:  # P-29.6.1: tert-butyl is the preferred prefix
         name = name.replace("[(1,1-dimethylethyl)imino]", "(tert-butylimino)")
+    if "oxidanidyl" in name:  # P-72.6.2: -O(-) is the preselected prefix oxido
+        name = _OXIDANIDYL.sub("oxido", name.replace("bis(oxidanidyl)", "dioxido"))
     if "phosphanyl" in name and "oxophosphanyl" in name:  # P-14.1: the bonding number is cited
         name = name.replace("(dioxophosphanyl)", "(dioxo-lambda5-phosphanyl)")
     if "phosphanimine" in name:  # P-62.3.1.2: the phosphorus atom is position 1
@@ -256,6 +261,10 @@ def _tidy(name):
         name = re.sub(r"methane-1,1-di(?!yl)", "methanedi", name)
         if name.endswith("methanediamine"):
             name = re.sub(r"(?<=[N'])\^(?:1|\(1\)|\{1\})", "", name)
+    if name.startswith("1") and name.endswith(("methanediol", "methanedithiol", "methane-1-thione", "methane-1-selone")):
+        from .acyl_chain_prefixes import one_carbon_spelling
+
+        name = one_carbon_spelling(name)  # P-14.3.4.2(a)
     match = _SOLE_RING_SUFFIX.search(name)
     # P-14.3.4: the locant of the only substituted ring position.
     if match and not re.search(r"\d", _depth_zero(name[:match.start()].rsplit(" ", 1)[-1]) + match["suffix"]):

@@ -14,7 +14,7 @@ from .bluebook_ionic_acid_methods import _out, _plain
 from .branch_rules import collect_subtree
 from .constants import MULT
 from .configuration_census import configuration_cited
-from .formatting import format_prefixes, prefix_alphabetization_key
+from .formatting import elides_terminal_e, format_prefixes, prefix_alphabetization_key
 from .heteroatom_prefixes import branch_prefix, is_nitro
 
 RULE = 'P-41/P-44.1.1/P-68'
@@ -560,7 +560,7 @@ def _spell(mol, Chem, path, locants, word, enes, groups):
             suffix = multiplier + suffix
     if bare and size == 1 and count == 1:
         suffix = suffix[1:-1]
-    stem = word if suffix[0] in 'aeiou' else word + 'e'
+    stem = word if elides_terminal_e(suffix) else word + 'e'
     omit = plain or single_way
     if suffix.startswith('-') and not omit:
         return None

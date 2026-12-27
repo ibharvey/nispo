@@ -828,6 +828,10 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
         if nidx == parent_idx:
             continue
         link = mol.GetBondBetweenAtoms(idx, nidx)
+        if (neighbor.GetAtomicNum() == 8 and neighbor.GetFormalCharge() == -1 and neighbor.GetDegree() == 1
+                and not neighbor.GetIsotope() and atom.GetTotalValence() == 5):
+            units.append(PrefixUnit('oxido', 'simple'))  # P-72.6.2: -O(-) is oxido
+            continue
         if (neighbor.GetFormalCharge() or neighbor.GetIsotope()
                 or neighbor.GetNumRadicalElectrons()):
             return ''
@@ -849,12 +853,17 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
                 organyl = branch_prefix(mol, root, nidx)
                 nature = organyl_prefix_nature(mol, root, collect_subtree(mol, root, nidx), organyl)
                 name = branch_prefix(mol, nidx, idx)
+                if not name:
+                    from ..formatting import alkyl_to_alkoxy
+                    name = alkyl_to_alkoxy(organyl) if organyl else ''
             else:
                 return ''
         elif neighbor.GetSymbol() in HALO and neighbor.GetDegree() == 1:
             name, nature = HALO[neighbor.GetSymbol()], 'simple'
         else:
             return ''
+        if nature is None and not name.isalpha() and any(n.GetFormalCharge() for n in atom.GetNeighbors()):
+            nature = 'compound'
         if not name or nature is None:
             return ''
         units.append(PrefixUnit(name, nature))
@@ -863,8 +872,15 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
         return ''
     if valence == 5 and all(unit.component == 'hydroxy' for unit in units):
         return 'phosphono'  # P-42/P-67.1.4: -P(O)(OH)2 is phosphono
+    if all(unit.component == 'oxido' for unit in units):
+        return 'phosphonato'  # P-72.6.1
     text = mononuclear_prefix_sequence(units)
     parent = 'phosphoryl' if valence == 5 else 'phosphanyl'
+    if text is None and any(unit.component == 'oxido' for unit in units):
+        from ..formatting import enclose_name_unit, prefix_alphabetization_key
+        words = sorted((unit.component for unit in units), key=prefix_alphabetization_key)
+        return '(' + ''.join(word if word.isalpha() and not k else enclose_name_unit(word)
+                             for k, word in enumerate(words)) + parent + ')'
     return '(' + text.text + parent + ')' if text is not None else ''
 
 
@@ -881,6 +897,10 @@ def _anionic_phosphorus_ligand_prefix(mol, idx: int, parent_idx: int) -> str:
     neighbors = [n for n in atom.GetNeighbors() if n.GetIdx() != parent_idx and n.GetAtomicNum() > 1]
     if not any(n.GetSymbol() == "O" and n.GetFormalCharge() == -1 for n in neighbors):
         return ""
+    if sum(n.GetFormalCharge() for n in neighbors) == -1:
+        mapped = _mapped_phosphorus_prefix(mol, idx, parent_idx)
+        if mapped:
+            return mapped
     ligands = []
     for neighbor in neighbors:
         nidx = neighbor.GetIdx()

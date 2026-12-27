@@ -340,6 +340,17 @@ def _single_branch_scope(mol, bindings, substitutions):
     return _branch_isotopes_without_positions(mol, sub)
 
 
+def _one_position(mol, bindings, substitutions):
+    """P-14.3.4.2(a): one parent atom holds every prefix, beside hydroxy or chalcogen suffix atoms alone."""
+    hosts = {sub.host for sub in substitutions}
+    return (len(hosts) == 1 and dict(bindings).get(next(iter(hosts))) == '1'
+            and all(idx in hosts or (locant == '1' or not locant[:1].isdigit())
+                    and mol.GetAtomWithIdx(idx).GetAtomicNum() in {8, 16, 34, 52}
+                    and mol.GetAtomWithIdx(idx).GetDegree() == 1
+                    and mol.GetBondBetweenAtoms(idx, next(iter(hosts))) is not None
+                    for idx, locant in bindings))
+
+
 def _restored_parent(mol, Chem, bindings, substitutions):
     """Cut proved branches and restore exactly their bond valences as H."""
     mapping = dict(bindings)
@@ -350,7 +361,7 @@ def _restored_parent(mol, Chem, bindings, substitutions):
     # Their proved branch states do not change that positional comparison.
     # Other omission proofs retain their conservative annotation scope.
     # No branch-internal locant is removed.
-    mononuclear = len(core) == 1 and set(mapping.values()) == {'1'}
+    mononuclear = _one_position(mol, bindings, substitutions)
     two_atom = not mononuclear and _two_atom_substitution_scope(mol, bindings, substitutions)
     monocyclic = not (mononuclear or two_atom) and _monocyclic_substitution_scope(mol, bindings, substitutions)
     independent_branch = mononuclear or two_atom or monocyclic
@@ -715,8 +726,7 @@ def component_prefix_locant_presentation(mol, Chem, component):
     bindings = tuple((idx, mapping[idx]) for idx in sorted(core))
     if facts is not None and (any(forbidden[idx] for idx in core)
                              or any(forbidden[idx] for sub in subs for idx in sub.atoms)):
-        mononuclear = len(core) == 1 and {mapping[idx] for idx in core} == {'1'}
-        if not (mononuclear or _two_atom_substitution_scope(mol, bindings, subs)
+        if not (_one_position(mol, bindings, subs) or _two_atom_substitution_scope(mol, bindings, subs)
                 or _monocyclic_substitution_scope(mol, bindings, subs)
                 or _single_branch_scope(mol, bindings, subs)):
             # The restoration proof rejects these same scope-local states,

@@ -158,8 +158,8 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
     elif _TRIVIAL_FUSED_ARM.search(prefix):
         # P-64.3, P-14.7.1: 9,10-dioxo-9,10-dihydroanthracen-2-yl and 9H-fluoren-4-yl.
         prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
-    elif _TRIVIAL_BRIDGED_ARM.search(prefix):
-        # P-23.7, P-52.2.4.3: quinuclidine and norbornane are general names.
+    elif _TRIVIAL_RING_ARM.search(prefix):
+        # P-23.2, P-23.7, P-25.2.1: norpinane, quinuclidine or indoxazene is no name of a preferred prefix.
         prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None, last_resort=True)[0] or prefix
     elif replaced_small_ring(prefix) or 'lambda' not in prefix and unmarked_bonding_number(mol, attachment_idx):
         prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
@@ -504,7 +504,11 @@ def _carbohydrate_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: 
 # (P-25.4.2.3.2), so the arm keeps the von Baeyer name that can be verified.
 _TRIVIAL_FUSED_ARM = re.compile(
     r"(?:(?:iso)?flavon|anthraquinon|(?:^|[^H]-|[])}a-z])(?:fluoren|thioxanthen|xanthen))-[0-9]+-yl(?:idene)?$")
-_TRIVIAL_BRIDGED_ARM = re.compile(r"(?:quinuclidin|norborn(?:an|en))(?:-|\(|yl)[^a-z]*yl(?:idene)?$")
+# Words of the ring resource outside P-22.2, P-23.7 and Table 2.8.
+_TRIVIAL_RING_ARM = re.compile(
+    r"(?:quinuclidin|(?:nor)?(?:born|pin|car|camph)(?:an|en|adien|yn)|thujan|prism(?:an|en|adien)"
+    r"|(?:adamant|cub)(?:en|adien)|isobenzothiophen|anthranil|anthyridin|indoxazen|lepidin|quinaldin|phen(?:az|ox)asilin|piazthiol"
+    r"|quin(?:in)?dolin|thebenidin|thiamorpholin|triphenodi(?:oxa|thia)zin)(?:-|\(|yl)[^a-z]*yl(?:idene)?$")
 _VON_BAEYER_OR_TRIVIAL = re.compile(
     r"cyclo\[\d|androstan|cholestan|estran|gonan|decalin|tetralin|indan|\((?=[a-z]*(?:azano|sulfano|selano|tellano))[a-z]+ano\)")
 

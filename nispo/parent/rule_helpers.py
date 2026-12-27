@@ -16,7 +16,7 @@ from ..formatting import format_prefixes as _format_prefixes
 from ..formatting import join_prefix_parent as _join_prefix_parent
 from ..formatting import preferred_parent_stem as _preferred_parent_stem
 from ..formatting import complete_parent_name as _complete_parent_name
-from ..formatting import loc_unsat, multiplied_suffix
+from ..formatting import loc_unsat, multiplied_suffix, prefix_alphabetization_key
 from ..formatting import _multiplied_prefix_unit_name
 from ..benzimidazole_orientation import preferred_benzimidazole_n1_benzenoid_locant_map
 from ..fused_template_families import (
@@ -1380,6 +1380,35 @@ def _has_n_oxide_on_match(mol, match: Sequence[int]) -> bool:
     return False
 
 
+def _lowest_symmetric_numbering(mol, template: dict, match: Sequence[int]) -> dict:
+    """P-14.4(c, f, g): the lowest of the numberings that the symmetry of the ring skeleton permits.
+
+    A match follows one drawing of the double bonds and so misses the other numberings.
+    """
+    from rdkit import Chem
+
+    skeleton = Chem.RWMol()
+    ring = template_record_mol(template)
+    for atom in iter_atoms(ring):
+        skeleton.AddAtom(Chem.Atom(atom.GetAtomicNum()))
+    for bond in iter_bonds(ring):
+        skeleton.AddBond(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), Chem.BondType.SINGLE)
+    locants, core = template_record_locants(template), set(match)
+    ions = [idx for idx, i in enumerate(match) if mol.GetAtomWithIdx(i).GetFormalCharge()]
+    arms = [(idx, branch_prefix(mol, n.GetIdx(), i)) for idx, i in enumerate(match)
+            for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.GetIdx() not in core and n.GetAtomicNum() > 1]
+    best = None
+    for order in skeleton.GetSubstructMatches(skeleton, uniquify=False, maxMatches=64):
+        numbered = {idx: locants[place] for idx, place in enumerate(order)}
+        key = (sorted(_locant_sort_key(numbered[idx]) for idx in ions),
+               sorted(_locant_sort_key(numbered[idx]) for idx, _ in arms),
+               [place for _, place in sorted((prefix_alphabetization_key(text), _locant_sort_key(numbered[idx]))
+                                             for idx, text in arms)])
+        if best is None or key < best[0]:
+            best = key, numbered
+    return {**template, "locants": best[1]} if best else template
+
+
 def _name_fused_core_match(
     mol, template: dict, match: Sequence[int], parent_name: str | None = None
 ) -> str:
@@ -1394,6 +1423,8 @@ def _name_fused_core_match(
     if cache_key in cache:
         return cache[cache_key]
     core_set = set(match)
+    if template_record_name(template) == "porphyrin":
+        template = _lowest_symmetric_numbering(mol, template, match)
     if ring_system_extends_core(mol, core_set):
         cache[cache_key] = ""
         return ""

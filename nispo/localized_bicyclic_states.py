@@ -123,6 +123,8 @@ def _equivalent_pi_matchings(graph, Chem):
     aromatic face while rejecting relocation of a localized multiple bond.
     """
     valence = {6: 4, 7: 3, 8: 2, 16: 2}
+    if any(atom.GetAtomicNum() not in valence for atom in graph.GetAtoms()):
+        return ()
     hydrogen = tuple(atom.GetTotalNumHs() for atom in graph.GetAtoms())
     required = frozenset(atom.GetIdx() for atom in graph.GetAtoms()
                          if valence[atom.GetAtomicNum()] - atom.GetDegree()

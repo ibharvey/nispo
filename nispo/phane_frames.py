@@ -230,6 +230,15 @@ def _unit_seniority(unit, core):
             not unit.mancude)
 
 
+def _amplificant_rank(unit, core):
+    """P-26.5.4.2: a ring that takes 'a' prefixes ranks as the carbocycle that the phane name cites (P-26.2.2.3)."""
+    if not unit.replacements:
+        return _unit_seniority(unit, core)
+    from .parent_selection import ring_seniority_key
+
+    return *ring_seniority_key(((6, len(core.numbers)),), unit.rings), not unit.mancude
+
+
 def _skeleton_numberings(phane):
     """(text before the numerical term, {node: number}) rows."""
     nodes = phane.nodes
@@ -317,7 +326,7 @@ def phane_frames(phane):
     term = basic_number_term(len(phane.nodes))
     if not term:
         return ()
-    ranks = [_unit_seniority(unit, core) for unit, core in phane.units]
+    ranks = [_amplificant_rank(unit, core) for unit, core in phane.units]
     texts = [_amplificant_text(unit.name) for unit, _ in phane.units]
     # Superatoms first as one set, then by seniority of their rings (P-26.4.2.1).
     def first(numbers):

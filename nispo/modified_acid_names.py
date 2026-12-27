@@ -20,6 +20,7 @@ from itertools import combinations
 
 from .constants import MULT, ROOTS
 from .formatting import (
+    elides_terminal_e,
     enclose_name_unit,
     format_prefixes,
 )
@@ -258,7 +259,7 @@ def replace_ending(name, count, chain, ring):
 
 
 def join_e(stem, suffix):
-    return stem + ('' if suffix[0] in 'aeiouy' else 'e') + suffix
+    return stem + ('' if elides_terminal_e(suffix) else 'e') + suffix
 
 
 # ------------------------------------------------- merging of N prefixes

@@ -780,6 +780,7 @@ _HYPHENLESS_RETAINED_PARENT_STARTS = (
     "pyridazin",
     "pyridin",
     "pyrimidin",
+    "porphyrin",
     "pyrrol",
     "quinazolin",
     "quinolin",
@@ -1286,13 +1287,21 @@ def multiplied_suffix(count: int, suffix: str) -> str:
     return multiplier + suffix
 
 
+_VOWEL_MULTIPLIERS = ("oct", "undec", "icos")
+
+
+def elides_terminal_e(ending: str) -> bool:
+    """P-16.7.1(a): a suffix or ending in a vowel elides the final e; a multiplying prefix before it does not."""
+    return ending[:1] in "aeiouy" and bool(ending) and not ending.startswith(_VOWEL_MULTIPLIERS)
+
+
 def attach_suffix(parent: str, suffix: str, locants=()) -> str:
     """P-16.7 terminal-e elision at an explicit parent/suffix boundary."""
     if not parent or not suffix:return ''
     parent = complete_parent_name(parent)
-    stem=parent[:-1] if parent.endswith('e') and suffix[0] in 'aeiouy' else parent
+    stem=parent[:-1] if parent.endswith('e') and elides_terminal_e(suffix) else parent
     # P-16.7.1: the last component of a spiro parent elides inside its bracket.
-    if parent.endswith('e]') and suffix[0] in 'aeiouy' and ('spiro[' in parent or 'spirobi[' in parent):
+    if parent.endswith('e]') and elides_terminal_e(suffix) and ('spiro[' in parent or 'spirobi[' in parent):
         stem = parent[:-2] + ']'
     return stem+('-'+','.join(map(str,locants))+'-' if locants else '')+suffix
 

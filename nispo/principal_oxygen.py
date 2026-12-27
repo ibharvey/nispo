@@ -23,6 +23,7 @@ from .branch_rules import parent_chain_name
 from .constants import MULT, ROOTS
 from .parent_selection import graph_parent_facts, parent_frontier
 from .formatting import (
+    elides_terminal_e,
     complete_parent_name,
     format_prefixes,
     join_prefix_parent,
@@ -323,7 +324,7 @@ def monocyclic_polyol_record(mol, Chem):
                 locants=tuple(sorted(int(mapping[g.center]) for g in groups))
                 parent='cyclo'+ROOTS[len(path)]+'ane'
                 suffix=multiplied_suffix(len(groups),'ol')
-                stem=parent[:-1] if suffix[0] in 'aeiouy' else parent
+                stem=parent[:-1] if elides_terminal_e(suffix) else parent
                 name=stem+'-'+','.join(map(str,locants))+'-'+suffix
                 isotope=isotope_numbering_key(mol,mapping,include_substituent_groups=True) if annotated else ()
                 stereo=stereo_numbering(mol,mapping) if annotated else ()

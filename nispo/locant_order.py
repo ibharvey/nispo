@@ -29,6 +29,7 @@ class Locant:
     prime_count: int = 0
     letter: str = ""
     superscript: int | None = None
+    superscript_tail: tuple = ()
     second: int | None = None
 
 
@@ -66,6 +67,11 @@ def parse_locant(value: object) -> Locant | None:
     # Optional superscript is accepted after the whole number/letter token.
     match = re.fullmatch(r"(\d+)(\'*)([a-z]?)(?:\^(\d+))?", text)
     if not match:
+        # P-26.4.3: 1^5a, the fusion atom of an amplificant, follows 1^5 and precedes 1^6.
+        match = re.fullmatch(r"(\d+)\^(\d+)(\'*)([a-z]?)", text)
+        if match and (match[3] or match[4]):
+            return Locant("numeric", int(match[1]), superscript=int(match[2]),
+                          superscript_tail=(match[4], len(match[3])))
         return None
     return Locant("numeric", int(match[1]), len(match[2]), match[3],
                   int(match[4]) if match[4] else None)
@@ -124,7 +130,8 @@ def nitrogen_site_display(value):
     primes, host = parsed
     parent = str(host.primary) + "'" * host.prime_count
     if host.superscript is not None:
-        parent += '^' + str(host.superscript)
+        letter, primes_above = host.superscript_tail or ('', 0)
+        parent += '^' + str(host.superscript) + "'" * primes_above + letter
     # Delimit even a simple numerical superscript in the plain-text form.
     # This is serialization, not a new chemical locant or ordering rule.
     return 'N' + "'" * primes + '^(' + parent + ')'
@@ -142,7 +149,7 @@ def writing_locant_key(value):
     if n_site is not None:
         primes, host = n_site
         return (0, 'N', (-1,) if host is None else _locant_key(host), primes)
-    text = re.sub(r"\^\{(\d+)\}", r"^\1", value.translate(_PRIMES))
+    text = re.sub(r"\^\{(\d+'*[a-z]?)\}", r"^\1", value.translate(_PRIMES))
     parsed = parse_locant(text)
     if parsed is None or parsed.kind == 'compound':
         return None
@@ -160,7 +167,7 @@ def _locant_key(locant: Locant):
         # examples put a primed numeric before a letter locant, then a
         # superscripted locant after the corresponding unsuperscripted form.
         if locant.superscript is not None:
-            tail = (3, locant.superscript)
+            tail = (3, locant.superscript, *locant.superscript_tail)
         elif locant.letter:
             tail = (2, locant.letter, locant.prime_count)
         elif locant.prime_count:

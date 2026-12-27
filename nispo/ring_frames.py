@@ -17,6 +17,7 @@ from functools import lru_cache
 from itertools import combinations
 
 from .constants import MULT
+from .formatting import elides_terminal_e
 from .shape_stereochemistry import SHAPE, cumulene_path, has_shape
 
 _LOCANT = re.compile(r"(\d+)('*)([a-z]?)('*)(?:\^(.*))?$")
@@ -474,7 +475,7 @@ def _multiplied_component(name):
 
 def _ending(name, ending):
     """Drop the final 'e' of the hydride, also inside closing marks, before a vowel."""
-    if ending[:1] in 'aeiouy' and ending:
+    if elides_terminal_e(ending):
         return re.sub(r"e([\])}]*)$", r"\1", name)
     return name
 

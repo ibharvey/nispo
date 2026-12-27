@@ -196,7 +196,7 @@ def enclosed_oxy(name):
     return normalize_enclosing_marks(name) if changed else name
 
 
-_ONE_CARBON = re.compile(r'(?:methane(?:di(?:ol|thiol|sulfonic acid))?|methylene)$')
+_ONE_CARBON = re.compile(r'(?:methane(?:di(?:ol|thiol|sulfonic acid)|-1-(?:thi|sel)one)?|methylene)$')
 
 
 def one_carbon_spelling(name):
@@ -209,4 +209,4 @@ def one_carbon_spelling(name):
     if not split or not split[0] or split[1] != 'methane' or {locant for locant, _text in split[0]} != {'1'}:
         return name
     return format_prefixes(split[0], omit_locants=True, hierarchical_enclosures=True,
-                           separate_unlocanted=True) + end[0]
+                           separate_unlocanted=True) + end[0].replace('-1-', '')

@@ -11,7 +11,7 @@ from __future__ import annotations
 from .branch_rules import collect_subtree
 from .constants import MULT, ROOTS
 from .bluebook_ionic_acid_methods import _out, _plain
-from .formatting import format_prefixes, prefix_alphabetization_key
+from .formatting import elides_terminal_e, format_prefixes, prefix_alphabetization_key
 from .heteroatom_hydrides import (
     ACID, ALDEHYDE, AMIDE, AMINE, ESTER, KETONE, NITRILE, NONE, OL, Group, _all_groups, _order,
 )
@@ -287,7 +287,7 @@ def _render(mol, Chem, path, groups, cations):
         if multiplier.endswith('a') and word[0] in 'ao':
             multiplier = multiplier[:-1]
         suffix = multiplier + word
-        name += ('' if suffix[0] in 'aeiou' else 'e') + f'-{",".join(map(str, sites))}-{suffix}'
+        name += ('' if elides_terminal_e(suffix) else 'e') + f'-{",".join(map(str, sites))}-{suffix}'
     text = format_prefixes(prefixes, hierarchical_enclosures=True) + '-' if prefixes else ''
     numbered = sorted((int(w) for w, _ in prefixes if w.isdigit()))
     cited = [(int(w) if w.isdigit() else 0) for w, t in sorted(

@@ -386,6 +386,24 @@ FAMILIES = {
 }
 
 
+FAMILIES |= {
+    "alcohols-of-methane-beside-charged-groups": (
+        "OCc1ccccc1[N+](=O)[O-]", "OC(c1ccccc1)c1ccccc1[N+](=O)[O-]", "O[C@H](c1ccccc1)c1ccc([N+](=O)[O-])cc1",
+        "OCc1cn(nn1)c1ccc([N+](=O)[O-])cc1", "OCc1ccc(N=[N+]=[N-])cc1", "SCc1ccccc1[N+](=O)[O-]", "OC(O)c1ccccc1[N+](=O)[O-]"),
+    "several-phosphate-diester-anions": (
+        "CCOP(=O)([O-])OCCCOP(=O)([O-])OCCC", "CC(=O)NCCOP(=O)([O-])OC1CCCCC1OC1C[C@H](CCOP(=O)([O-])OCC)CCC1",
+        "O=C(O)C1CCCCC1OP([O-])(=O)OC1C[C@H](COP(=O)([O-])OCC)CCC1", "CCOP(=O)([O-])OC1CCCCC1C[C@H](C)COP(=O)([O-])OCC",
+        "CC(O)C(O)C(=O)NC(COP(=O)([O-])OC1CCCCC1OC1O[C@H](COP(=O)([O-])OC2CCCCC2)CCC1)C(O)C(O)CCC",
+        "CCOP(=O)([O-])Oc1ccc(C(=O)[O-])cc1", "CC(=O)NCCOP(=O)([O-])OCCOP(=O)([O-])OCC"),
+    "trivial-ring-words-in-prefixes": (
+        "O=C(O)COc1ccc2conc2c1", "O=C(O)Cc1ccc2cscc2c1", "CC1(C)C2CCC(COCC(=O)O)C1C2",
+        "O=C(O)CCC1CC2CCC1(C)C2(C)C", "O=C(O)COC1CN2CCC1CC2"),
+    "large-heteromonocycles-in-fused-systems": (
+        "O=C1NCC(=O)OCCNC(=O)CC(=O)N2CCCC2C(=O)NCC(=O)N2CCCC12", "O=C1NCC(=O)OCCNC(=O)CC(=O)N2CCCC2C(=O)NCC(=O)N2CCCCC12",
+        "O=C(O)c1ccc2c(c1)[Se]c1ccccc1[Se]2", "O=C(O)COc1ccc2c(c1)[Se]c1ccccc1[Se]2"),
+}
+
+
 @pytest.mark.parametrize("ring", RINGS)
 def test_suffix_on_ring_carbon_round_trips(naming, assert_graphs, ring):
     structures = tuple(group + ring for group in ON_CARBON)
@@ -419,6 +437,7 @@ def test_azole_arm_round_trips(naming, assert_graphs, azole):
 # These families need parents that only full mode constructs.
 FULL_ONLY = {"multiplied-noncarbon-esters", "branched-ylidene-chains", "linked-amidines", "spiro-on-bridged-fused-systems",
              "acylimino-groups-beside-ring-acids", "oxyl-radicals-of-configured-or-ring-nitrogen-parents",
+             "several-phosphate-diester-anions", "trivial-ring-words-in-prefixes", "large-heteromonocycles-in-fused-systems",
              "sulfate-monoester-anions-before-acids", "rings-with-only-a-von-baeyer-name"}
 
 
@@ -589,6 +608,23 @@ def test_composite_locants_are_compared_as_numbers():
     assert sorted(reversed(locants), key=key) == locants
 
 
+def test_composite_locants_with_a_letter_have_a_place():
+    """P-14.3.5: 1^5a follows 1^5 and precedes 1^8."""
+    from nispo.locant_order import writing_locant_key
+    from nispo.parent_selection import locant_key
+    locants = ["1^3", "1^5", "1^5a", "1^8", "1^11a", "5^6"]
+    for key in (writing_locant_key, locant_key):
+        assert sorted(reversed(locants), key=key) == locants
+
+
+@pytest.mark.parametrize("ending, elided", (
+    ("one", True), ("amide", True), ("diol", False), ("octol", False), ("undecol", False), ("icosol", False)))
+def test_terminal_e_goes_before_a_vowel_of_the_suffix_only(ending, elided):
+    # P-16.7.1(a); the multiplied suffix is no exception.
+    from nispo.formatting import elides_terminal_e
+    assert elides_terminal_e(ending) is elided
+
+
 def test_equal_amplificants_take_the_multiplier_that_cannot_be_misread():
     # P-26.2.3.2: 'dioxana' is the amplificant from dioxane.
     from nispo.phane_frames import _multiplied
@@ -671,3 +707,45 @@ def test_branched_heterochain_is_the_parent_acid(naming):
     for name in naming.names(("NCC(=O)NCC(=O)NCC(=O)NCC(=O)NCC(=O)O", "CCOC(=O)CNC(=O)CNC(=O)CNC(=O)CNC(C)=O",
                               "CC(=O)NC(CCCCNC(=O)CCCCNC(=O)CCCNC(=O)CCNC(C)=O)C(=O)O")):
         assert name and "aza" not in name
+
+
+@pytest.mark.full_only
+def test_sole_alcohol_of_methane_has_no_locant(naming):
+    """P-14.3.4.2(a): a charged group elsewhere changes nothing."""
+    for name in naming.names(FAMILIES["alcohols-of-methane-beside-charged-groups"][:5]):
+        assert name.endswith("methanol") and not name.startswith(("1-", "(R)-1-", "(S)-1-")), name
+
+
+@pytest.mark.full_only
+def test_prefixes_use_no_trivial_ring_word(naming):
+    """P-23.2, Table 2.8: only the names of the book."""
+    for name in naming.names(FAMILIES["trivial-ring-words-in-prefixes"]):
+        assert name and not re.search("nor[bcp]|anthranil|isobenzo|bornan|quinuclid|prism", name), name
+
+
+@pytest.mark.full_only
+def test_anionic_esters_are_named_as_esters(naming):
+    """P-41, P-72.6.2: the anion is the parent and -O(-) is oxido."""
+    names = naming.names(FAMILIES["several-phosphate-diester-anions"])
+    assert all(name.endswith("yl phosphate") for name in names[:5])
+    assert not any("oxidanidyl" in name for name in names)
+    chain, = naming.names(("CC(=O)NCCSC(=O)CNC(=O)COP(=O)([O-])OP(=O)([O-])OCC1OC(O)CC1OP(=O)([O-])[O-]",))
+    assert "(phosphonatooxy)" in chain and "dioxido" in chain, chain
+
+
+@pytest.mark.full_only
+def test_phane_numbering_and_citation(naming):
+    """P-14.4(j): R before S; P-26.2.2.3: a ring with 'a' prefixes is cited as its carbocycle; P-14.3.5."""
+    lignan, peptide = naming.names((
+        "OC1CCOC(Oc2ccc(cc2)[C@H]2OC[C@@H]3[C@@H]2CO[C@H]3c2ccc(OC3CC(O)CCO3)cc2)C1",
+        "O=C1CNC(=O)CNC(=O)CNC(=O)CNC(=O)C(Cc2ccc(O)cc2)NC(=O)C(Cc2cn(CC3CO3)c3ccccc23)NC(=O)CN1"))
+    assert re.search(r"\^1R,\d\^3aR,\d\^4S,\d\^6aS\)", lignan), lignan
+    assert peptide.index("oxirana") < peptide.index("cyclohenicosana") < peptide.index("benzena"), peptide
+
+
+@pytest.mark.full_only
+def test_porphyrin_ions_take_the_name_and_numbering_of_the_table(naming):
+    """Table 10.1, P-31.1.4: the anions stand at 21 and 23 and the prefixes have the lowest locants."""
+    for name in naming.names(("Cc1cc2cc3ccc(cc4ccc(cc5ccc(cc1n2)[n-]5)n4)[n-]3", "Clc1c2ccc([n-]2)cc2ccc(n2)cc2ccc([n-]2)cc2ccc1n2",
+                              "Cc1c(CC)c2cc3nc(cc4[n-]c(cc5nc(cc1[n-]2)C(C)=C5CC)c(CC)c4C)C(C)=C3CC")):
+        assert name.endswith("porphyrin-21,23-diide"), name

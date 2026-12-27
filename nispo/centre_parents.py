@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .formatting import _simple_locant_yl_prefix, prefix_alphabetization_key
+from .formatting import _simple_locant_yl_prefix, elides_terminal_e, prefix_alphabetization_key
 
 RULE = 'P-70.3/P-71.5/P-72.6/P-73.6'
 MAX_ATOMS = 60
@@ -1668,7 +1668,7 @@ class Namer:
                 unit = f'{_BIS[count]}(ylium)'
             else:
                 unit = _COUNT[count] + word
-            if text.endswith('e') and unit[0] in 'aeiouy':
+            if text.endswith('e') and elides_terminal_e(unit):
                 text = text[:-1]
             if omit:
                 text += unit
@@ -1708,7 +1708,7 @@ class Namer:
         if (kind == 'olate' and text == 'propane' and where == ['2']
                 and prefixes == [('2', 'methyl')]):
             return 'tert-butoxide'
-        if text.endswith('e') and unit[0] in 'aeiouy':
+        if text.endswith('e') and elides_terminal_e(unit):
             text = text[:-1]
         if size == 1 and not total and count == 1 or plain and (size < 3 and skeleton.kind == 'chain'
                       or skeleton.kind == 'ring' and skeleton.contraction):

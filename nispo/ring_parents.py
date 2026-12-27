@@ -382,6 +382,12 @@ def nitro_charge(atom):
     return len(around) == 3 and around[0][:2] == (6, 0) and around[1:] == [(8, -1, True), (8, 0, True)]
 
 
+def _phosphate_oxido_atom(atom):
+    """The O(-) of a phosphate that an arm carries (P-72.6.2)."""
+    return (atom.GetAtomicNum() == 8 and atom.GetFormalCharge() == -1 and atom.GetDegree() == 1
+            and atom.GetNeighbors()[0].GetAtomicNum() == 15 and not atom.GetNeighbors()[0].GetFormalCharge())
+
+
 def _oxido_atom(atom):
     """The oxygen atom of an oxido group on carbon (P-72.6.2), an ordinary prefix of a ring."""
     return (atom.GetAtomicNum() == 8 and atom.GetFormalCharge() == -1 and atom.GetDegree() == 1
@@ -1206,6 +1212,7 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort
 
     atoms = frozenset(collect_subtree(mol, root, blocked))
     if blocked in atoms or any(atom.GetFormalCharge() and not nitro_charge(atom) and not _oxido_atom(atom)
+                               and not (last_resort and _phosphate_oxido_atom(atom))
                                for atom in map(mol.GetAtomWithIdx, atoms)):
         return '', frozenset()
     components = tuple(row for row in ring_components(mol) if row[0] <= atoms)

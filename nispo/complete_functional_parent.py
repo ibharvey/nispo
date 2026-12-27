@@ -2611,7 +2611,9 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
         from .formatting import attach_suffix, multiplied_suffix
 
         suffix = "one" if kind == "ketone" else "ol"
-        ending = attach_suffix(parent, multiplied_suffix(count, suffix), sorted(locants))
+        # P-14.3.4.2(a): methanol, one carbon atom has no locant.
+        ending = attach_suffix(parent, multiplied_suffix(count, suffix),
+                               () if kind == "alcohol" and parent == "methane" else sorted(locants))
     else:
         ending = _suffix_parent(
             parent,

@@ -848,7 +848,9 @@ class NamingEngine:
             if not name and not depth:
                 from .senior_inorganic_esters import senior_ester_name
                 from .senior_class_repairs import senior_class_name
+                from .senior_ion_parents import anionic_diester_name
                 name = (senior_ester_name(recovery_graph, self._Chem, name)
+                        or anionic_diester_name(recovery_graph, self._Chem, name)
                         or senior_class_name(recovery_graph, self._Chem, name))
             if depth and name.endswith(' acid') and self._Chem.GetFormalCharge(mol) == -1:
                 from .senior_inorganic_esters import senior_ester_name
@@ -1083,11 +1085,12 @@ class NamingEngine:
                                            ylidene_cyanamide_name, zwitterion_acid_name)
         from .polyol_ester_words import senior_polyester_name
         from .senior_inorganic_esters import senior_ester_name
-        from .senior_ion_parents import anionic_phosphate_name, guanidinium_name
+        from .senior_ion_parents import anionic_diester_name, anionic_phosphate_name, guanidinium_name
         from .group_count_parents import (assembly_ester_name, configured_ring_name, equal_alkanone_name,
                                            group_count_name)
         repaired = (senior_ester_name(mol, self._Chem, name)
                     or anionic_phosphate_name(mol, self._Chem, name)
+                    or anionic_diester_name(mol, self._Chem, name)
                     or guanidinium_name(mol, self._Chem, name)
                     or group_count_name(mol, self._Chem, name)
                     or configured_ring_name(mol, self._Chem, name)

@@ -447,6 +447,8 @@ def _reference_states(numbers, edges, allow_tetravalent_carbon=False, saturated_
 
 def _monocyclic_skeletons(mol, ring):
     ordered = tuple(ring)
+    if len(ordered) > 10:
+        return  # P-22.2.2.1.1: Hantzsch-Widman names reach ten ring atoms.
     anchor = next(
         (element for element in _ELEMENTS
          if any(mol.GetAtomWithIdx(i).GetAtomicNum() == element for i in ordered)),

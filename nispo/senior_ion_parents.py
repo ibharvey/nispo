@@ -92,6 +92,43 @@ def _ion_arm(mol, Chem, root, link):
     return '' if 'onia' in text or any(word in text for word in words) else text
 
 
+_DIESTER_ANION = '[#6;!$([CX3]=[O,S,N])][OX2;!R][PX4;!R](=[OX1])([OX1-])[OX2;!R][#6;!$([CX3]=[O,S,N])]'
+_PHOSPHA_CHAIN = re.compile(r'(?:di|tri|tetra)phospha[a-z]*(?:-[\d,]+-[a-z]+)*$')
+
+
+def anionic_diester_name(mol, Chem, name):
+    """One of several like diester anions as the parent of a name that cites them all as prefixes, or ''.
+
+    P-41 (class 4) and P-72.6: the parent is an anion, never the hydride. Of like
+    esters the name is the first in alphabetical order (P-45.5). A chain with the
+    phosphorus atoms in it keeps its skeletal replacement name (P-51.4).
+    """
+    from .acid_class_seniority import _nitro_charges
+    from .class_followups import _matches
+    from .formatting import enclose_name_unit, prefix_alphabetization_key
+    from .prefix_presentation import normalize_enclosing_marks, preferred_prefix_presentation
+    from .senior_inorganic_esters import _arm
+
+    if ' ' in name or _PHOSPHA_CHAIN.search(name) or name and 'phosph' not in name or not _supported(mol, Chem):
+        return ''
+    rows = {row[2]: row for row in _matches(mol, _DIESTER_ANION)}
+    charged = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - _nitro_charges(mol)
+    if len(rows) < 2 or charged != {row[4] for row in rows.values()} or len(rows) != sum(
+            a.GetAtomicNum() == 15 for a in mol.GetAtoms()):
+        return ''
+    names = []
+    for row in rows.values():
+        arms = [_arm(mol, Chem, row[0], row[1]), _arm(mol, Chem, row[6], row[5])]
+        if not all(arms):
+            continue
+        arms = [preferred_prefix_presentation(arm) for arm in arms]
+        arms.sort(key=prefix_alphabetization_key)
+        text = ('di' + arms[0] if arms[0].isalpha() else 'bis' + enclose_name_unit(arms[0])) \
+            if arms[0] == arms[1] else ' '.join(arms)
+        names.append((prefix_alphabetization_key(arms[0]), prefix_alphabetization_key(arms[1]), text))
+    return normalize_enclosing_marks(min(names)[2] + ' phosphate') if names else ''
+
+
 def anionic_phosphate_name(mol, Chem, name):
     """An ionized phosphate, diphosphate or triphosphate ester as the parent anion, or ''.
 

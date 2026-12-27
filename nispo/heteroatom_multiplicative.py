@@ -15,7 +15,7 @@ from .bluebook_ionic_acid_methods import _out, _plain
 from .branch_rules import collect_subtree
 from .configuration_census import configuration_cited
 from .constants import MULT, ROOTS
-from .formatting import enclose_name_unit, format_prefixes, prefix_alphabetization_key
+from .formatting import elides_terminal_e, enclose_name_unit, format_prefixes, prefix_alphabetization_key
 from .heteroatom_hydrides import (
     ACID, ALDEHYDE, AMIDE, AMINE, HYDRAZIDE, KETONE, NITRILE, OL, SULFINIC, SULFONIC, _ALLOWED,
     _CHALCOGENS, _ORDER, _STEM, _VALENCE, Group, _all_groups, _carbonyls, _foreign_acid, _order,
@@ -505,7 +505,7 @@ def _suffixed(stem, sites, word):
     if multiplier.endswith('a') and word[0] in 'ao':
         multiplier = multiplier[:-1]
     word = multiplier + word
-    return f'{stem[:-1] if word[0] in "aeiou" else stem}-{",".join(map(str, sites))}-{word}'
+    return f'{stem[:-1] if elides_terminal_e(word) else stem}-{",".join(map(str, sites))}-{word}'
 
 
 def _ring_options(mol, core, groups):

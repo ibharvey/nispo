@@ -479,6 +479,10 @@ def _locant_text_key(text):
     if match:
         # P-14.3.2: primed locants of the same base precede superscripts.
         return (1, int(match[1]), match[2], 2**31, int(match[3]))
+    match = re.fullmatch(r"(\d+)\^(\d+)(\'*)([a-z]*)(\'*)", text)
+    if match:
+        # P-26.4.3: a fusion atom of an amplificant, 1^5a after 1^5 and before 1^6.
+        return (1, int(match[1]), '', 2**31, int(match[2]), match[4], len(match[3]) + len(match[5]))
     match = re.fullmatch(r"(\d+)([a-z]*)(\'*)", text)
     if match:
         return (1, int(match[1]), match[2], len(match[3]))

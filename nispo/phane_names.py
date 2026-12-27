@@ -707,12 +707,12 @@ def _best_for_skeleton(graph, order, cyclic, Chem, special=None, branches=None, 
             if best is None or full < best[0]:
                 best = (full,) + row[1:]
     if best is not None and suffix:
-        from .formatting import multiplied_suffix
+        from .formatting import elides_terminal_e, multiplied_suffix
         parent, locants = best[1]
         word = multiplied_suffix(len(locants), kind)
         if not word:
             return None
-        stem = parent[:-1] if word[0] in "aeiouy" else parent
+        stem = parent[:-1] if elides_terminal_e(word) else parent
         best = (best[0], stem + "-" + ",".join(locants) + "-" + word) + best[2:]
     return best
 
