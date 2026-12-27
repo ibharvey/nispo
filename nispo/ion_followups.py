@@ -151,7 +151,7 @@ def imide_ions(mol, Chem, _n):
 
 
 def labelled_diazene(mol, Chem, _n):
-    """P-82.2: a diazene with 15N on its azo group; the first-cited group takes N-1 (P-31.1.4.3.4)."""
+    """P-82.2: a diazene with 15N on its azo group; the first-cited group takes N-1 (P-14.4)."""
     c = _tools()
     labels = [a for a in mol.GetAtoms() if a.GetIsotope()]
     if not labels or any(a.GetAtomicNum() != 7 for a in labels):
@@ -194,7 +194,7 @@ def labelled_diazene(mol, Chem, _n):
 
 
 def _imide_text(mol, Chem, n):
-    """The ring, with its oxo groups as prefixes and the added hydrogen of P-31.1.4.3.4."""
+    """The ring, with its oxo groups as prefixes and the added hydrogen of P-14.7.2."""
     row = imide_ions(mol, Chem, n)
     if not row:
         return ''

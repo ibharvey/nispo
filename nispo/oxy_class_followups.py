@@ -476,7 +476,7 @@ def cyanide_beside_isocyanate(mol, Chem, _n):
     ending = re.search(r' iso(?:thio)?cyanate$', name)
     if not ending or name.count(free[0][1]) != 1 or name.count(' ') != 1:
         return ''
-    name = re.sub(r'^2-(\([^()]*\))acetyl(?= iso)', r'\1acetyl', name)     # P-31.1.4.2.4
+    name = re.sub(r'^2-(\([^()]*\))acetyl(?= iso)', r'\1acetyl', name)     # P-14.3.4
     return name.replace(free[0][1], word)
 
 

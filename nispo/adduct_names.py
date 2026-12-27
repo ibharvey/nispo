@@ -1,4 +1,4 @@
-"""P-14.8, P-13.3.3.3: names of adducts and of carbon monoxide.
+"""P-14.8, P-13.3.3: names of adducts and of carbon monoxide.
 
 The component names are joined by em dashes, in the order of increasing
 number and then of the seniority of classes, and are followed by the ratio.

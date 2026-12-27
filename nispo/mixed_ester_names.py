@@ -197,7 +197,7 @@ def carbamic_decision(mol, Chem):
         return None
     prefixes = match.group(1)
     if prefixes.startswith('N'):
-        # The nitrogen atom is the only site, so it needs no locant (P-31.1.4.2.1).
+        # The nitrogen atom is the only site, so it needs no locant (P-14.3.4).
         split = split_prefixes(prefixes + 'carbamate')
         if split is None or split[1] != 'carbamate' or any(where != 'N' for where, _ in split[0]):
             return None
@@ -270,7 +270,7 @@ def carbamic_ester_decision(mol, Chem):
         return None
     organyl, prefixes = match.groups()
     if prefixes.startswith('N'):
-        # The nitrogen atom is the only site, so alike groups need no locant (P-31.1.4.2.1).
+        # The nitrogen atom is the only site, so alike groups need no locant (P-14.3.4).
         split = split_prefixes(prefixes + 'carbamate')
         if split is None or split[1] != 'carbamate' or any(where != 'N' for where, _ in split[0]):
             return None

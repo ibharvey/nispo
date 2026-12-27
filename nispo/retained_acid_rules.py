@@ -442,7 +442,7 @@ def _retained_prefix_nature(mol, Chem, root, atoms, text, host, inventory,
         return None
 
     if not internal and len(atoms) == 1 and atom.GetTotalNumHs() == 1 and text == "hydroxy":
-        return "simple", ("P-61.1.1", "P-16.5.1.3.2"), text
+        return "simple", ("P-61.1", "P-16.5.1.3.2"), text
     if len(internal) != 1:
         return None
     attachment = internal[0]

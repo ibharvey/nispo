@@ -2564,7 +2564,7 @@ def acidic_carbon_peroxyanhydride(mol, Chem):
         choices.append(join_prefix_parent(format_prefixes(prefixes, hierarchical_enclosures=True), parent))
     if len(set(choices)) != 1:
         return None
-    return _decision(mol, choices[0], acid_centers, 'P-65.7.8.1/P-63.3.1/P-41')
+    return _decision(mol, choices[0], acid_centers, 'P-65.7.8/P-63.3.1/P-41')
 
 
 def acidic_noncarbon_peroxyanhydride(mol, Chem):
@@ -2640,7 +2640,7 @@ def acidic_noncarbon_peroxyanhydride(mol, Chem):
         text = enclose_name_unit(word)
         parent = 'phosphonic acid' if center.GetAtomicNum() == 15 else 'boronic acid'
     return _decision(mol, text + parent, (center.GetIdx(),),
-                     'P-67.3.1/P-65.7.8.1/P-41')
+                     'P-67.3.1/P-65.7.8/P-41')
 
 
 def carbon_acid_sulfur_peroxyanhydride(mol, Chem):
@@ -2718,7 +2718,7 @@ def carbon_acid_sulfur_peroxyanhydride(mol, Chem):
             return None
         rows = [(locant, prefix if word == 'fluoro' else word) for locant, word in rows]
         name = join_prefix_parent(format_prefixes(rows, hierarchical_enclosures=True), parent)
-    return _decision(mol, name, (acids[0].GetIdx(),), 'P-65.7.8.1/P-67.1.4.4/P-41')
+    return _decision(mol, name, (acids[0].GetIdx(),), 'P-65.7.8/P-67.1.4.4/P-41')
 
 
 def substituted_anilic_acid(mol, Chem):

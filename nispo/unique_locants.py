@@ -18,7 +18,7 @@ _LOCANTED_ETHYNYL = re.compile(r"((?<![,\d])\d+[a-z]?['\u2032]*-|(?<=\d-)(?:di|t
 _ANILINO = re.compile(r"\[\(((?:\d+(?:,\d+)*-[a-z]+-?)+)phenyl\)amino\]")
 _ETHYNYL = re.compile(r"(?<!m)eth-1-yn-1-yl(?!id)")
 # A substituent joins the short chain directly; 3a- and tert- are not substituents.
-# P-31.1.1.2.2.1: ethanol without a locant is only the unsubstituted parent.
+# P-14.3.4.2: ethanol without a locant is only the unsubstituted parent.
 _ETHANOL = re.compile(r"(?<=[a-ln-z)\]}])ethanol$")
 _LOOSE = re.compile(r"(?<=[a-z)\]}])(?<!\d[a-z])(?<!tert)(?<!sec)(?<!cis)(?<!trans)-(?=eth[ey]nyl(?!id))")
 _DISUBSTITUTED = re.compile(r"(?<![^ (\[{])1,2-(?=di[a-z]+ethyne(?![a-z-]))")

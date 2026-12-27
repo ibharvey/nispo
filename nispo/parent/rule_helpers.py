@@ -2383,7 +2383,7 @@ def _p41_key(key):
     from ..principal_class_gate import HYDRIDE, name_suffix_class
     name = key[-1] if key and isinstance(key[-1], str) else ""
     cls = name_suffix_class(name) or (HYDRIDE, 0)
-    # P-31.1.4.2.4: then lowest locants for the suffix itself.
+    # P-14.4: then lowest locants for the suffix itself.
     match = re.search(r"-(\d+[a-z]?(?:,\d+[a-z]?)*)-[a-z()]+(?: acid)?$", name)
     suffix_locants = (tuple(int(re.match(r"\d+", loc).group()) for loc in match.group(1).split(","))
                       if match and cls[0] != HYDRIDE else ())
@@ -2841,7 +2841,7 @@ def _drop_redundant_intrinsic_single_ring_charge_locant(mol, seq: Sequence[int],
             for parent in ("thiopyrylium", "thiopyranium", "thiophenium"):
                 name = name.replace(f"{parent}-{locant}-ium", parent)
     # A prefix joins a retained pyrylium-type parent without a hyphen
-    # (P-16.1.4).
+    # (P-16.1).
     name = re.sub(r"(?<=[a-z\)\]])-((?:thio|seleno)?pyrylium)$", r"\1", name)
     return name
 
@@ -4489,7 +4489,7 @@ def _supports_single_ring_functional_suffix_parent(parent_name: str) -> bool:
     if parent_name.endswith(("ium", "ide")):
         return True
     if re.fullmatch(r"cyclo[a-z]+ane", parent_name):
-        # Saturated monocarbocycles take any principal suffix (P-31.1.4.2.4).
+        # Saturated monocarbocycles take any principal suffix (P-31.1.3.1).
         return True
     return any(
         stem in parent_name

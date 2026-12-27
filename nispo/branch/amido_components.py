@@ -192,7 +192,7 @@ def _chain_amido_on_path(mol, Chem, path, nitrogen, oxo, scope, n_organyl):
     if len(path) == 1:
         return ("formamido", frozenset()) if not prefixes else None
     if len(path) == 2:
-        # P-31.1.4.2.4: acetamide has two substitutable atoms, so locant 2 is
+        # P-14.3.4.6: acetamide has two substitutable atoms, so locant 2 is
         # cited; no substitution on its carbonyl carbon is admitted here.
         if any(loc not in {"2", "N"} for loc, _ in prefixes):
             return None

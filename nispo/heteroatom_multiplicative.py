@@ -451,7 +451,7 @@ def _unit_name(mol, Chem, core, groups, link, pendants):
     single = len(core) == 1 and all(w != 'N' for w, _ in prefixes)
     if link is None and not single:
         single = _one_place(mol, core, groups, name) and all(w != 'N' for w, _ in prefixes)
-    # P-31.1.4.3.4: one group in every free position of a hydride unit needs no locants.
+    # P-14.3.4.5: one group in every free position of a hydride unit needs no locants.
     full = (link is not None and not groups and len(core) > 1 and len({t for _, t in prefixes}) == 1
             and len(prefixes) > 1 and not any(mol.GetAtomWithIdx(i).GetTotalNumHs() for i in core))
     text = ''
@@ -461,13 +461,13 @@ def _unit_name(mol, Chem, core, groups, link, pendants):
         text += '-' if name[0].isdigit() else ''
     if link is None:
         if not prefixes and len(groups) == 1 and (first.IsInRing() or len(core) < 3):
-            name = name.replace('-1-', '')      # P-31.1.4.3.4
+            name = name.replace('-1-', '')      # P-14.3.4
         return '', text + name, bool(prefixes), basic
     return '' if single and not groups else locants.get(link[0], 'N'), text + name, bool(prefixes), basic
 
 
 def _place(locant):
-    return 0 if locant == 'N' else int(locant)          # P-31.1.4.3.4
+    return 0 if locant == 'N' else int(locant)          # P-14.4
 
 
 def _one_place(mol, core, groups, name):

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from .molecule_iteration import iter_atoms, iter_bonds
 
 RULES = ("P-82.2.1", "P-82.2.4", "P-82.3.1", "P-82.3.2", "P-82.6.4",
-         "P-65.1.1.1.2", "P-65.1.2.1")
+         "P-65.1.1", "P-65.1.2.1")
 
 
 @dataclass(frozen=True, slots=True)

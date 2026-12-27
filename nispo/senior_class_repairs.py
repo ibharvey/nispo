@@ -390,7 +390,7 @@ _BIS = {'di': 'bis', 'tri': 'tris', 'tetra': 'tetrakis'}
 
 
 def ylidene_on_nitrogen(mol, Chem, carbon, nitrogen):
-    """P-31.1.4.2.4 and P-93.4.2.1: the ylidene prefix, with its descriptor, of C in C=N, or ''."""
+    """P-61.2.2 and P-93.4.2.1: the ylidene prefix, with its descriptor, of C in C=N, or ''."""
     from .branch.hetero_atoms import _imine_carbon_ylidene
     from .parent_rules import _with_ylidene_descriptor
     from .ring_parents import ring_branch_prefix

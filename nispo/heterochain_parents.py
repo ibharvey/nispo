@@ -17,7 +17,7 @@ from .heteroatom_hydrides import (
 )
 from .heteroatom_prefixes import branch_prefix
 
-RULE = 'P-51.4/P-31.1.4.2.4/P-44.3'
+RULE = 'P-51.4/P-14.4/P-44.3'
 _A = {8: 'oxa', 16: 'thia', 34: 'selena', 52: 'tellura', 7: 'aza', 15: 'phospha', 33: 'arsa',
       51: 'stiba', 83: 'bisma', 14: 'sila', 32: 'germa', 50: 'stanna', 82: 'plumba', 5: 'bora'}
 _RANK = tuple(_A)

@@ -205,7 +205,7 @@ def _ring_numbering_terms(locs, edges, perimeter, fixed_key, indicated,
     record; no parent vocabulary, prefix, annotation or name is cached here.
     `accommodated` holds the suffix sites whose bonds need indicated hydrogen,
     or None when every site does.
-    Any other site leaves P-31.1.4.2.4 to give that hydrogen low locants.
+    Any other site leaves P-14.4 to give that hydrogen low locants.
     """
     leading = tuple(sorted((locs[j] for j in indicated), key=locant_key))
     suffix_locs = tuple(sorted(site_locs, key=locant_key))

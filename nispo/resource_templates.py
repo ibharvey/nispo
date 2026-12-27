@@ -2493,7 +2493,7 @@ def build_retained_parent_templates(
     return tuple(templates)
 
 
-# P-31.1.4.2.4: these take dihydro names of the mancude ring; the retained words
+# P-31.2: these take dihydro names of the mancude ring; the retained words
 # state neither the double bond's place nor the hydrogen on nitrogen.
 _RETIRED_PARTIAL_RINGS = frozenset({"pyrrolin", "imidazolin", "pyrazolin"})
 

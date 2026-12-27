@@ -165,7 +165,7 @@ def _numbered(mol, chosen, atoms, locants):
             words.append((tuple(rows), ':'.join(','.join(pair) for pair in rows) + '-' + multiple + word))
         else:
             complete, number = dict(mapping), highest
-            # P-25.4.3.1.2: bridge atoms follow from the highest bridgehead.
+            # P-25.4.4: bridge atoms follow from the highest bridgehead.
             for _heads, run in sorted(oriented, reverse=True):
                 for atom in run:
                     number += 1

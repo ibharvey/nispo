@@ -495,7 +495,7 @@ def may_hold_replacement_chain(mol):
 def numbered_substituent_path(mol, path):
     """Direction in which a carbon-rooted 'a' prefix is numbered.
 
-    P-31.1.4.2.4 fixes the heteroatom locants of an 'a' chain before the free
+    P-14.4 fixes the heteroatom locants of an 'a' chain before the free
     valence, so the chain may be numbered towards its attachment point. A
     carbon chain is numbered from the attachment point.
     """

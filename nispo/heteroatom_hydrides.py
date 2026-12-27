@@ -526,7 +526,7 @@ def _spell(mol, Chem, path, locants, word, enes, groups):
     chalcogen = mol.GetAtomWithIdx(path[0]).GetAtomicNum() in _CHALCOGENS
     on_chain = [p for p in prefixes if p[0][0] != 'N']
     on_nitrogen = [p for p in prefixes if p[0][0] == 'N']
-    # P-31.1.4.3.4: no locants where one position only can be meant.
+    # P-14.3.4: no locants where one position only can be meant.
     single_way = (size == 1 or chalcogen or size == 2 and enes
                   or not on_chain and count == 1 and (size == 2 or size == 3 and mol.GetAtomWithIdx(
                       path[1]).GetAtomicNum() in _CHALCOGENS)

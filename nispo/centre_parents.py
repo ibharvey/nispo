@@ -1166,7 +1166,7 @@ class Namer:
             return 2 * _matching(rest) == len(rest)
         sites = {i for i in demanding if self._loses_hydrogen(i, root)}
         if indicated == 1:
-            # P-31.1.4.2.4: indicated hydrogen has the lowest locant, also where
+            # P-14.7.1: indicated hydrogen has the lowest locant, also where
             # another saturated atom loses hydrogen: 2,3-dihydro-1H-inden-2-ide.
             # The other atoms are cited as hydro pairs.
             if len(sites) > 1:
@@ -1549,7 +1549,7 @@ class Namer:
                -len(prefixes), _set_key(w for w, _ in prefixes),
                tuple(_loc_key(w) for w, _ in sorted(
                    prefixes, key=lambda p: (prefix_alphabetization_key(p[1]), _loc_key(p[0])))),
-               # P-31.1.4.3.4: lowest locants for R, r and Z.
+               # P-14.4: lowest locants for R, r and Z.
                _set_key(w for w, d in configuration if d in 'RrZ'),
                # P-45.5: letters are compared before anything else.
                (re.sub('[^a-z]', '', text), text))
@@ -1564,7 +1564,7 @@ class Namer:
                   linked):
         total = sum(len(v) for v in ops.values())
         free = self._substitutable(skeleton, atoms, suffixes, root, prefixes)
-        # P-31.1.4.3.4: no locants when every hydrogen is replaced alike and
+        # P-14.3.4.5: no locants when every hydrogen is replaced alike and
         # the operations do not distinguish the two atoms either.
         uniform = (len({name for _, name in prefixes}) == 1 and free == 0
                    and skeleton.kind == 'chain' and len(skeleton.locants) == 2
@@ -1573,7 +1573,7 @@ class Namer:
         # P-14.3.4.6: the other atom of a two-atom hydride has no hydrogen to replace.
         alone = (len(prefixes) == 1 and not suffixes and not ops['yl'] and skeleton.name == 'hydrazine'
                  and not any(self.hydrogens(i) for i in atoms if skeleton.locants[i] != prefixes[0][0]))
-        # P-31.1.4.3.4: both atoms of the chain carry the only operation.
+        # P-14.3.4.4: both atoms of the chain carry the only operation.
         both = (not prefixes and free == 0 and not suffixes
                               and skeleton.kind == 'chain' and len(skeleton.locants) == 2
                               and [len(set(v)) for v in ops.values() if v] == [2]

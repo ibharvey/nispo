@@ -495,7 +495,7 @@ _CONFIGURATION_ORDER = str.maketrans("ZE", "EZ")
 
 def _configuration_order(name: str) -> str:
     """Let Z sort before E, and r before s, where only the configuration differs
-    (P-31.1.4.3.4). The ring atoms of a trans unit are r and those of a cis unit s."""
+    (P-14.4). The ring atoms of a trans unit are r and those of a cis unit s."""
     if "(cis)-" in name or "(trans)-" in name:
         name = name.replace("(cis)-", "(s)-").replace("(trans)-", "(r)-")
     if "E" not in name and "Z" not in name:
@@ -511,7 +511,7 @@ def _bond_configuration_key(name: str, locants: Sequence[str]) -> tuple:
     """Cite prefixes that differ only in E and Z in the order of their locants.
 
     Z already has the lower locant where the numbering leaves a choice
-    (P-31.1.4.3.4), so Z leads only where both prefixes share one locant.
+    (P-14.4), so Z leads only where both prefixes share one locant.
     """
     letters, italic, internal, order = prefix_alphabetization_key(name)
     return (letters, italic, internal, _BOND_DESCRIPTOR.sub(r"\1", order),
@@ -1285,7 +1285,7 @@ def attach_suffix(parent: str, suffix: str, locants=()) -> str:
     if not parent or not suffix:return ''
     parent = complete_parent_name(parent)
     stem=parent[:-1] if parent.endswith('e') and suffix[0] in 'aeiouy' else parent
-    # P-31.1.4.3.4: the last component of a spiro parent elides inside its bracket.
+    # P-16.7.1: the last component of a spiro parent elides inside its bracket.
     if parent.endswith('e]') and suffix[0] in 'aeiouy' and ('spiro[' in parent or 'spirobi[' in parent):
         stem = parent[:-2] + ']'
     return stem+('-'+','.join(map(str,locants))+'-' if locants else '')+suffix

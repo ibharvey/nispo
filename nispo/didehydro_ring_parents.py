@@ -3,7 +3,7 @@
 A ring with a triple bond is read as its mancude parent after two hydrogen
 atoms have been taken away. The parent rows and numberings are those of the
 ordinary ring skeletons; hydro and didehydro locants are compared together
-(P-31.1.4.2.4) before the detachable prefixes. Monocyclic carbocycles keep
+(P-14.4) before the detachable prefixes. Monocyclic carbocycles keep
 their own rule: only benzene has a mancude name there.
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 from .molecule_iteration import iter_atoms, iter_bonds
 from .naming_methods import MethodDecision
 
-RULE = 'P-31.2.1/P-31.2.4.1/P-31.1.4.2.4'
+RULE = 'P-31.2.1/P-31.2.4.1/P-14.4'
 _MAX_ATOMS = 80
 
 

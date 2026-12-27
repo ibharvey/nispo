@@ -148,7 +148,7 @@ def _opening(name, end):
 
 
 def _located_c2_units(name):
-    """P-31.1.4.2.4: a substituted ethenyl or ethynyl group cites every locant."""
+    """P-14.3.3: a substituted ethenyl or ethynyl group cites every locant."""
     for match in reversed(list(_C2_UNIT.finditer(name))):
         opening = _opening(name, match.end())
         inner = re.sub(r"^\(\d*[EZ](?:,\d*[EZ])*\)-", "", name[opening + 1:match.start()])
@@ -251,12 +251,12 @@ def _tidy(name):
         joined = _ACYL_ON_ATOM.sub(r"(\g<acyl>\g<atom>)", name)
         if joined != name:  # P-16.5.4: one level less, so the outer marks change
             name = normalize_enclosing_marks(joined)
-    if "methane-1,1-di" in name:  # P-31.1.4.2.1: one carbon atom, no locants
+    if "methane-1,1-di" in name:  # P-14.3.4.6: one carbon atom, no locants
         name = re.sub(r"methane-1,1-di(?!yl)", "methanedi", name)
         if name.endswith("methanediamine"):
             name = re.sub(r"(?<=[N'])\^(?:1|\(1\)|\{1\})", "", name)
     match = _SOLE_RING_SUFFIX.search(name)
-    # P-31.1.4.2.1: the locant of the only substituted ring position.
+    # P-14.3.4: the locant of the only substituted ring position.
     if match and not re.search(r"\d", _depth_zero(name[:match.start()].rsplit(" ", 1)[-1]) + match["suffix"]):
         name = name[:match.start()] + match["ring"] + match["suffix"]
     return name

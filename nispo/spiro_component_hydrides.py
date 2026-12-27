@@ -1,6 +1,6 @@
 """P-24.5 spiro parents whose components keep their mancude names.
 
-P-31.1.4.2.4 and P-31.1.4.3.4 cite hydro prefixes and indicated hydrogen in
+P-31.2 and P-14.7.1 cite hydro prefixes and indicated hydrogen in
 front of the complete spiro name, so a component contributes only its bare
 name and locants. The spiro atom needs no indicated hydrogen of its own: its
 two bonds to the other component already take it out of the pi system.

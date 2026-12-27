@@ -261,7 +261,7 @@ def _order(locant):
 
 
 def _add(elements, bonds, fixed, loose, cycles, pair, word, number):
-    """Number the bridge from the higher of its two bridgeheads (P-25.4.3.1.2)."""
+    """Number the bridge from the higher of its two bridgeheads (P-25.4.4)."""
     if word[0][0] == "many":
         _, symbols, slots, places, _ = word[0]
         high = [max((_order(head) for (site, _), head in zip(slots, pair) if site == end), default=(0, ""))

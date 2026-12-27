@@ -308,7 +308,7 @@ class _State:
 
 
 def hydrogen_states(skeleton, unsaturated, demand):
-    """All (indicated, added, hydro) allocations for the mancude atoms (P-31.1.4.2.4, P-31.1.4.3.4).
+    """All (indicated, added, hydro) allocations for the mancude atoms (P-14.7.1, P-14.7.2).
 
     `unsaturated` holds the atoms that keep a double bond inside the parent.
     Suffixes needing hydrogen that the hydride lacks take it with as little
@@ -660,7 +660,7 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
                 if skeleton.mancude != skeleton.atoms or skeleton.bridge or any(
                         skeleton.degree[i] != 2 for i in (a, b)):
                     return (), ''
-                dehydro |= {a, b}  # P-31.1.4.2.4: a mancude double bond less two hydrogen atoms.
+                dehydro |= {a, b}  # P-31.2: a mancude double bond less two hydrogen atoms.
                 unsaturated |= {a, b}
                 continue
             if bond.GetIsAromatic():
@@ -724,12 +724,12 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
     rows = [(frame, located, key) for (frame, located), key in zip(rows, keys)]
     full = [(frame, located, key, state) for frame, located, key in rows for state in states]
     if len(skeleton.links) == 0:
-        # P-31.1.4.3.4: indicated hydrogen serves the suffixes when it can serve all of
+        # P-14.7.2: indicated hydrogen serves the suffixes when it can serve all of
         # them; otherwise it is as low as possible
         # where neither kind is forced onto fusion atoms.
         sites = {site for _, site in chemistry.suffix
                  if site in skeleton.mancude and chemistry.demand[site] >= skeleton.bonding[site] - skeleton.degree[site]}
-        # A bridgehead that is no fusion atom takes it like any other: 1H-1,4-ethanothioxanthene (P-31.1.4.2.4).
+        # A bridgehead that is no fusion atom takes it like any other: 1H-1,4-ethanothioxanthene (P-14.7.1).
         bridged = Counter(i for a, b in skeleton.edges for i, other in ((a, b), (b, a)) if other in skeleton.bridge)
         crowded = {}
         for state in states:
@@ -829,7 +829,7 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=fr
         word = _hydro_word(len(state.hydro))
         if not word:
             return ''
-        # P-31.1.4.2.4: no locants when every position is hydrogenated.
+        # P-14.3.4.5: no locants when every position is hydrogenated.
         pieces.append(word if complete else cite(state.hydro) + '-' + word)
     if state.indicated:
         pieces.append(cite(state.indicated, 'H'))

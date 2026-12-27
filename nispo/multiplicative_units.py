@@ -315,7 +315,7 @@ def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
         match = re.fullmatch(r"(.+?)(?:-(\d+[a-z]?'*))?-?sulfonic acid", name)
         if match is None or 'sulf' in match[1]:
             return None
-        # Double bonds of a cycloalkene are numbered before the joint (P-31.1.4.3.1).
+        # Double bonds of a cycloalkene are numbered before the joint (P-14.4).
         if labels or not re.search(r'cyclo[a-z]+-[\d,]+-[a-z]*(?:ene|yne)$', match[1]):
             rows = split_prefixes(match[1])
             if re.fullmatch(r'1-azacyclo[a-z]+ane', match[1]):
@@ -329,7 +329,7 @@ def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
     if name.startswith(word) and re.fullmatch(r'[a-z ]+', name):
         rest = name[len(word):]
         if rest in {'methanol', 'methanamine', 'methanethiol', 'methaneselenol'}:
-            return rest, '', False  # P-31.1.4.2.1: a mononuclear parent hydride has no locants
+            return rest, '', False  # P-14.3.4.6: a mononuclear parent hydride has no locants
         return (rest, '2', False) if rest in {'acetic acid', 'acetonitrile'} else None
     split = split_prefixes(name)
     if split is None:
@@ -419,7 +419,7 @@ def _chain_word(mol, atoms, central):
         rows = [(number, where[number]) for number in _A if number in where]
         if any(len(places) > 1 and len(places) not in MULT for _n, places in rows):
             return ''
-        # P-31.1.4.2.4: heteroatoms low together, then in the order of the 'a' prefixes, then the unit.
+        # P-22.2.3.2: heteroatoms low together, then in the order of the 'a' prefixes, then the unit.
         options.append((sorted(p for _n, places in rows for p in places), [places for _n, places in rows],
                         not flipped, rows))
     *_key_parts, unflipped, rows = min(options)

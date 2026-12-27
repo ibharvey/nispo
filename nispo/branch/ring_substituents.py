@@ -153,10 +153,10 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
 
     if ('sulfanylidene' in prefix or 'thioxo' in prefix) and 'H-' not in prefix and 'H)' not in prefix and mol.GetAtomWithIdx(
             attachment_idx).GetIsAromatic():
-        # P-31.1.4.3.4: 2-sulfanylidenepyridin-1(2H)-yl cites its added hydrogen.
+        # P-14.7.2: 2-sulfanylidenepyridin-1(2H)-yl cites its added hydrogen.
         prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
     elif _TRIVIAL_FUSED_ARM.search(prefix):
-        # P-64.3, P-31.1.4.2.4: 9,10-dioxo-9,10-dihydroanthracen-2-yl and 9H-fluoren-4-yl.
+        # P-64.3, P-14.7.1: 9,10-dioxo-9,10-dihydroanthracen-2-yl and 9H-fluoren-4-yl.
         prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0] or prefix
     elif _TRIVIAL_BRIDGED_ARM.search(prefix):
         # P-23.7, P-52.2.4.3: quinuclidine and norbornane are general names.
@@ -180,7 +180,7 @@ _HYDROGEN_LOCANT = re.compile(r"[0-9][a-z]?(?:\^[0-9]+)?['′]*H")
 
 
 def _with_stated_hydrogen(mol, root, host, prefix):
-    """Cite the indicated or added hydrogen a mancude ring needs in a prefix (P-31.1.4.2.4, P-31.1.4.3.4).
+    """Cite the indicated or added hydrogen a mancude ring needs in a prefix (P-14.7.1, P-14.7.2).
 
     A ring atom that could share a double bond with a ring neighbour but does not is a hydrogen (or oxo,
     or free valence) position. A saturated or carbocyclic monocycle has its own hydride name and needs none.
@@ -1077,7 +1077,7 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
             prefix = _with_ring_branch_atom_stereo_prefix(mol, nidx, ring_idx, prefix)
             raw_subs.append((ring_idx, prefix))
 
-    # P-31.1.4.2.4: indicated hydrogen takes the low locant before the free
+    # P-14.4: indicated hydrogen takes the low locant before the free
     # valence does, as in 1H-imidazol-4-yl for either drawn tautomer.
     pyrrolic = [i for i in ordered if mol.GetAtomWithIdx(i).GetAtomicNum() == 7
                 and mol.GetAtomWithIdx(i).GetIsAromatic() and not mol.GetAtomWithIdx(i).GetFormalCharge()
@@ -1108,7 +1108,7 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
                 multiple.append(bond_loc)
                 if order == 2:
                     double.append(bond_loc)
-        # P-31.1.4.3.1: after heteroatoms and indicated hydrogen the free
+        # P-14.4: after heteroatoms and indicated hydrogen the free
         # valence takes the low locant, before multiple bonds and prefixes.
         numbering_key = (tuple(pos[i] for i in pyrrolic), loc,
                          tuple(sorted(multiple)), tuple(sorted(double)), tuple(locants))
@@ -1603,7 +1603,7 @@ def _ring_substituent_unsaturated_suffix(
     # is several branches away and therefore cannot number either end.
     match = re.search(r"-([1-9][0-9]*[a-z]?'*)-ylidene$", suffix)
     if match is None and acyclic_methine and re.search(r"cyclo(?!\[)[a-z]+ylidene$", suffix):
-        # The free valence of an unlocanted monocycle is position 1 (P-31.1.4.2.1).
+        # The free valence of an unlocanted monocycle is position 1 (P-14.3.4.2).
         match = re.match("(1)", "1")
     if match is None:
         return ""  # No proved local free-valence locant in this grammar.
@@ -1652,7 +1652,7 @@ def _fused_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) ->
         if preferred.endswith('yl') and 'hydro-' in preferred:
             return preferred
     if _MISSING_HYDROGEN.search(prefix):
-        # P-31.1.4.2.4: 1-ylidene-1H-inden-3-yl keeps the indicated hydrogen of its parent.
+        # P-14.7.1: 1-ylidene-1H-inden-3-yl keeps the indicated hydrogen of its parent.
         from ..component_mapping import _general_branch_stereo_is_cited
         from ..ring_parents import ring_branch_prefix
 

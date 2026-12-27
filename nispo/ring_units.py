@@ -418,7 +418,7 @@ def ring_pi_atoms(mol, core):
 def ring_unit(mol, core):
     """Unit of one ring system in its actual state of hydrogenation.
 
-    Partly hydrogenated heteromonocycles keep their mancude names (P-31.1.4.2.4);
+    Partly hydrogenated heteromonocycles keep their mancude names (P-31.2);
     a partly hydrogenated benzene ring is a cycloalkene.
     """
     rings = len(core.edges) - len(core.atoms) + 1

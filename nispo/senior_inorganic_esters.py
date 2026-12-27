@@ -140,7 +140,7 @@ def _carbamate(mol, Chem, row):
 
 
 def _sulfamic(mol, Chem, row):
-    """P-67.1.2.4.1.1 and P-31.1.4.2.4: C=N-SO2-OH is an ylidene derivative of sulfamic acid."""
+    """P-67.1.2.4.1.1 and P-41: C=N-SO2-OH is an ylidene derivative of sulfamic acid."""
     text = _arm(mol, Chem, row[1], row[2])
     if not text.endswith(('ylidene)amino', 'ylidene]amino', 'ylidene}amino')):
         return ''

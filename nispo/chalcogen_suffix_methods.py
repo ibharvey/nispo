@@ -73,7 +73,7 @@ def _suffixed(name, old, chain, ring):
             return head + hydride + chain
     numbered = re.search(r"an(-\d+-)" + ("amide" if old == "amide" else "oic acid") + "$", name)
     if numbered:
-        # An 'a' chain cites the locant of its suffix (P-31.1.4.2.4).
+        # An 'a' chain cites the locant of its suffix (P-14.3.3).
         return name[:numbered.end(1)] + chain
     for ending, multiplier in ((("diamide", "di"), ("amide", "")) if old == "amide"
                                else (("dioic acid", "di"), ("oic acid", ""))):
@@ -234,7 +234,7 @@ def chalcogen_acid_decision(mol, Chem):
     if not name:
         return None
     if double == 7 and "eimido" in name:
-        # P-31.1.4.1.2: the terminal e is elided before imidic and its analogues.
+        # P-16.7.1: the terminal e is elided before imidic and its analogues.
         name = name.replace("eimido", "imido")
     return _out(mol, name, (carbon.GetIdx(),), "P-65.1.5/P-41", "functional-replacement")
 

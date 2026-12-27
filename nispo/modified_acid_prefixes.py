@@ -614,7 +614,7 @@ def _acyl_acid_name(mol, atoms, root):
 
 
 def _acetic_rows(head):
-    """Prefixes of a substituted acetic acid, whose locant 2 the acid leaves out (P-31.1.4.2.4)."""
+    """Prefixes of a substituted acetic acid, whose locant 2 the acid leaves out (P-14.3.4.6)."""
     rows, at = [], 0
     while at < len(head):
         if head[at] in '([{':
@@ -646,7 +646,7 @@ def _anilino(mol, Chem, atoms, root, arms):
 
 
 def _diazenyl_descriptor(name):
-    """P-31.1.4.3.4: the descriptor of the one N=N bond stands with diazenyl, 4-[(E)-phenyldiazenyl]benzamido."""
+    """P-93.4.2.1: the descriptor of the one N=N bond stands with diazenyl, 4-[(E)-phenyldiazenyl]benzamido."""
     from .prefix_presentation import normalize_enclosing_marks
     found = re.match(r'\([EZ]\)-', name)
     ends = [m.end() for m in re.finditer(r'diazenyl(?=[)\]}])', name)]

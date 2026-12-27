@@ -525,7 +525,7 @@ def _candidate(graph, order, cyclic, choice, branches, Chem, suffix=None):
     hetero_each = tuple(tuple(sorted(pos[node] for node in order if graph.nodes[node][0] == "atom"
                                      and mol.GetAtomWithIdx(graph.nodes[node][1]).GetAtomicNum() == z))
                         for z in _HETERO_ORDER)
-    # P-31.1.4.3.4: detachable prefixes together (primary, then complete
+    # P-14.4: detachable prefixes together (primary, then complete
     # composite locants, P-26.4.3.3), then in order of citation.
     from .formatting import prefix_alphabetization_key
     prefix_locs = []
@@ -534,7 +534,7 @@ def _candidate(graph, order, cyclic, choice, branches, Chem, suffix=None):
         prefix_locs.append((key, shown, text))
     suffix_locs = sorted(_composite(pos, local, host, graph) for host in (suffix or {}).values())
     suffix_key = (tuple(sorted(k[0] for k, _ in suffix_locs)), tuple(k for k, _ in suffix_locs))
-    # P-31.1.4.2.4: hydro prefixes and endings together, then double bonds.
+    # P-14.4: hydro prefixes and endings together, then double bonds.
     doubles, triples = _multiple_bonds(graph, order, cyclic)
     hydro = [_composite(pos, local, atom, graph)[0] for node in unit_nodes
              for atom in graph.units[graph.nodes[node][1]].hydro]

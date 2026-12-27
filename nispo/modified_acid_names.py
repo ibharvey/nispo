@@ -311,7 +311,7 @@ def split_prefixes(name):
         else:
             unit = next((p for p in _PLAIN_PREFIX if name.startswith(p, i)), None)
             if unit is None:
-                # Hydro prefixes stay with the parent they are detached from (P-31.1.4.2.4).
+                # Hydro prefixes stay with the parent they are detached from (P-31.2).
                 return (rows, name[at:]) if count == 1 or name.startswith('hydro', i) else None
             end = i + len(unit)
         rows += [(loc, unit) for loc in locants]
@@ -571,7 +571,7 @@ def _oxamic_as_acetic(mol, Chem, sites, located):
 
 
 def _with_alpha_locants(name):
-    """P-31.1.4.2.4: a substituted acetic acid with the locant 2, for a suffix that needs N locants."""
+    """P-14.3.4.6: a substituted acetic acid with the locant 2, for a suffix that needs N locants."""
     from .senior_class_repairs import _unlocanted
 
     split = _unlocanted(re.sub(r'^amino(?=\(|acetic)', '(amino)', name))

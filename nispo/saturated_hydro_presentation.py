@@ -1,4 +1,4 @@
-"""P-31.1.4.3.4: hydro prefixes of a completely saturated ring system.
+"""P-31.2: hydro prefixes of a completely saturated ring system.
 
 When every position that can be hydrogenated is hydrogenated, the number of
 hydro prefixes alone is unambiguous and their locants are omitted

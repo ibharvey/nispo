@@ -1507,7 +1507,7 @@ def _aromatic_heterocycle_parent(mol, seq: Sequence[int]) -> str:
 
 
 def _lowest_heteroatom_numberings(mol, ordered: Sequence[int]) -> list[tuple[int, ...]]:
-    """P-31.1.4.2.4: low locants for all heteroatoms together, then by element seniority."""
+    """P-22.2.3.2: low locants for all heteroatoms together, then by element seniority."""
     ranks = {idx: replacement_citation_key(REPLACEMENT.get(symbol, "")) for idx in ordered
              if (symbol := mol.GetAtomWithIdx(idx).GetSymbol()) != "C"}
     keyed = []
@@ -1955,7 +1955,7 @@ _REPLACEMENT_RING_PREFIX = re.compile(
 
 
 def _mark_replacement_locants(prefix: str, marked: Sequence[str]) -> str:
-    """P-31.1.4.2.4: lambda follows the heteroatom's own 'a' locant, 1lambda6-thia-2-aza."""
+    """P-22.2.3.2: lambda follows the heteroatom's own 'a' locant, 1lambda6-thia-2-aza."""
     for mark in marked:
         locant, _, bonding = mark.partition("lambda")
         prefix = re.sub(rf"(?<![\da]){locant}(?=[,-])", f"{locant}lambda{bonding}", prefix, count=1)

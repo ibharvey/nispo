@@ -101,7 +101,7 @@ def joined_front(fronts, interchangeable):
         # E and Z units differ as parents; only mirror-image centres are joined.
         if not interchangeable or len({tuple(row for row in rows if row[1] in 'EZ') for rows in fronts}) > 1:
             return None
-        # P-31.1.4.3.4: the lower locants go to the Z and R labels.
+        # P-14.4: the lower locants go to the Z and R labels.
         fronts = sorted(fronts, key=lambda rows: [(_locant_order(loc), _PRIORITY[label]) for loc, label in rows])
     rows = [(loc + "'" * k, label) for k, front in enumerate(fronts) for loc, label in front]
     if not rows:

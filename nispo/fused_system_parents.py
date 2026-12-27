@@ -425,7 +425,7 @@ def _perimeter_of(parent, edges, numbers):
 
 
 def perimeter(parent, edges, size, numbers):
-    """The atoms that P-31.1.4.2.4 and P-58.2 may cite as peripheral."""
+    """The atoms that P-14.7.1 and P-58.2 may cite as peripheral."""
     return _perimeter_of(parent, tuple(edges), tuple(numbers)) if len(numbers) == size else None
 
 

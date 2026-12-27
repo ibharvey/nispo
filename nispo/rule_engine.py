@@ -2677,7 +2677,7 @@ def _principal_citation_candidates_bound(mol, prepared):
 
 
 def _preferred_configured_twin(prepared, selected):
-    """P-31.1.4.3.4: the same name and parent, numbered to give R the low locant."""
+    """P-14.4: the same name and parent, numbered to give R the low locant."""
     from .configured_parent_choice import configuration_twin_key
     from .output_typography import inside_naming
 
@@ -19329,7 +19329,7 @@ def _finalize_candidate_name(
         structured_stereo_applied = True
     elif mononuclear_stereo:
         # The parent writer already rendered the sole center without a
-        # numerical locant under P-14.3.4.2(a)/P-93.2.1.2. The same mapped
+        # numerical locant under P-14.3.4.2(a)/P-93.2.1. The same mapped
         # construction can be delivered through a ring-branch/sulfur family;
         # ownership follows the original atom, not the delivery family label.
         structured_stereo_applied = True

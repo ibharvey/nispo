@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from .naming_methods import MethodDecision
 
 
-_ANNOTATION_RULES = "/P-82.2.1/P-82.4/P-82.5.1/P-9.3.4.1"
+_ANNOTATION_RULES = "/P-82.2.1/P-82.4/P-82.5.1/P-93.4.1"
 
 
 @dataclass(frozen=True, slots=True)

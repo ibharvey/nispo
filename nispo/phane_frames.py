@@ -344,7 +344,7 @@ def phane_frames(phane):
             for row in unit.skeletal or unit.numberings:
                 located = dict(row)
                 directed = tuple(locant_key(located[i]) for i in ends)
-                # P-31.1.4.2.4: indicated hydrogen before the attachments.
+                # P-14.7.1: indicated hydrogen before the attachments.
                 cited = min((tuple(sorted(locant_key(located[i]) for i in atoms)) for atoms in hydrogen[k]), default=())
                 if low is None or cited < low:
                     low, value, rows = cited, None, []

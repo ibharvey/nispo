@@ -295,7 +295,7 @@ def nitrogen_chain_prefix(mol, root, blocked):
         return ""
     if mol.GetAtomWithIdx(root).GetAtomicNum() == 6 and not mol.GetAtomWithIdx(blocked).IsInRing():
         return ""                   # this carbon atom belongs to a longer chain
-    # A triazene is numbered from its free valence (P-31.1.4.2.4).
+    # A triazene is numbered from its free valence (P-14.4).
     reverse = len(unit) == 3 and unit.index(root) == 2
     if reverse:
         unit = unit[::-1]

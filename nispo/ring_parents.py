@@ -282,7 +282,7 @@ def _seniority(skeleton, rings, kind, extra=()):
 
 
 def _reduced_polyphenyls(mol, systems):
-    """P-31.1.4.2.4: terphenyls and longer chains with some cyclohexene or cyclohexadiene rings.
+    """P-31.2: terphenyls and longer chains with some cyclohexene or cyclohexadiene rings.
 
     One ring at least is benzene; a cyclohexane ring is no hydrogenated phenyl group.
     """
@@ -408,7 +408,7 @@ _SUFFIX_CHALCOGENS = {8, 16, 34, 52}
 
 
 def _ring_heterones(mol, ring_atoms):
-    """=O on ring heteroatoms with raised bonding numbers: 'one' suffixes (P-31.1.4.2.4)."""
+    """=O on ring heteroatoms with raised bonding numbers: 'one' suffixes (P-64)."""
     rows = []
     for i in sorted(ring_atoms):
         atom = mol.GetAtomWithIdx(i)
@@ -510,7 +510,7 @@ def _in_hydrazine(mol, center, ring_atoms):
 def _with_fluorinated_heterones(mol, doubled):
     """A copy with CF or CF2 for each ring atom X(=O) or X(=O)2, or None.
 
-    P-31.1.4.2.4: these =O are 'one' suffixes, so the other groups are ranked against the ketones (P-41).
+    P-64: these =O are 'one' suffixes, so the other groups are ranked against the ketones (P-41).
     """
     from rdkit import Chem
 
@@ -745,7 +745,7 @@ def _chain_is_senior(mol, ring_atoms, skeleton, groups):
 
 
 def _ring_alkyne(mol, core):
-    """A heteromonocycle of ten or fewer members with a triple bond (P-31.1.4.2.4: didehydro)."""
+    """A heteromonocycle of ten or fewer members with a triple bond (P-31.2: didehydro)."""
     return (len(core.edges) == len(core.atoms) <= 10 and set(core.numbers.values()) != {6}
             and any(mol.GetBondBetweenAtoms(*edge).GetBondTypeAsDouble() == 3 for edge in core.edges))
 
@@ -910,7 +910,7 @@ def _without_enclosed(name):
 def von_baeyer_suffix_name(mol, Chem, name):
     """The von Baeyer name with the principal group as suffix when ``name`` has none, or ''.
 
-    P-31.1.4.3.4 and P-41: the principal characteristic group is a suffix of the
+    P-41: the principal characteristic group is a suffix of the
     parent, whichever nomenclature names the ring system. A bridged fused system
     whose fusion name is not constructed was given as a hydride with prefixes only.
     """
@@ -944,7 +944,7 @@ def von_baeyer_suffix_name(mol, Chem, name):
         new = ring_parent_name(mol, Chem, None, last_resort=True)
         return new if new.endswith(_RING_CARBON_SUFFIX[chain[1]]) else ''
     # P-22.2.1 and P-22.2.2.1.1: a retained or Hantzsch-Widman name, not a stem or a small replacement name.
-    # P-31.1.4.2.4: a mancude ring that needs indicated hydrogen cites it.
+    # P-14.7.1: a mancude ring that needs indicated hydrogen cites it.
     broken = _RING_STEM.search(name) is not None or (
         _HYDROGENOUS.search(name) is not None and _INDICATED.search(_without_enclosed(name)) is None) or (
         _RING_ON_METHANE.search(name) is not None and mol.GetRingInfo().NumRings() > 0)

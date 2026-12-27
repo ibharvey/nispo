@@ -242,7 +242,7 @@ def _written(core, independent, dependent, located):
             groups.setdefault(bridge.word, []).append(labels)
             runs.append((tuple(sorted(keys, reverse=True)), run))
             heads.append(keys)
-        # P-25.4.3.1.2: bridge atoms go on from the bridge at the highest head.
+        # P-25.4.4: bridge atoms go on from the bridge at the highest head.
         for _, run in sorted(runs, reverse=True):
             for atom in run:
                 number += 1

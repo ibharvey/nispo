@@ -3698,7 +3698,7 @@ def _single_ring_branch(mol, parent_atoms):
     """Whether a chain's only substituent is one ring, joined at one ring atom.
 
     The two chain writers then differ only in how they cite that ring's
-    hydrogenation, and P-31.1.4.3.4 is applied by the mapped ring writer.
+    hydrogenation, and P-14.7.2 is applied by the mapped ring writer.
     """
     parent = set(parent_atoms)
     branches = [neighbor for i in parent for neighbor in mol.GetAtomWithIdx(i).GetNeighbors()

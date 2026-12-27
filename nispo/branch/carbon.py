@@ -630,7 +630,7 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
                 -sum(order in (2, 3) for order in orders),
                 -orders.count(2),
                 root_locant,
-                # P-31.1.4.2.4: multiple bonds get low locants before prefixes.
+                # P-14.4: multiple bonds get low locants before prefixes.
                 [n for n, order in enumerate(orders, 1) if order in (2, 3)],
                 [n for n, order in enumerate(orders, 1) if order == 2],
                 _substituent_path_locant_key(mol, path, atoms, parent_idx),

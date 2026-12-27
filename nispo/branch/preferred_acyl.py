@@ -591,7 +591,7 @@ def _ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, *, allow_azido=False):
         parent = 'cyclo' + ROOTS[len(core)] + 'ane'
         if record.parent != parent or dict(component.atom_locants).get(ligand_idx) != '1':
             return ''
-        text = parent + ('-1-carbonyl' if component.prefixes else 'carbonyl')  # P-31.1.4.3.4
+        text = parent + ('-1-carbonyl' if component.prefixes else 'carbonyl')  # P-14.3.3
     else:
         text = ring_acid_derivative_parent(record, ligand_idx, 'carbonyl')
         if not text:

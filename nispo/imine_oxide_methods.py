@@ -26,7 +26,7 @@ class ImineOxideSite:
 def recognize_sites(mol):
     """Recognize localized C=N+(O−) imine oxides with one N-organyl arm.
 
-    This intentionally excludes N–H compounds (P-74.2.1.2.9 says those are
+    This intentionally excludes N–H compounds (P-74.2.1.2 says those are
     outside the nitrone class), amine oxides, nitro compounds, oximes, and
     multiply oxidized or multiply imine structures.
     """

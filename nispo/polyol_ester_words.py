@@ -47,7 +47,7 @@ def junior_esters(mol):
                for n in single if n.GetAtomicNum() != 7 for m in n.GetNeighbors() for k in m.GetNeighbors()):
             continue                # an anhydride
         if atom.GetAtomicNum() == 6 and any(n.IsInRing() for n in single):
-            continue                # a carboxylic acid of the ring nitrogen atom (P-65.1.2.2.4)
+            continue                # a carboxylic acid of the ring nitrogen atom (P-65.1.2.2.2)
         if atom.GetAtomicNum() != 6 or len(polar) == 3 and any(n.GetAtomicNum() != 7 for n in single):
             atoms |= {atom.GetIdx(), *(n.GetIdx() for n in polar)}
     return atoms
@@ -392,7 +392,7 @@ def _polyvalent_ester(mol, Chem, group):
     row = _site_locants(unit, Chem, name, hosts, locants, tuple(lost))
     if not row:
         return ''
-    # Among equal numberings the anion cited first takes the lowest locants (P-31.1.4.3.4).
+    # Among equal numberings the anion cited first takes the lowest locants (P-14.4).
     index = {a.GetIntProp(_ORIGIN): a.GetIdx() for a in unit.GetAtoms() if a.HasProp(_ORIGIN)}
     choices = []
     for match in unit.GetSubstructMatches(Chem.Mol(unit), uniquify=False, useChirality=True, maxMatches=64):

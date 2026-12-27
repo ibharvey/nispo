@@ -1,4 +1,4 @@
-"""P-28.2 / P-31.1.4.3.4 assemblies whose two units differ only in hydrogenation.
+"""P-28.2 / P-31.2.3.3.5 assemblies whose two units differ only in hydrogenation.
 
 Two identical ring skeletons joined by one single bond stay one ring assembly
 when hydro prefixes are needed on one of them, provided that the other unit is

@@ -29,7 +29,7 @@ _REPLACEMENT_SPIRO_JOIN = re.compile(r"(?<=aza)-(?=spiro\[)")
 _INDOLE_ALIAS = re.compile(r"(?<![a-z\]])(?<!\dH-)(?:1H-)?benzo\[1,2-b\]pyrrol(e?)\b(?!\[)")
 
 
-# P-25.2.1 and P-31.1.4.3.4: chromene, chromane and their analogues are names of
+# P-25.2.1 and P-31.2: chromene, chromane and their analogues are names of
 # general nomenclature. The systematic names have the same locants.
 _CHROMENE = re.compile(r"(?<![a-z])(?P<fused>(?:[0-9]+[a-z]?H-)?benzo\[[a-z]\]|)(?P<iso>iso)?(?P<chalcogen>thio|seleno|telluro)?chromen(?:e\b|\b)")
 _CHROMANYL = re.compile(r"(?<!thio)(?<!seleno)(?<!telluro)(iso)?chroman(?=-[0-9]+[a-z]?-yl)")

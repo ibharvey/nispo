@@ -73,7 +73,7 @@ def ring_parent_decision(mol, Chem):
     except (Declined, KeyError, IndexError):
         return None
     if found is not None and any(mol.GetRingInfo().NumAtomRings(i) > 1 for i in range(mol.GetNumAtoms())):
-        # P-31.1.4.2.4, P-31.1.4.3.4: a fused parent needs its hydrogen states ranked as a whole.
+        # P-14.7.1, P-14.7.2: a fused parent needs its hydrogen states ranked as a whole.
         from dataclasses import replace
 
         from .ring_parents import ring_parent_name
