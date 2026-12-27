@@ -768,11 +768,10 @@ def test_von_baeyer_name_keeps_the_senior_class(naming):
 @pytest.mark.full_only
 def test_spiro_name_with_a_misplaced_double_bond_reads_as_another_graph(naming, assert_graphs):
     """The test-only reading moves the ending of P-31.1.5.2.1 inside the brackets and corrects nothing."""
-    structure = ("CC[C@@H]1CCCC[C@@H]([C@H]2OC[C@@H](N(C)C)CO2)[C@@H]2CC[C@H]2CN2C[C@@]3(CCCc4cc(Cl)ccc43)COc3ccc(cc32)"
-                 "C(=O)NS1(=O)=O")
+    structure = "C1C[C@]2(CCc3cc(Cl)ccc3O2)[C@H]2C=C[C@@H]1CC=C2"
     name, = naming.names((structure,))
     assert_graphs((structure,), (name,))
-    wrong = name.replace("-3,4-dihydro-2H-", "-1,4-dihydro-2H-").replace("(1S,", "(1R,")
+    wrong = name.replace("]-7′,9′-diene", "]-6′,9′-diene")
     assert wrong != name
     with pytest.raises(AssertionError):
         assert_graphs((structure,), (wrong,))
@@ -815,7 +814,9 @@ def test_prefixes_use_no_trivial_ring_word(naming):
 def test_anionic_esters_are_named_as_esters(naming):
     """P-41, P-72.6.2: the anion is the parent and -O(-) is oxido."""
     names = naming.names(FAMILIES["several-phosphate-diester-anions"])
-    assert all(name.endswith("yl phosphate") for name in names[:5])
+    # P-65.6.3.3.4.1: two phosphates on one central diol have a name with its -diyl component.
+    assert re.search(r"propane-1,3-diyl bis\(phosphate\)$", names[0]), names[0]
+    assert all(name.endswith("yl phosphate") for name in names[1:5])
     assert not any("oxidanidyl" in name for name in names)
     chain, = naming.names(("CC(=O)NCCSC(=O)CNC(=O)COP(=O)([O-])OP(=O)([O-])OCC1OC(O)CC1OP(=O)([O-])[O-]",))
     assert "(phosphonatooxy)" in chain and chain.endswith(" diphosphate"), chain

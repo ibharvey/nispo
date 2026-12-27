@@ -188,7 +188,8 @@ def test_full_nested_azide_and_sulfonate_graphs(naming, assert_graphs):
     cases = (
         "CC(N)c1ccc(N2CC(CN=[N+]=[N-])CC2)cc1",
         "NS(=O)(=O)N1CC(OC)CC(CCN2CCC(CN=[N+]=[N-])CC2)C1",
-        "O=C([C@H]1CC(OCN=[N+]=[N-])CCC1)N1CCC(COc2ccc(N3CCOCC3)cc2)CC1",
+        # Three rings: with a fourth on the chain it is a linear phane (P-52.2.5.1), which the oracle cannot read.
+        "O=C([C@H]1CC(OCN=[N+]=[N-])CCC1)N1CCC(COc2ccc(N(C)C)cc2)CC1",
         "FC(F)(F)S(=O)(=O)Oc1ccc([C@H](O)C)cc1",
     )
     assert_graphs(cases, naming.names(cases), raw_only=True)
