@@ -128,11 +128,15 @@ def suffix_site(mol, group, atoms):
     return group.kind, site, owned
 
 
+CATIONIC_SUFFIX = '_cationic_suffix'     # marks the nitrogen atom of an aminium suffix
+
+
 def _plain_suffix_atoms(mol, kind, site, owned):
     """Whether only the nitrogen atom of an amide suffix carries further groups."""
     for i in owned:
         atom = mol.GetAtomWithIdx(i)
-        if atom.GetFormalCharge() or atom.GetIsotope() or atom.IsInRing() and atom.GetAtomicNum() == 7:
+        if (atom.GetFormalCharge() and not atom.HasProp(CATIONIC_SUFFIX) or atom.GetIsotope()
+                or atom.IsInRing() and atom.GetAtomicNum() == 7):
             return False
         if any(n.GetIdx() not in owned and n.GetIdx() != site and n.GetAtomicNum() > 1
                and not (kind in _WITH_NITROGEN and atom.GetAtomicNum() == 7 and (
@@ -681,22 +685,28 @@ def _alkylimino_prefix(mol, Chem, root, host):
 
 def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=None):
     """(criteria met, name); the criteria also rank equal parents (P-44.4.1)."""
+    criteria, configuration, name = ranked_row(mol, Chem, skeleton, frames, groups, free=free, blocked=blocked)
+    return criteria + configuration, name
+
+
+def ranked_row(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=None):
+    """(criteria up to P-45.2, criterion of the configuration as a tuple of one or none, name)."""
     from .component_mapping import MappedComponent, decorate_component
     from .formatting import prefix_alphabetization_key
     from .parent_annotations import isotope_numbering_key, stereo_numbering
 
     frames = tuple(frames)
     if not frames:
-        return (), ''
+        return (), (), ''
     chemistry = _chemistry(mol, Chem, skeleton, groups, free, blocked)
     if chemistry is None:
-        return (), ''
+        return (), (), ''
     from .ring_units import HETERO, ORDER, keeps_ring_pi
 
     additive = skeleton.atoms - skeleton.mancude - skeleton.bridge
     choices = _pi_choices(mol, skeleton, additive)
     if not choices:
-        return (), ''
+        return (), (), ''
     unsaturated, cumulated, dehydro = set(), set(), set()
     for a, b in skeleton.edges:
         bond = mol.GetBondBetweenAtoms(a, b)
@@ -704,36 +714,36 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
             if bond.GetBondType() == Chem.BondType.TRIPLE:
                 if skeleton.mancude != skeleton.atoms or skeleton.bridge or any(
                         skeleton.degree[i] != 2 for i in (a, b)):
-                    return (), ''
+                    return (), (), ''
                 dehydro |= {a, b}  # P-31.2: a mancude double bond less two hydrogen atoms.
                 unsaturated |= {a, b}
                 continue
             if bond.GetIsAromatic():
                 continue
             if bond.GetBondTypeAsDouble() == 2 and (a, b) in skeleton.apart:
-                return (), ''
+                return (), (), ''
             if bond.GetBondTypeAsDouble() == 2:
                 cumulated |= unsaturated & {a, b}
                 unsaturated |= {a, b}
             elif bond.GetBondTypeAsDouble() != 1:
-                return (), ''
+                return (), (), ''
         elif bond.GetBondTypeAsDouble() > 1 and (a in skeleton.mancude or b in skeleton.mancude) and not (
                 (bond.GetIsAromatic() or {a, b} & skeleton.spent) and (a in skeleton.bridge or b in skeleton.bridge)):
-            return (), ''
+            return (), (), ''
     for i in skeleton.mancude:
         atom = mol.GetAtomWithIdx(i)
         if atom.GetIsAromatic() and keeps_ring_pi(atom, skeleton.bonding[i]):
             unsaturated.add(i)
     unsaturated -= skeleton.spent
     if cumulated and not _fully_cumulated(skeleton, unsaturated, cumulated, chemistry):
-        return (), ''  # Other cumulated bonds need didehydro names.
+        return (), (), ''  # Other cumulated bonds need didehydro names.
     if skeleton.vague and (skeleton.vague & {*chemistry.demand, *(host for host, _, _ in chemistry.prefixes)} or any(
             mol.GetAtomWithIdx(i).GetChiralTag() or mol.GetAtomWithIdx(i).GetIsotope() for i in skeleton.vague)):
-        return (), ''
+        return (), (), ''
     states = (_State(),) if cumulated or not skeleton.mancude else hydrogen_states(
         skeleton, frozenset(unsaturated), chemistry.demand)
     if not states:
-        return (), ''
+        return (), (), ''
     if chemistry.charges and any(skeleton.bonding[i] != HETERO[skeleton.numbers[i]][1] for i, word in chemistry.charges
                                  if word == 'ylium' and skeleton.numbers[i] != 6):
         # P-73.2.2.1.2: hydrogen made necessary by the lost hydride of a lambda centre is indicated.
@@ -798,7 +808,7 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
                           for a, b, order in choice)
             expanded.append((frame, located, key, state, bonds))
             if len(expanded) > 200000:
-                return (), ''
+                return (), (), ''
     expanded = keep(expanded, lambda r: (
         sum(bool(loc[1]) for loc, _ in r[4]),
         _low([r[2][i] for i in (*r[3].hydro, *r[3].added, *dehydro)] + [_bond_key(loc) for loc, _ in r[4]]),
@@ -807,6 +817,7 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
         tuple(sorted(locant_key(loc[1]) for loc, _ in r[4] if loc[1])),
         tuple(sorted(r[2][i] for i in r[3].added))))
     # P-45.2.1 between equal parents: more substituents cited as prefixes.
+    counted = len(criteria)
     criteria.append(-len(chemistry.prefixes))
     expanded = keep(expanded, lambda r: _low(r[2][host] for host, _, _ in chemistry.prefixes))
     order = {text: prefix_alphabetization_key(text) for _, text, _ in chemistry.prefixes}
@@ -815,16 +826,25 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
     if any(site is not None for site, _ in chemistry.nitrogen):
         expanded = keep(expanded, lambda r: tuple(loc for _, _, loc in sorted(
             (prefix_alphabetization_key(text), text, r[2][site]) for site, text in chemistry.nitrogen)))
+    if chemistry.nitrogen:
+        # Between parents the prefixes on the suffix count as well, and N is lower than any numeral (P-45.2.1 to P-45.2.3).
+        located = expanded[0][2]
+        cited = sorted([(order[text], text, located[host]) for host, text, _ in chemistry.prefixes] + [
+            (prefix_alphabetization_key(text), text, (0, '', 0, located[site] if site is not None else ()))
+            for site, text in chemistry.nitrogen])
+        criteria[counted:] = [-len(cited), _low(loc for _, _, loc in cited), tuple(loc for _, _, loc in cited)]
     if any(a.GetIsotope() for a in mol.GetAtoms()):
         expanded = keep(expanded, lambda r: isotope_numbering_key(mol, dict(r[0].locants)))
+    configuration = ()
     if len(expanded) > 1 and Chem.FindMolChiralCenters(mol, useLegacyImplementation=False) or any(
             bond.GetStereo() for bond in mol.GetBonds()) or has_shape(mol):
         expanded = keep(expanded, lambda r: stereo_numbering(mol, dict(r[0].locants)))
+        configuration = (criteria.pop(),)
     names = set()
     for frame, located, _, state, bonds in expanded[:64]:
         parent = write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated, dehydro)
         if not parent:
-            return (), ''
+            return (), (), ''
         atoms = skeleton.atoms
         component = MappedComponent(
             parent, frame.locants, atoms, (*(('N' if site is None else f'N^{located[site]}', text)
@@ -835,7 +855,7 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
             prefix_branch_ownership=() if chemistry.suffix else chemistry.branches)
         name = decorate_component(mol, Chem, component)
         if not name:
-            return (), ''
+            return (), (), ''
         # P-62.5: the class name follows the name of the whole amine.
         oxides = sorted((located[i] for i, word in chemistry.charges if word == 'oxide'), key=locant_key)
         word = (MULT[len(oxides)] if oxides[1:] else '') + 'oxide'
@@ -843,7 +863,7 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
         names.add(name)
         if (table := LOCATED.get()) is not None:
             table[name] = dict(located)
-    return (tuple(criteria), min(names, key=lambda text: (len(text), text))) if names else ((), '')
+    return (tuple(criteria), configuration, min(names, key=lambda text: (len(text), text))) if names else ((), (), '')
 
 
 # P-62.2.1.1.1, P-63.1.1.1, P-65.1.1.1, P-66.1.1.1.2, P-66.5.1.1.1 and P-66.6.1.1.1.

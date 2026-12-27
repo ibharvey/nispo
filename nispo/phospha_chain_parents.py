@@ -160,9 +160,11 @@ def _named(mol, Chem, path, word, own, amine):
     place = {i: k for k, i in enumerate(path, 1)}
     inside, prefixes, owned, groups = set(path), [], set(path) | own, {}
     if amine is None:
-        site = next(i for i in path if any(n.GetIdx() in own for n in mol.GetAtomWithIdx(i).GetNeighbors()))
+        sites = [i for i in path for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.GetIdx() in own
+                 and n.GetIdx() not in place and (n.GetAtomicNum() == 6 or n.GetTotalNumHs() or n.GetFormalCharge())]
+        sites = sites or [next(i for i in path if any(n.GetIdx() in own for n in mol.GetAtomWithIdx(i).GetNeighbors()))]
     else:
-        site = min((n.GetIdx() for n in mol.GetAtomWithIdx(amine).GetNeighbors() if n.GetIdx() in inside), key=place.get)
+        sites = [min((n.GetIdx() for n in mol.GetAtomWithIdx(amine).GetNeighbors() if n.GetIdx() in inside), key=place.get)]
     for host in (*path, *(() if amine is None else (amine,))):
         atom = mol.GetAtomWithIdx(host)
         if host in inside and atom.GetAtomicNum() != 6:
@@ -189,7 +191,11 @@ def _named(mol, Chem, path, word, own, amine):
                 f"-{','.join(map(str, where))}-{MULT[len(where)] if len(where) > 1 else ''}{term}")
     if not double and not triple:
         stem += 'an'
-    parent = f'{stem}-{place[site]}-{word}'
+    where = sorted(place[i] for i in sites)
+    if word.startswith('dio'):
+        parent = f'{stem}e{word}'                   # P-65.1.2.1: the ends need no locants
+    else:
+        parent = f"{stem}{'e' if len(sites) > 1 else ''}-{','.join(map(str, where))}-{word}"
     mapping = tuple((i, str(place[i])) for i in path)
     text = decorate_component(mol, Chem, MappedComponent(
         parent, mapping, frozenset(path), tuple((where, text) for _host, where, text in prefixes),
@@ -200,5 +206,5 @@ def _named(mol, Chem, path, word, own, amine):
     cited = sorted((prefix_alphabetization_key(text), text, k) for k, text in numbered)
     return ((sorted(k for rows in groups.values() for k, *_rest in rows),
              [sorted(k for k, *_rest in groups.get(z, ())) for z in _RANK],
-             place[site], sorted(double + triple), double, -len(numbered), sorted(k for k, _text in numbered),
+             where, sorted(double + triple), double, -len(numbered), sorted(k for k, _text in numbered),
              [row[2] for row in cited], stereo_numbering(mol, dict(mapping)) or ()), text)

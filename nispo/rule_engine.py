@@ -467,6 +467,7 @@ class NamingEngine:
             if outermost:
                 mol = with_shape(without_implied_nitrogen_marks(mol, self._Chem), self._Chem)
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
+            name = self._on_senior_parent(mol, name)
         if outermost and not name:
             return self._annotated_component_name(mol)
         name = locanted_fused_component_presentation(mol, name)
@@ -477,6 +478,19 @@ class NamingEngine:
         name = preferred_configuration_presentation(mol, self._Chem, helix_presentation(mol, name))
         name = unknown_bond_presentation(mol, self._Chem, name, self.name)
         return centre_presentation(mol, self._Chem, name, self.name)
+
+    def _on_senior_parent(self, mol, name, result_state=None):
+        """P-44.4 and P-45: the last choice, between the finished names on parents of one kind."""
+        from .like_ring_parents import senior_parent_choice
+        try:
+            new = senior_parent_choice(mol, self._Chem, name)
+        except _CONSTRUCTION_ERRORS:
+            return name
+        if new != name:
+            _record_general_construction(
+                result_state, 'general:like-parents', 'parent-and-numbering', 'P-44.4/P-45',
+                'The complete names on the parents of one kind are compared.')
+        return new
 
     def _annotated_component_name(self, mol) -> str:
         """Name the constitution and cite an annotation that no writer places."""
@@ -491,6 +505,7 @@ class NamingEngine:
                 mol = with_shape(without_implied_nitrogen_marks(mol, self._Chem), self._Chem)
             source = self._Chem.Mol(mol)
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry, result_state=state))
+            name = self._on_senior_parent(mol, name, state)
         name = locanted_fused_component_presentation(mol, name)
         primed = primed_ring_assembly_presentation(name)
         if primed != name:
@@ -1106,6 +1121,13 @@ class NamingEngine:
             _record_general_construction(
                 result_state, 'general:phospha-chain', 'replacement', 'P-51.4.1.1/P-51.4.1.2',
                 'The chain with four or more heterounits is the parent of the acid, anion or aminium suffix.')
+            return repaired
+        from .phospha_chain_polyacids import phospha_chain_polyacid_name
+        repaired = phospha_chain_polyacid_name(mol, self._Chem, name)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:phospha-chain-polyacid', 'replacement', 'P-51.4.1.3/P-65.1.2.2',
+                'The chain with four or more heterounits bears every acid group that it can as a suffix.')
             return repaired
         from .class_followups import repaired_name
         repaired = repaired_name(mol, self._Chem, name)

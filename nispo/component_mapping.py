@@ -1680,6 +1680,8 @@ def _general_branch_stereo_is_cited(mol, Chem, atoms, text):
         _locanted_bond_stereo_descriptors_in_name,
     )
 
+    # Two spellings of one fusion locant of a spiro ring: 3'a and 3a'.
+    text = re.sub(r"(?<=[(,])(\d+)('+)([a-z]+)(?=[RSrs][,)])", r"\1\3\2", text)
     tagged = {i for i in atoms if int(mol.GetAtomWithIdx(i).GetChiralTag())}
     relative = Counter(re.findall(r'\((cis|trans)\)-', text))
     if relative:
