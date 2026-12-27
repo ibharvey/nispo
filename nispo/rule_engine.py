@@ -850,6 +850,9 @@ class NamingEngine:
                 from .senior_class_repairs import senior_class_name
                 name = (senior_ester_name(recovery_graph, self._Chem, name)
                         or senior_class_name(recovery_graph, self._Chem, name))
+            if depth and name.endswith(' acid') and self._Chem.GetFormalCharge(mol) == -1:
+                from .senior_inorganic_esters import senior_ester_name
+                return senior_ester_name(mol, self._Chem, name) or name     # P-41: the anion of a salt
             if name or depth:
                 return name
             if any(bond.GetStereo() in self._axial_bond_stereo
@@ -894,6 +897,12 @@ class NamingEngine:
             if not name:
                 from .ether_construction import cyclic_ether_construction
                 construction = cyclic_ether_construction(recovery_graph, self._Chem)
+                if construction is not None and (method := self._von_baeyer_arm_decision(recovery_graph)) is not None:
+                    from .principal_class_gate import HYDRIDE, name_suffix_class
+                    if name_suffix_class(method.name) != (HYDRIDE, 0):
+                        # P-41: esters and every class with a suffix are senior to ethers.
+                        return _commit_general_method(method, 'von-baeyer-parent',
+                                                      telemetry=telemetry, result_state=result_state)
                 if construction is not None:
                     name = construction.name
                     _record_general_construction(
@@ -1026,6 +1035,9 @@ class NamingEngine:
                     if construction is not None:
                         return _commit_general_method(construction, route,
                             telemetry=telemetry, result_state=result_state)
+            if not name and (method := self._von_baeyer_arm_decision(recovery_graph)) is not None:
+                return _commit_general_method(method, 'von-baeyer-parent',
+                                              telemetry=telemetry, result_state=result_state)
             if name or failure is None:
                 return name
             raise failure
@@ -1035,6 +1047,20 @@ class NamingEngine:
             if fragment_names_token is not None:
                 _HYDRAZIDO_FRAGMENT_NAMES.reset(fragment_names_token)
             _GENERAL_DELIVERY_DEPTH.reset(token)
+
+    def _von_baeyer_arm_decision(self, mol):
+        """P-23: the principal group on, or beside, a ring system that has only a von Baeyer name, or None."""
+        from .mapped_principal_general import mapped_principal_decision
+        from .ring_frames import branch_prefix
+        from .ring_parents import ring_parent_decision
+
+        if not mol.GetRingInfo().NumRings():
+            return None
+        try:
+            return (ring_parent_decision(mol, self._Chem, None, last_resort=True)
+                    or mapped_principal_decision(mol, self._Chem, carbon_branch_resolver=branch_prefix))
+        except _CONSTRUCTION_ERRORS:
+            return None
 
     def _senior_class_repair(self, mol, name, result_state):
         """The name with the senior class of P-41 as its suffix or class word, or '' when ``name`` has it."""

@@ -5,6 +5,9 @@ def general_radical_construction(mol, Chem, native_hydride_numberings=None):
     from .hydrogen_loss_components import mapped_carbon_hydrogen_loss
     decision = mapped_carbon_hydrogen_loss(mol, Chem, allow_acyl=True)
     if decision is None:
+        from .oxy_radical_methods import oxyl_component_decision
+        decision = oxyl_component_decision(mol, Chem)
+    if decision is None:
         from .hetero_radical_components import hetero_hydride_radical
         decision = hetero_hydride_radical(mol, Chem)
     if decision is None:

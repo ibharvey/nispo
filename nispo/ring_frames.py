@@ -624,23 +624,27 @@ def branch_prefix(mol, Chem, root, host):
 
         text = configured_ylidene_chain(mol, Chem, root, host)
         return (text, frozenset(collect_subtree(mol, root, host))) if text else ('', frozenset())
-    if not text and mol.GetAtomWithIdx(root).GetAtomicNum() == 8:
-        return _ring_oxy_prefix(mol, Chem, root, host)
+    if not text:
+        text, atoms = _ring_link_prefix(mol, Chem, root, host)
     if not text:
         return _alkylimino_prefix(mol, Chem, root, host)
     return text, atoms
 
 
-def _ring_oxy_prefix(mol, Chem, root, host):
-    """P-63.2.2.1.1: an oxygen atom on a ring system that has only its von Baeyer name."""
-    from .formatting import alkyl_to_alkoxy
-    from .ring_parents import ring_branch_prefix
+def _ring_link_prefix(mol, Chem, root, host):
+    """P-63.2.2.1.1: (ring)oxy or (ring)methyl where the ring has only its von Baeyer name (P-23)."""
+    from .formatting import alkyl_to_alkoxy, enclose_name_unit
 
-    far = [n.GetIdx() for n in mol.GetAtomWithIdx(root).GetNeighbors() if n.GetIdx() != host]
-    if len(far) != 1 or mol.GetAtomWithIdx(root).IsInRing() or not mol.GetAtomWithIdx(far[0]).IsInRing():
+    atom = mol.GetAtomWithIdx(root)
+    far = [n for n in atom.GetNeighbors() if n.GetIdx() != host]
+    if ((atom.GetAtomicNum(), atom.GetTotalNumHs()) not in {(8, 0), (6, 2)} or atom.IsInRing()
+            or atom.GetFormalCharge() or atom.GetIsotope() or atom.GetNumRadicalElectrons()
+            or len(far) != 1 or not far[0].IsInRing()):
         return '', frozenset()
-    text, atoms = ring_branch_prefix(mol, Chem, far[0], root, None, last_resort=True)
-    return (alkyl_to_alkoxy(text), atoms | {root}) if text and host not in atoms else ('', frozenset())
+    text, atoms = branch_prefix(mol, Chem, far[0].GetIdx(), root)
+    if not text or host in atoms:
+        return '', frozenset()
+    return alkyl_to_alkoxy(text) if atom.GetAtomicNum() == 8 else enclose_name_unit(text) + 'methyl', atoms | {root}
 
 
 def _alkylimino_prefix(mol, Chem, root, host):

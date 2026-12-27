@@ -14,6 +14,7 @@ _ORGANYL = '[#6,$([#7;R;+0]);!$([CX3;!R]=[O,S,N])]'
 _CARBONATE = f'{_ORGANYL}[OX2;!R][CX3;!R](=[OX1])[OX2;!R]{_ORGANYL}'
 _SULFONATE = '[#6,$([NX2]=[CX3]),$([#7;R;+0]);!$([CX3;!R]=[O,S,N])][OX2;!R][SX4;!R](=[OX1])(=[OX1])[#6]'
 _SULFATE = '[#6,#7;!$([CX3]=[O,S,N])][OX2;!R][SX4](=[OX1])(=[OX1])[OX2H1]'
+_SULFATE_ANION = '[#6,#7;!$([CX3]=[O,S,N])][OX2;!R][SX4](=[OX1])(=[OX1])[OX1-]'
 _CARBAMATE = '[#6,$([NX2]=[CX3]);!$([CX3]=[O,S,N])][OX2;!R][CX3;!R](=[OX1])[NX3;!R]([#6;!$([CX3]=[O,S,N])])[SX2]'
 _SULFAMIC = '[CX3]=[NX2;!R][SX4](=[OX1])(=[OX1])[OX2H1]'
 # Centres of every acid, ester and anhydride outside a ring.
@@ -30,6 +31,8 @@ def senior_ester_name(mol, Chem, name):
     from .class_followups import _matches
     from .modified_acid_names import _nitro_only
 
+    if not name.endswith('sulfate') and (anion := _sulfate_anion(mol, Chem)):
+        return anion
     if ' ' in name or mol.GetNumHeavyAtoms() > 90 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1:
         return ''
     if any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms()) or not _nitro_only(mol):
@@ -47,12 +50,32 @@ def senior_ester_name(mol, Chem, name):
     return normalize_enclosing_marks(writer(mol, Chem, row))
 
 
+def _sulfate_anion(mol, Chem):
+    """P-41 (class 4) and P-67.1.3.2: the anion of a sulfate monoester, senior to every acid and ester, or ''."""
+    from .class_followups import _matches
+    from .prefix_presentation import preferred_prefix_presentation
+
+    nitro = {i for row in _matches(mol, '[N+](=[OX1])[O-]') for i in row}      # also of a nitrate
+    charged = [a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge() and a.GetIdx() not in nitro]
+    if (len(charged) != 1 or mol.GetNumHeavyAtoms() > 160 or mol.GetStereoGroups()
+            or len(Chem.GetMolFrags(mol)) != 1
+            or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())):
+        return ''
+    row = next((row for row in _matches(mol, _SULFATE_ANION) if charged[0] in row), None)
+    organyl = _arm(mol, Chem, row[0], row[1]) if row else ''
+    return f'{preferred_prefix_presentation(organyl)} sulfate' if organyl else ''
+
+
+# P-31.2.3.1: partly saturated azoles are hydro derivatives; these stems are not used.
+_OLD_AZOLINE = re.compile(r'(?:pyrrol|pyrazol|imidazol|oxazol|thiazol)in-')
+
+
 def _arm(mol, Chem, root, link):
     """An organyl prefix whose text cites every configuration of the arm, or ''."""
     from .branch_rules import collect_subtree
     from .component_mapping import _general_branch_stereo_is_cited
     from .modified_acid_names import arm_text
-    from .ring_parents import ring_branch_prefix
+    from .ring_parents import replaced_small_ring, ring_branch_prefix
 
     atoms = frozenset(collect_subtree(mol, root, link))
     if link in atoms:
@@ -61,7 +84,8 @@ def _arm(mol, Chem, root, link):
     if mol.GetAtomWithIdx(root).IsInRing():
         texts.append(ring_branch_prefix(mol, Chem, root, link, None, last_resort=True)[0])
     texts.append(_ylideneamino(mol, Chem, root))
-    return next((text for text in texts if text and ' ' not in text
+    return next((text for text in texts if text and ' ' not in text and not replaced_small_ring(text)
+                 and not _OLD_AZOLINE.search(text)
                  and _general_branch_stereo_is_cited(mol, Chem, atoms, text)), '')
 
 

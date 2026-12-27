@@ -182,7 +182,7 @@ FAMILIES = {
         "CC/C(NN(C)C)=C1\\C(=O)Nc2ccccc21"),
     "bridgehead-nitrogen": ("O[C@@H]1CN2CCC1CC2", "C=C[C@H]1CN2CC[C@H]1C[C@H]2[C@H](O)c1ccnc2ccccc12"),
     "polycycles-named-by-von-baeyer": (
-        "COC(=O)C1=C2Nc3ccccc3C23CCN2CCCC(CC)(C1)C23", "OC1CC2CC3CCC2(C1)C1CCCC31", "N#CC1CC2CC3CCC2(C1)C1CCCC31"),
+        "OC1CC2CC3CCC2(C1)C1CCCC31", "N#CC1CC2CC3CCC2(C1)C1CCCC31"),
     "senior-esters-beside-junior-groups": (
         "O=C1CCCC1OC(=O)OCC", "CC(=O)NCCOS(C)(=O)=O", "NC(=O)C1CCCN1OS(=O)(=O)O",
         "CCCCN(CCCC)SN(C)C(=O)OC1CCCC1"),
@@ -351,6 +351,22 @@ FAMILIES = {
         "C[C-]1c2ccccc2N2CCC[C@]12O", "[CH-]1CC[C@H]2CCCC[C@@H]2C1", "[CH2-][C@H]1CCCCO1",
         "CN1[C@H]2[C@@H]1CN1C3=C(C(=O)C(OC)=C(C)C3=O)[C-](C)[C@]12O",
     ),
+    "oxyl-radicals-of-configured-or-ring-nitrogen-parents": (
+        "CC1(C)CC(N)CC(C)(C)N1[O]", "[O]N1CCC(NC)CC1", "[O]N1CCC(C[C@@H](O)C)CC1", "[O]N1CCOCC1", "CN([O])[C@H](C)CC",
+        "[O]c1ccc([C@@H](O)CO)cc1", "[O]C[C@H](O)C", "[O]OC[C@H](C)O", "[O][C@@H](C)CC", "[O]CCN", "[O]c1ccc(O)cc1",
+        "OCC([O])CO", "[H][C@]1([C@@H](O)CO)OC(=O)C([O-])=C1[O]", "[O-]c1ccc([C@H](F)C)c([O])c1",
+        "[O]N1CCC(C(=O)[O-])CC1", "[O]N=C(C)C", "[O]/N=C(/C)CC", "[O]/N=C/c1ccccc1", "[O]N=C1CCC(O)CC1"),
+    "sulfate-monoester-anions-before-acids": (
+        "[O-]S(=O)(=O)OCCCCCCCC(=O)O", "[O-]S(=O)(=O)Oc1ccccc1C(=O)O", "[O-]S(=O)(=O)OCCP(=O)(O)O",
+        "[O-]S(=O)(=O)OCCO[N+](=O)[O-]", "[O-]S(=O)(=O)O/N=C/c1ccccc1", "[Na+].[O-]S(=O)(=O)OCCCCCCCC(=O)O",
+        "CCCCCCCCCCCCCCCCCCCC(=O)OCC(COC(=O)CCCCCCCCCCCCCCCCCCCCCCCCCCCC)OC1OC(COC(=O)CCCCCCCCCCCCCCCCCCCCCCCC)C(O)C(O)C1OS(=O)(=O)[O-]"),
+    "rings-with-only-a-von-baeyer-name": (
+        "CC(=O)OCC1OC2OC3C(O)C(O)C(OC4C(O)C(O)C(OC5C(O)C(O)C(OC6C(O)C(O)C(OC7C(O)C(O)C(OC1C(O)C2O)OC7CO)OC6CO)"
+        "OC5CO)OC4CO)OC3CO",
+        "[H][C@@]12C[C@@](c3ccc(O)c(O)c3)(Oc3cc(O[C@@H]4O[C@H](CO)[C@@H](O)[C@H](O)[C@H]4O)cc(O)c31)Oc1cc(O)c3c(c12)O[C@@]([H])(c1ccc(O)cc1)CC3=O",
+        "CCC1C=CC2/C=C(\\C)C(OC3CC(C)(O)C(NC(C)=O)C(C)O3)C(C)/C=C(\\C)C3C=CC4C(OC5CC(O)C(OC6CC(OC7CCC(O)C(C)O7)C(OC7CC(O)C(O)C(C)O7)C(C)O6)C(C)O5)C(C)CC(C)C4C3(C)C(O)=C3C(=O)OC2(C1)C3=O",
+        "Cc1c(Cl)ccc(O)c1C(=O)O[C@H]1[C@H](O)C[C@H](O[C@H]2[C@H](O)C(O)[C@H](O[C@H]3CCC[C@@H]4[C@@H]3C=C[C@H]3CCCC/C=C\\[C@@H]5C=C(C(=O)O)[C@H](C)CC56OC(=O)C(=C6O)OC(=O)[C@@]43C)O[C@@H]2C)O[C@@H]1C",
+        "CC(=O)OC[C@H]1OC2O[C@H]3[C@H](O)[C@@H](O)C(O[C@H]4[C@H](O)[C@@H](O)C(O[C@H]5[C@H](O)[C@@H](O)C(O[C@H]6[C@H](O)[C@@H](O)C(O[C@H]7[C@H](O)[C@@H](O)C(O[C@H]8[C@H](O)[C@@H](O)C(O[C@H]1[C@H](O)[C@H]2O)O[C@@H]8CO)O[C@@H]7COC(C)=O)O[C@@H]6COC(C)=O)O[C@@H]5CO)O[C@@H]4CO)O[C@@H]3CO"),
 }
 
 
@@ -386,7 +402,8 @@ def test_azole_arm_round_trips(naming, assert_graphs, azole):
 
 # These families need parents that only full mode constructs.
 FULL_ONLY = {"multiplied-noncarbon-esters", "branched-ylidene-chains", "linked-amidines", "spiro-on-bridged-fused-systems",
-             "acylimino-groups-beside-ring-acids"}
+             "acylimino-groups-beside-ring-acids", "oxyl-radicals-of-configured-or-ring-nitrogen-parents",
+             "sulfate-monoester-anions-before-acids", "rings-with-only-a-von-baeyer-name"}
 
 
 @pytest.mark.parametrize("structures", [
@@ -552,6 +569,7 @@ def test_equal_amplificants_take_the_multiplier_that_cannot_be_misread():
     assert _multiplied("benzena", 2).startswith("diben")
 
 
+@pytest.mark.full_only
 @pytest.mark.parametrize("structure", (
     # P-52.2.4.1 and P-52.2.4.4.3; OPSIN cannot read these names, so the ring system is checked by its word.
     "COC(=O)C1=C2Nc3ccccc3C23CCN2CCCC(CC)(C1)C23",
@@ -571,3 +589,21 @@ def test_configuration_keeps_the_acyl_group_on_a_bridged_fused_system(naming):
     flat, configured = naming.names((
         "CC(=O)N2CCC34CCN(C)C(Cc5ccc(O)cc53)C4(O)CC2", "O=C(C)N2CC[C@]34CCN(C)[C@H](Cc5ccc(O)cc53)[C@]4(O)CC2"))
     assert flat and re.sub(r"\((?:\d*[a-z]?[RSrsEZ],?)+\)-", "", configured) == flat
+
+
+@pytest.mark.full_only
+def test_spiro_component_with_only_a_von_baeyer_name(naming, assert_graphs):
+    """P-31.1.5.2.1: OPSIN reads the unsaturation inside the brackets only, where the test puts it."""
+    structure = "CC1=C[C@H]2O[C@@H]3C[C@H]4OC(=O)/C=C\\C=C\\[C@]56OCC/C(=C/C(=O)OC[C@@]2(CC1)[C@]4(C)C31CO1)[C@H]5OC(O)C6O"
+    name, = naming.names((structure,))
+    inside = re.sub(r"ane-(10,2\W)-oxirane\]-([\d,]+)-tetraene", r"a-\2-tetraene-\1-oxirane]", name)
+    assert inside != name
+    assert_graphs((structure,), (inside,), raw_only=True)
+
+
+@pytest.mark.full_only
+def test_von_baeyer_name_keeps_the_senior_class(naming):
+    """P-41: the acid beside glycosidic ethers and an aryl ester is the suffix."""
+    acids = [s for s in FAMILIES["rings-with-only-a-von-baeyer-name"] if "C(=O)O)" in s and "Cl" in s]
+    assert len(acids) == 1
+    assert naming.names(tuple(acids))[0].endswith("carboxylic acid")

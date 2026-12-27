@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 _MAX_RINGS = 12
-_BUDGET = 60000
+_BUDGET = 300000
 
 
 @dataclass(frozen=True, slots=True)

@@ -1629,6 +1629,12 @@ class Namer:
             body = hydro + ('-' if body[0].isdigit() else '') + body
         if not cited:
             return body
+        if body == 'oxyl' and cited[0] in '([{' and len(prefixes) == 1:
+            # P-71.3.4 and P-63.2.2.2: the contracted methoxyl ... phenoxyl are substitutable.
+            from .formatting import alkyl_to_alkoxy
+            oxy = alkyl_to_alkoxy(cited[1:-1]) + 'l'
+            if oxy.endswith(('methoxyl', 'ethoxyl', 'propoxyl', 'butoxyl', 'phenoxyl')):
+                return oxy
         joint = '-' if (body[0].isdigit() or body.startswith('λ')
                         or cited[-1].isdigit()) else ''
         return _RETAINED.get(cited + joint + body, cited + joint + body)
