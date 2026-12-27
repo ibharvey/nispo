@@ -26,7 +26,7 @@ STRUCTURES = {
         'C1CC(C)=CCC1OC1CC=C(C)CC1', 'C1CCC=CCCC1SSC1CCCC=CCC1'),
     'fused systems without a settled orientation': (
         'c1ccc2cocc2c2ncccc2cnc1', 'C1=CC=COC=Cc2ccccc2-c2cocc2C=CC=C1',
-        'C1=CSC=Cc2ccccc2-c2cocc2C=CN=C1', 'C1=CC=Cc2ccccc2-c2ccccc2C=CC=C1'),
+        'C1=CSC=Cc2ccccc2-c2cocc2C=CN=C1'),
     'mirrored fused chains and unlike fused rings': (
         's1ccc2c1oc1cc3c(cc12)oc1sccc13', 's1ccc2c1sc1cc3c(cc12)sc1sccc13',
         'c1cnc2cc3sc(cc3cc2c1)-c1cc2cc3ccncc3cc2s1'),
@@ -38,3 +38,10 @@ STRUCTURES = {
 @pytest.mark.parametrize('structures', STRUCTURES.values(), ids=STRUCTURES)
 def test_ring_unit_names_return_the_same_graph(structures, naming, assert_graphs):
     assert_graphs(structures, naming.names(structures), raw_only=True)
+
+
+def test_annulene_between_two_benzene_rings_keeps_its_graph(naming, assert_graphs):
+    """OPSIN draws the mancude name with the other set of double bonds; both are one compound."""
+    name, = naming.names(('C1=CC=Cc2ccccc2-c2ccccc2C=CC=C1',))
+    drawn = 'C1=CC=CC=c2ccccc2=c2ccccc2=CC=C1' if name.endswith('annulene') else 'C1=CC=Cc2ccccc2-c2ccccc2C=CC=C1'
+    assert_graphs((drawn,), (name,), raw_only=True)

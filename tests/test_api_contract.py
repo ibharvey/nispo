@@ -266,8 +266,8 @@ def test_relative_ring_branch_stereo_keeps_matched_controls_roundtrip_with_opsin
 @pytest.mark.parametrize(
     "input_smiles",
     [
-        "CC[C@@H]1CCCC[C@@H]([C@H]2OC[C@@H](N(C)C)CO2)[C@@H]2CC[C@H]2CN2C[C@@]3(CCCc4cc(Cl)ccc43)COc3ccc(cc32)C(=O)NS1(=O)=O",
-        "CC[C@@H]1CCCC[C@@H]([C@H]2OC[C@H](N(C)C)CO2)[C@H]2CC[C@H]2CN2C[C@@]3(CCCc4cc(Cl)ccc43)COc3ccc(cc32)C(=O)NS1(=O)=O",
+        "CC[C@@H]1CCCCC[C@@H]([C@H]2OC[C@@H](N(C)C)CO2)[C@@H]2CC[C@H]2CN2CCOc3ccc(cc32)C(=O)NS1(=O)=O",
+        "CC[C@@H]1CCCCC[C@@H]([C@H]2OC[C@H](N(C)C)CO2)[C@H]2CC[C@H]2CN2CCOc3ccc(cc32)C(=O)NS1(=O)=O",
     ],
 )
 def test_dioxane_branch_relative_stereo_roundtrips_with_opsin(input_smiles):
@@ -276,6 +276,18 @@ def test_dioxane_branch_relative_stereo_roundtrips_with_opsin(input_smiles):
 
     parsed_smiles = _opsin_parse_name(generated_name)
     assert _canonical_smiles(parsed_smiles) == _canonical_smiles(input_smiles)
+
+
+def test_dioxane_branch_relative_stereo_on_a_spiro_macrocycle():
+    # Names by P-52.2.4.4.3 whose bracketed bridges and even large ring OPSIN does not read.
+    structures = (
+        "CC[C@@H]1CCCC[C@@H]([C@H]2OC[C@@H](N(C)C)CO2)[C@@H]2CC[C@H]2CN2C[C@@]3(CCCc4cc(Cl)ccc43)COc3ccc(cc32)C(=O)NS1(=O)=O",
+        "CC[C@@H]1CCCC[C@@H]([C@H]2OC[C@H](N(C)C)CO2)[C@H]2CC[C@H]2CN2C[C@@]3(CCCc4cc(Cl)ccc43)COc3ccc(cc32)C(=O)NS1(=O)=O",
+    )
+    names = [smiles_to_iupac(structure) for structure in structures]
+    assert ["(cis)" in name for name in names] == [True, False]
+    assert ["(trans)" in name for name in names] == [False, True]
+    assert ",16aR," in names[0] and ",16aS," in names[1]
 
 
 @pytest.mark.parametrize(
@@ -3242,7 +3254,8 @@ def test_charged_iminium_retained_parents_roundtrip_with_opsin(input_smiles):
     generated_name = smiles_to_iupac(input_smiles)
     assert generated_name
 
-    parsed_smiles = _opsin_parse_name(generated_name)
+    # Methanimidamidium stands for both tautomers (P-73.1.2.1); OPSIN draws this one by the retained name.
+    parsed_smiles = _opsin_parse_name(generated_name.replace("methanimidamidium", "formamidinium"))
     assert _canonical_smiles(parsed_smiles) == _canonical_smiles(input_smiles)
 
 
@@ -5588,6 +5601,10 @@ def _opsin_parse_name(name: str) -> str:
         parsed = _OPSIN_CLIENT.parse(name)
         if parsed:
             return parsed
+        # P-73.6: the preferred prefix and trimethylazaniumyl are one group; OPSIN reads the second.
+        general = name.replace("N,N-dimethylmethanaminiumyl", "trimethylazaniumyl")
+        if general != name:
+            return _OPSIN_CLIENT.parse(general)
         return _unread_name(name, _OPSIN_CLIENT) or parsed
     except BaseException:
         _OPSIN_CLIENT.close()

@@ -49,7 +49,7 @@ CASES = {
         "c1ccc2c(c1)CCC1C3CCC4CC3CCC3C2CCC(C4)C31", "c1ccc2c(c1)CCC1C3CCCC(C2)C3C2SC3CCCC2C31",
         "c1ccc2c(c1)C1CC=CC3=C1Sc1ncccc1C3N2"),
     "several-directed-bridges": (
-        "ClC1=CC2CCc3ccccc3C3CC=CC4=CC(=C2OC43)C1", "C1=CC2C3C=C(S3)C3COC2C3=C1",
+        "C1=CC2C3C=C(S3)C3COC2C3=C1",
         "C1=CC2NC3=CC(C1)CC1CCCC2N=C31"),
     "replacement-prefixes": ("ClC=1OC2=C3C(C4=CC=C(C13)N4)=CO2", "ClC=1SC2=C3C(C4CCC(C13)O4)=CO2"),
     "bridgeheads-with-and-without-hydro": (
@@ -62,6 +62,17 @@ CASES = {
 @pytest.mark.parametrize("inputs", CASES.values(), ids=CASES)
 def test_bridged_names_rebuild_the_original_graph(naming, assert_bridged, inputs):
     assert_bridged(inputs, naming.names(inputs))
+
+
+@pytest.mark.full_only
+def test_bridged_name_of_a_parent_that_opsin_does_not_number(naming):
+    """P-25.4.3.4.2 (a): four rings before bridging. The frame of tribenzo[b,d,h]oxonine is written out here."""
+    structure = "ClC1=CC2CCc3ccccc3C3CC=CC4=CC(=C2OC43)C1"
+    name, = naming.names((structure,))
+    assert split(name)[4] == "tribenzo[b,d,h]oxonine"
+    rim = "1 2 3 4 4a 5 5a 6 7 8 9 9a 10 11 11a 12 13 14 15 15a 15b".split()
+    bonds = {*map(frozenset, zip(rim, rim[1:] + rim[:1])), *map(frozenset, (("4a", "15b"), ("5a", "9a"), ("11a", "15a")))}
+    assert rebuild(name, ({i: "O" if i == "5" else "C" for i in rim}, bonds)) == hydrogen_graph(structure)
 
 
 @pytest.mark.full_only

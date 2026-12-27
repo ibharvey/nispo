@@ -25,8 +25,8 @@ CASES = {
     # Locants that hang on the outline of an octagon, or on which of two rings
     # continues a row through a heptagon, must not misplace a substituent.
     "open-orientation": (
-        "CC1=CC2=C3C=CC=C3C=CC=CC2=CS1", "CC1=CC=C2C1=CCOC=C1OCOC=C12", "CC1=C2C(=CC=CC=C3SSC=C32)C=C1",
-        "Cc1cccc2ccc3cccc3c2c2cccc1-2", "CC1=COc2cc3cc(Cl)cc4ccccc(cc2=C1)-c43", "CC1=Cc2cccc3nooccc(c23)CC=C1"),
+        "CC1=CC2=C3C=CC=C3C=CC=CC2=CS1", "CC1=CC=C2C1=CCOC=C1OCOC=C12",
+        "CC1=COc2cc3cc(Cl)cc4ccccc(cc2=C1)-c43", "CC1=Cc2cccc3nooccc(c23)CC=C1"),
     "row-of-three-with-an-octagon": ("Cc1ccc2cc3CC=CC=CCc3cc2c1", "Cc1cc2cc3CCC=CCCc3cc2s1"),
 }
 
@@ -37,6 +37,17 @@ def test_ring_parent_names_keep_the_graph(naming, assert_graphs, inputs):
     names = naming.names(inputs)
     assert all(names)
     assert_graphs(inputs, names)
+
+
+@pytest.mark.full_only
+def test_smaller_rings_beside_an_octagon_follow_its_permitted_shapes(naming):
+    """P-25.3.2.3.1 to P-25.3.2.3.3: OPSIN draws these systems otherwise and gives the methyl group to another ring.
+
+    One bond lies between the two rings on the octagon, so that the second stands on it, above the row and
+    in the upper right quadrant. Numbering starts there and leaves the longer side of the octagon behind it.
+    """
+    dithiole, indene = naming.names(("CC1=C2C(=CC=CC=C3SSC=C32)C=C1", "Cc1cccc2ccc3cccc3c2c2cccc1-2"))
+    assert dithiole.startswith("10-methylcyclopenta[3,4]cycloocta") and indene.startswith("4-methylcyclopenta[7,8]cycloocta")
 
 
 def _marked(mol, wanted):

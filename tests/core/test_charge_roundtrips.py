@@ -47,7 +47,12 @@ def test_charged_graph_survives_naming(naming, assert_graphs, structures):
         inputs.append(Chem.MolToSmiles(reordered, canonical=False, isomericSmiles=True))
     names = naming.names(inputs)
     assert all(names)
-    assert_graphs(inputs, names, raw_only=True)
+    # An imidamidium ion (P-73.1.2.1) stands for both tautomers; OPSIN draws the ammonium one.
+    tautomers = {"NC(=[NH2+])c1ccc(F)cc1": "[NH3+]C(=N)c1ccc(F)cc1", "C[NH+]=C(N)c1cccnc1": "C[NH2+]C(=N)c1cccnc1"}
+    tautomers = {Chem.CanonSmiles(one): other for one, other in tautomers.items()}
+    expected = [tautomers.get(Chem.CanonSmiles(smiles), smiles) if name.endswith("imidamidium") else smiles
+                for smiles, name in zip(inputs, names)]
+    assert_graphs(expected, names, raw_only=True)
 
 
 # P-73.1/P-74.2 iminiumyl prefixes are the standard form, but OPSIN 2.9 cannot

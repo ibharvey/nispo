@@ -110,6 +110,15 @@ def _many(text):
     if single := re.match(r"\((epiphosphanetriyl|episilanetriyl|epinitrilo)\)", text):
         symbol = {"p": "P", "s": "Si", "n": "N"}[single[1][3]]
         return [("many", (symbol,), ((1, 1),) * 3, (), 0)], single.end()
+    if pair := re.match(r"\((epoxy|sulfano|azano|selano)methan(triyl|ediylylidene)\)", text):
+        # As in (epoxymethanetriyl) of P-25.4.3.4.2 (e): the heteroatom, then the bonds of the carbon atom.
+        slots = ((1, 1), (2, 1), (2, 1 if pair[2] == "triyl" else 2))
+        return [("many", _ONE[pair[1]] + "C", slots, (), 0)], pair.end()
+    if pair := re.match(r"\((epoxy|sulfano|azano|selano)(eth|prop|but|pent|hex)(?:an|\[(\d)\]en)e\[1,(\d),(\d)\]triyl\)", text):
+        # The first free valence of the carbon chain holds the heteroatom.
+        size = _ROOTS[pair[2]]
+        slots = ((1, 1), (int(pair[4]) + 1, 1), (int(pair[5]) + 1, 1))
+        return [("many", _ONE[pair[1]] + "C" * size, slots, (int(pair[3]) + 1,) if pair[3] else (), 0)], pair.end()
     match = re.match(r"\(epi(meth|eth|prop|but|pent|hex)a?((?:\[[\d,]+\])?)(?:di)?(?:ane?|en?e?)"
                      r"((?:(?:\[[\d,]+\])?(?:di|tri|tetra)?(?:ylidene|yl))+)\)", text)
     if not match:
