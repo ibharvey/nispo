@@ -242,7 +242,8 @@ def test_principal_names_preserve_graph_and_atom_order(smiles, seed, naming, ass
 
     names = [naming.molecule_result(mol).name for mol in (source, reordered)]
 
-    assert_graphs([source, reordered], names, raw_only=True)
+    # OPSIN knows the bridge azano (P-25.4.2.1.2) only as epimino, so the oracle translates that word.
+    assert_graphs([source, reordered], names, raw_only='(azano' not in names[0])
     assert names[0] == names[1]
 
 
