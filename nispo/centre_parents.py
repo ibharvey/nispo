@@ -127,7 +127,7 @@ class Candidate:
 
 
 def _loc_key(text):
-    match = re.match(r'(N?)(\d*)([a-z]*)', str(text))
+    match = re.match(r'(N?)\^?(\d*)([a-z]*)', str(text))
     return (0 if match.group(1) else 1, int(match.group(2) or 0), match.group(3), str(text))
 
 
@@ -468,7 +468,11 @@ class Namer:
         cores = {c.owned for c in group}
         separate = [c for c in cores if not any(c & other for other in cores if other != c)]
         if len(cores) > 1 and separate and not self._unlike_hydrides(group, cores):
-            return self._multiplicative(group, cores)
+            try:
+                return self._multiplicative(group, cores)
+            except Declined:
+                if principal != 'cation' or any(c.suffixes for c in group) and len(self.centres) != len(cores):
+                    raise       # P-73.6: otherwise the other cation is a prefix of the one with most prefixes
         # Low locants, then the largest number of prefixes.
         rows = [self.render(c, None) for c in group]
         for ring, other in self.alternatives:
@@ -478,9 +482,9 @@ class Namer:
 
     def _configured_name(self, scope, kinds):
         """The name of one parent with its CIP descriptors."""
-        if 'radical' in kinds:
+        if 'radical' in kinds and len(self.centres) > 1:
             raise Declined
-        principal = 'anion' if 'anion' in kinds else 'cation'
+        principal = 'radical' if 'radical' in kinds else 'anion' if 'anion' in kinds else 'cation'
         self._decline_functional_class_dipoles()
         rows = []
         for candidate in self.candidates(scope):
@@ -492,8 +496,8 @@ class Namer:
         best = min(key for key, _ in rows)
         group = [c for key, c in rows if key == best]
         cores = {c.owned for c in group}
-        if len(cores) > 1 and any(not any(c & other for other in cores if other != c)
-                                  for c in cores):
+        if len(cores) > 1 and principal != 'cation' and any(
+                not any(c & other for other in cores if other != c) for c in cores):
             raise Declined      # a multiplied parent needs one descriptor set per unit
         rows = [self.render(c, None) for c in group]
         for ring, other in self.alternatives:
@@ -628,7 +632,7 @@ class Namer:
         rows = [self.render(c, None, (a, near)) for c in candidates]
         key, unit, where = min(rows)
         numbered = candidates[0].skeleton.numbered
-        if '(' in unit or '[' in unit or "'" in unit:
+        if "'" in unit or self.labels and '(' in unit:
             raise Declined
         if not numbered:
             linker_text = text if re.fullmatch('[a-z]+(?<!iumdiyl)', text) else f'({text})'
@@ -731,7 +735,10 @@ class Namer:
             return match.group(1) + '-phenylene'
         if not re.search(r'(?:-\d+,\d+-diyl(?:idene)?|dicarbonyl|[a-z]anedioyl)$', text) \
                 or _REPLACEMENT.search(text):
-            raise Declined
+            from .cationic_prefixes import composite_linker
+            text = composite_linker(graph, Chem, index[near], index[far]) if order == 1 else ''
+            if not text:
+                raise Declined
         return text
 
     # -- parent candidates
@@ -768,7 +775,8 @@ class Namer:
             if len({s.centre for s in group}) != len(group):
                 continue
             if any(s.nitrogen for s in group) and len(group) > 1 and any(
-                    len(self.neighbours[s.centre]) > 1 for s in group):
+                    len(self.neighbours[s.centre]) > 1 for s in group) and (
+                    skeleton.kind != 'chain' or len({s.site for s in group}) != len(group)):
                 continue
             if skeleton.kind == 'chain' and any(self.z(a) != 6 for a in atoms) \
                     and any(s.nitrogen for s in group):
@@ -1512,7 +1520,8 @@ class Namer:
             owned |= suffix.atoms
             suffix_locants.append(locants[suffix.site])
             if suffix.nitrogen:
-                nitrogen[suffix.centre] = 'N'
+                # P-62.2.4.1.2: N^1 and N^4 when several nitrogen atoms can carry prefixes.
+                nitrogen[suffix.centre] = 'N' if len(candidate.suffixes) == 1 else f'N^{locants[suffix.site]}'
         prefixes = []
         blocked = root[2] if root is not None else None
         for i in sorted(owned):
@@ -1726,6 +1735,15 @@ class Namer:
         scope = self.side(start, parent)
         order = self.order(start, parent)
         inside = {i for i in scope if i in self.centres}
+        if inside and self._functional_arm(start, parent) and all(
+                c.ium and not (c.ylium or c.yl or c.ide or c.uide) for c in map(self.centres.get, inside)):
+            from .cationic_prefixes import cationic_arm
+            text = cationic_arm(self, scope, start, parent)
+            if text:
+                return text
+            if self.labels and self._configured(scope) and any(
+                    self._acyl_carbon(i) for i in (start, *self.neighbours[start]) if i != parent):
+                raise Declined      # P-65.1.7.4.1, P-66.1.1.4.3: acyl and acylamino, not oxoalkyl and azanyl
         if self.labels and self._configured(scope):
             return self._configured_prefix(scope, start, parent, order, inside)
         if not inside:
@@ -1737,6 +1755,13 @@ class Namer:
             return self._ionic_prefix(scope, start, parent, order, inside)
         finally:
             self.depth -= 1
+
+    def _functional_arm(self, start, parent):
+        """Whether the branch starts with an acyl carbon atom, a sulfonyl group or a neutral nitrogen atom."""
+        if start in self.centres or start in self.ring_atoms:
+            return False
+        return self._acyl_carbon(start) or self.z(start) == 7 or self.z(start) == 16 and any(
+            self.order(start, n) == 2 for n in self.neighbours[start])
 
     def _configured_prefix(self, scope, start, parent, order, inside):
         """A branch with stereogenic units, all of them cited."""

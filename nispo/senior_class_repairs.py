@@ -360,7 +360,8 @@ def zwitterion_acid_name(mol, Chem, name):
     if (len(acids) != 1 or ' ' in name or mol.GetNumHeavyAtoms() > 70 or mol.GetStereoGroups()
             or len(Chem.GetMolFrags(mol)) != 1 or sum(a.GetFormalCharge() for a in mol.GetAtoms())
             or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())
-            or _matches(mol, '[CX3;!$(C[OX1-])](=O)[OX2H1]')):
+            or _matches(mol, '[CX3;!$(C[OX1-])](=O)[OX2H1]')
+            or _matches(mol, '[CX4;!R][CX3;!R](=[NX3+;!R])[NX3+0]')):    # P-44.3: that carbon atom is in the chain
         return ''
     _owner, acid, _oxo, oxygen = acids[0]
     charges = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - {oxygen} - _nitro_charges(mol)

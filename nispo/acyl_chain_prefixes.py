@@ -73,11 +73,15 @@ def alkanoyl_from_alkyl(text, *, locants=False):
     return head + prefix + ROOTS[count + 1] + (_raised(unsaturated) or 'an') + 'oyl'
 
 
-_ACYLAMINO = re.compile(r'[(\[{](?P<acyl>.*(?:(?:an|en|yn)(?=oyl)|acet(?=yl)))o?yl[)\]}]amino')
+_ACYLAMINO = re.compile(r'[(\[{](?P<acyl>.*(?:(?:an|en|yn|(?<=[)\]}]|[a-z])benz)(?=oyl)|acet(?=yl)))o?yl[)\]}]amino')
+_ION_CARBONYL = re.compile(r'[(\[{](?P<ligand>.*azaniumyl.*yl)carbonyl[)\]}]amino')
 
 
 def amido_from_acylamino(text):
     """P-66.1.1.4.3: butanamido, not butanoylamino, for a single acyl group on NH."""
+    ion = _ION_CARBONYL.fullmatch(text)
+    if ion is not None and (acyl := alkanoyl_from_alkyl(ion['ligand'], locants=True)):
+        text = f'({acyl})amino'      # P-65.1.7.4.1: the chain of the acid with its azaniumyl group (P-73.6)
     match = _ACYLAMINO.fullmatch(text)
     if match is None:
         return text

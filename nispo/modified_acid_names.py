@@ -268,6 +268,7 @@ _PLAIN_PREFIX = sorted(
     {'fluoro', 'chloro', 'bromo', 'iodo', 'hydroxy', 'oxo', 'amino', 'imino', 'nitro', 'nitroso', 'cyano',
      'sulfanyl', 'selanyl', 'sulfanylidene', 'selanylidene', 'methylidene', 'phenyl', 'phenoxy', 'formyl',
      'acetyl', 'benzoyl', 'acetamido', 'benzamido', 'carbamoyl', 'sulfamoyl', 'silyl', 'hydrazinyl', 'hydrazinylidene', 'azido',
+     'azaniumyl', 'azaniumylidene', 'oxido', 'carboxylato', 'sulfonato', 'phosphonato',
      'isocyanato', 'sulfo', 'carboxy', 'methoxy', 'ethoxy', 'propoxy', 'butoxy',
      *(root + 'yl' for root in ROOTS.values()), *('cyclo' + root + 'yl' for root in ROOTS.values()), 'cyclobutylidene'},
     key=len, reverse=True)

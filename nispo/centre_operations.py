@@ -1104,7 +1104,7 @@ def _unconfigured_name(mol, Chem):
 
 def _configured_ion(mol, Chem):
     """P-91.3: the parent of the constitution, with its CIP descriptors."""
-    if not any(a.GetFormalCharge() for a in mol.GetAtoms()) or any(
+    if not any(a.GetFormalCharge() or a.GetNumRadicalElectrons() for a in mol.GetAtoms()) or any(
             b.GetStereo() > Chem.BondStereo.STEREOTRANS for b in mol.GetBonds()):
         return None
     flat = Chem.Mol(mol)

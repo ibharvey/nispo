@@ -601,6 +601,14 @@ class NamingEngine:
                         result_state, 'general:component-citation', 'general-construction', 'P-14.8',
                         'Each component of the adduct is named separately.')
                     return adduct
+        if not _GENERAL_DELIVERY_DEPTH.get() and not mol.NeedsUpdatePropertyCache():
+            from .organometal_names import organometal_name
+            organometal = organometal_name(mol, self._Chem)
+            if organometal:
+                _record_general_construction(
+                    result_state, 'general:organometal', 'coordination', 'P-69.2.3',
+                    'Every ligand is cited before the name of the central metal atom.')
+                return organometal
         if not mol.NeedsUpdatePropertyCache():
             from .class_followups import followup_decision
             method = followup_decision(mol, self._Chem)
@@ -841,7 +849,8 @@ class NamingEngine:
                     if assembly is not None:
                         return _commit_general_method(assembly, 'equivalent-cyclic-imide-arms',
                             telemetry=telemetry, result_state=result_state)
-            if name and not depth and recovery_graph.GetNumAtoms() > 4:
+            if name and not depth and (recovery_graph.GetNumAtoms() > 4 or 'iumylidene' in name
+                                                or name.endswith('formamidinium')):
                 repaired = self._senior_class_repair(recovery_graph, name, result_state)
                 if repaired:
                     return repaired
@@ -849,9 +858,11 @@ class NamingEngine:
                 from .senior_inorganic_esters import senior_ester_name
                 from .senior_class_repairs import senior_class_name
                 from .senior_ion_parents import anionic_diester_name
+                from .ring_cation_parents import cationic_ring_name
                 name = (senior_ester_name(recovery_graph, self._Chem, name)
                         or anionic_diester_name(recovery_graph, self._Chem, name)
-                        or senior_class_name(recovery_graph, self._Chem, name))
+                        or senior_class_name(recovery_graph, self._Chem, name)
+                        or cationic_ring_name(recovery_graph, self._Chem, name))
             if depth and name.endswith(' acid') and self._Chem.GetFormalCharge(mol) == -1:
                 from .senior_inorganic_esters import senior_ester_name
                 return senior_ester_name(mol, self._Chem, name) or name     # P-41: the anion of a salt
@@ -1073,6 +1084,13 @@ class NamingEngine:
                 result_state, 'general:cyclic-amine-oxide', 'functional-class', 'P-62.5/P-74.2.1.2',
                 'The amine oxide is the principal class and every other group is a prefix.')
             return repaired
+        from .anion_parent_repairs import anion_parent_name
+        repaired = anion_parent_name(mol, self._Chem, name)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:senior-anion', 'zwitterion', 'P-72.6/P-72.7/P-74.1.3',
+                'The senior anion is the parent and every cationic group is a prefix.')
+            return repaired
         from .phospha_chain_parents import phospha_chain_name
         repaired = phospha_chain_name(mol, self._Chem, name)
         if repaired:
@@ -1094,6 +1112,8 @@ class NamingEngine:
         from .spiro_component_spelling import spiro_component_name
         from .polyol_ester_words import senior_polyester_name
         from .senior_inorganic_esters import senior_ester_name
+        from .amidinium_parents import amidinium_name
+        from .ring_cation_parents import cationic_ring_name
         from .senior_ion_parents import (anionic_diester_name, anionic_phosphate_name, guanidinium_name,
                                          senior_phosphate_name)
         from .group_count_parents import (assembly_ester_name, configured_ring_name, equal_alkanone_name,
@@ -1104,6 +1124,8 @@ class NamingEngine:
                     or senior_phosphate_name(mol, self._Chem, name)
                     or anionic_diester_name(mol, self._Chem, name)
                     or guanidinium_name(mol, self._Chem, name)
+                    or amidinium_name(mol, self._Chem, name)
+                    or cationic_ring_name(mol, self._Chem, name)
                     or group_count_name(mol, self._Chem, name)
                     or configured_ring_name(mol, self._Chem, name)
                     or equal_alkanone_name(mol, self._Chem, name)

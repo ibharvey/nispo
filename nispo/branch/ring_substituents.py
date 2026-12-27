@@ -171,6 +171,9 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
     else:
         prefix = (linear_phane_prefix(mol, Chem, attachment_idx, parent_idx)[0]
                   or _with_stated_hydrogen(mol, attachment_idx, parent_idx, prefix))
+    if '-ium-' in prefix:
+        from ..cationic_prefixes import ring_ium_prefix
+        prefix = ring_ium_prefix(mol, attachment_idx, parent_idx, prefix)
     cache[cache_key] = prefix
     return prefix
 
@@ -768,6 +771,11 @@ def _iminomethyl_prefix(mol, idx: int, parent_idx: int) -> str:
     if len(distal) != 1:
         return ""
     didx = distal[0]
+    if mol.GetAtomWithIdx(nidx).GetFormalCharge():
+        from ..formatting import enclose_name_unit
+        from .hetero_atoms import _imino_prefix
+        term = _imino_prefix(mol, nidx, idx)       # P-73.6: a cationic centre is never an imino group
+        return enclose_name_unit(term) + "methyl" if term else ""
     if mol.GetAtomWithIdx(didx).GetAtomicNum() == 7 and not mol.GetAtomWithIdx(didx).IsInRing():
         from ..formatting import enclose_name_unit
         from .hetero_atoms import _imino_prefix

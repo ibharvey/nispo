@@ -441,17 +441,21 @@ def substituent_chain_paths(mol, root, atoms, allowed):
     first = mol.GetAtomWithIdx(root)
     if first.GetAtomicNum() != 6 or first.IsInRing() or root not in allowed:
         return None
-    hetero = 0
+    hetero, cations = 0, set()
     for i in atoms:
         atom = mol.GetAtomWithIdx(i)
         if atom.GetNumRadicalElectrons():
             return None
         if i in allowed and atom.GetAtomicNum() != 6:
             if atom.GetFormalCharge():
-                return None
+                if atom.GetAtomicNum() != 7 or atom.IsInRing():
+                    return None
+                cations.add(i)
             hetero += 1
     if not hetero:
         return None
+    # P-73.4 and P-73.6: 'azonia' is not used; the cationic centre is the prefix azaniumyl or aminiumyl.
+    allowed, hetero = allowed - cations, hetero - len(cations)
     if hetero >= REPLACEMENT_THRESHOLD:
         ranked = {}
         for path in _rooted_tree_paths(mol, root, allowed):
