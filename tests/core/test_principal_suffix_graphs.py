@@ -617,3 +617,16 @@ def test_von_baeyer_name_keeps_the_senior_class(naming):
     acids = [s for s in FAMILIES["rings-with-only-a-von-baeyer-name"] if "C(=O)O)" in s and "Cl" in s]
     assert len(acids) == 1
     assert naming.names(tuple(acids))[0].endswith("carboxylic acid")
+
+
+@pytest.mark.full_only
+def test_spiro_name_with_a_misplaced_double_bond_reads_as_another_graph(naming, assert_graphs):
+    """The test-only reading moves the ending of P-31.1.5.2.1 inside the brackets and corrects nothing."""
+    structure = ("CC[C@@H]1CCCC[C@@H]([C@H]2OC[C@@H](N(C)C)CO2)[C@@H]2CC[C@H]2CN2C[C@@]3(CCCc4cc(Cl)ccc43)COc3ccc(cc32)"
+                 "C(=O)NS1(=O)=O")
+    name, = naming.names((structure,))
+    assert_graphs((structure,), (name,))
+    wrong = name.replace("-3,4-dihydro-2H-", "-1,4-dihydro-2H-").replace("(1S,", "(1R,")
+    assert wrong != name
+    with pytest.raises(AssertionError):
+        assert_graphs((structure,), (wrong,))

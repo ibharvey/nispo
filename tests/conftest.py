@@ -221,6 +221,7 @@ def assert_graphs(opsin_paths):
             from _name_oracles.composite_locants import recover_composite_locants
             from _name_oracles.aminylidene import recover_aminylidene
             from _name_oracles.aminium_suffixes import recover_aminium_suffixes
+            from _name_oracles.spiro_unsaturation import spiro_unsaturation_inside
             from _name_oracles.chalcogen_sites import recover_chalcogen_sites
             for name, proof in verify_names(missing, include_uppercase=True).items():
                 if proof.get('unique'):
@@ -231,6 +232,11 @@ def assert_graphs(opsin_paths):
                     if '\u2014' in name and (graph := parse_names([name.replace('\u2014', ' ')], raw_only=True)[0]):
                         parsed[name] = graph
                         supplements[name] = 'adduct-components-and-ratio'
+                        continue
+                    if (inside := spiro_unsaturation_inside(name)) and (
+                            graph := parse_names([inside], raw_only=True)[0]):
+                        parsed[name] = graph
+                        supplements[name] = 'spiro-unsaturation-inside-the-brackets'
                         continue
                     graph = recover_composite_locants(name, parse_located)
                     if graph:

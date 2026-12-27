@@ -5550,6 +5550,7 @@ def _close_opsin_at_session_end():
 def _unread_name(name, client):
     """Name-only recovery of composite locants and r/s labels OPSIN 2.9 rejects."""
     from _name_oracles.composite_locants import recover_composite_locants
+    from _name_oracles.spiro_unsaturation import spiro_unsaturation_inside
     from _name_oracles.unread_centres import recover_unread_centres
 
     def located(text):
@@ -5558,6 +5559,8 @@ def _unread_name(name, client):
                               timeout=120).stdout.strip()
 
     name = name.replace('′′′', "'''").replace('′′', "''").replace('′', "'")
+    if inside := spiro_unsaturation_inside(name):
+        return client.parse(inside)
     return recover_composite_locants(name, located) or recover_unread_centres(name, located)
 
 
