@@ -471,6 +471,11 @@ def _anion(mol, Chem, charged=None):
     for kind, members in classes.items():
         same = [a.GetIdx() for a in neutral.GetAtoms() if a.GetAtomicNum() in (8, 16)
                 and a.GetTotalNumHs() == 1 and _anion_class(neutral, a, Chem) == kind]
+        if kind == 'ol':
+            # The word 'hydroxy' does not tell which hydroxy group lost its hydron.
+            same += [a.GetIdx() for a in neutral.GetAtoms() if a.GetAtomicNum() == 8 and a.GetTotalNumHs() == 1
+                     and a.GetDegree() == 1 and not a.GetNeighbors()[0].GetIsAromatic()
+                     and a.GetNeighbors()[0].GetAtomicNum() in (6, 7) and _anion_class(neutral, a, Chem) is None]
         if sorted(same) != sorted(members):
             single = kind == 'carboxylic' and len(classes) == 1 and _ring_carboxylate(neutral, members, same)
             if not single:
@@ -522,6 +527,8 @@ def _anion(mol, Chem, charged=None):
                     name = stem + word + 'ate'
                 else:
                     return None
+            if kind == 'thiol' and len(classes[kind]) != (count or 1):
+                return None                 # 'sulfanyl' of a side arm would lose the charge of that atom
             changed.add(kind)
             break
     if not changed:

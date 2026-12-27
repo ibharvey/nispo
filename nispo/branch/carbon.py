@@ -1915,10 +1915,14 @@ def _deuterated_methyl_prefix(mol, idx: int, parent_idx: int) -> str:
             return ""
     if deuterium_count and tritium_count:
         return ""
+    bond = mol.GetBondBetweenAtoms(idx, parent_idx)
+    ending = {1: '', 2: 'idene'}.get(int(bond.GetBondTypeAsDouble()), None) if bond is not None else ''
+    if ending is None:
+        return ""
     if deuterium_count:
-        return _isotopic_methyl_prefix(deuterium_count, "2H")
+        return _isotopic_methyl_prefix(deuterium_count, "2H") + ending      # P-32.1.1
     if tritium_count:
-        return _isotopic_methyl_prefix(tritium_count, "3H")
+        return _isotopic_methyl_prefix(tritium_count, "3H") + ending
     return ""
 
 

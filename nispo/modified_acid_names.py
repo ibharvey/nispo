@@ -266,10 +266,10 @@ def join_e(stem, suffix):
 
 _PLAIN_PREFIX = sorted(
     {'fluoro', 'chloro', 'bromo', 'iodo', 'hydroxy', 'oxo', 'amino', 'imino', 'nitro', 'nitroso', 'cyano',
-     'sulfanyl', 'selanyl', 'sulfanylidene', 'selanylidene', 'methylidene', 'phenyl', 'benzyl', 'phenoxy', 'formyl',
+     'sulfanyl', 'selanyl', 'sulfanylidene', 'selanylidene', 'methylidene', 'ethylidene', 'phenyl', 'benzyl', 'benzylidene', 'phenoxy', 'formyl',
      'acetyl', 'benzoyl', 'acetamido', 'benzamido', 'carbamoyl', 'sulfamoyl', 'silyl', 'hydrazinyl', 'hydrazinylidene', 'azido',
      'azaniumyl', 'azaniumylidene', 'oxido', 'carboxylato', 'sulfonato', 'phosphonato',
-     'isocyanato', 'sulfo', 'carboxy', 'methoxy', 'ethoxy', 'propoxy', 'butoxy',
+     'isocyanato', 'isocyano', 'thiocyanato', 'isothiocyanato', 'diazo', 'sulfido', 'sulfo', 'carboxy', 'methoxy', 'ethoxy', 'propoxy', 'butoxy',
      *(root + 'yl' for root in ROOTS.values()), *('cyclo' + root + 'yl' for root in ROOTS.values()), 'cyclobutylidene'},
     key=len, reverse=True)
 _LOCANTS = re.compile(r"((?:\d+[a-z]?'*|[NOSP]['′]*(?:\^\d+)?)(?:,(?:\d+[a-z]?'*|[NOSP]['′]*(?:\^\d+)?))*)-")

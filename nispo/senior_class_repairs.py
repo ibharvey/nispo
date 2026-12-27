@@ -42,7 +42,7 @@ _UNRANKED = ('[#6][CX3](=[OX1])[O,S][O,S]', '[NX3][CX3](=[O,S])[OX2H1]', '[*]=[N
 _UNLOCANTED_PARENT = re.compile(
     r'(?:acet(?:ic acid|yl|amide|onitrile|aldehyde)|formic acid|methyl(?:idene)?|(?:prop|but|pent)anedi|methan(?:one|ethione|imine)$|oxy|amino|sulfanyl|carbamate|hydrazine|diazene)')
 _MULTIPLIER = re.compile(r'(?:bis|tris)(?=\()|(?:di|tri)(?=[a-z(])(?!azo)')
-_HEAD = re.compile(r'\((?:\d*[RSEZrs],?)+\)-')
+_HEAD = re.compile(r"\((?:(?:\d+['′]*[a-z]?)?[RSEZrs],?)+\)-")
 
 
 def _exchange_rows(rows, words):
@@ -360,6 +360,7 @@ def _cation_cut(mol, Chem, cation, acid):
 def zwitterion_acid_name(mol, Chem, name):
     """P-41, P-73.3 and P-74.1.3: an anion is senior to a cation, so -COO(-) is the suffix and the cation a prefix."""
     from .acid_class_seniority import _nitro_charges
+    from .anion_parent_repairs import _settled
     from .branch_rules import collect_subtree
     from .class_followups import _matches
     from .prefix_presentation import normalize_enclosing_marks
@@ -376,7 +377,9 @@ def zwitterion_acid_name(mol, Chem, name):
                for i in Chem.GetShortestPath(mol, row[0], acid)) for row in _matches(mol, '[CX3;!R]=[N,O,P,S;+;!R]')):
         return ''                           # the same for =NH2(+) on the chain of the acid
     charges = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - {oxygen} - _nitro_charges(mol)
-    if len(charges) != 1 or _AMINO_ACID_ANION.search(name):
+    if len(charges) != 1 or _AMINO_ACID_ANION.search(name) or 'iumylidene' in name and _settled(name):
+        return ''                           # the anion is the parent and the ring of the cation has its hydrogen
+    if re.search(r'carb(?:oxamido|onyl)[)\]}]', name) and name.endswith('ate'):
         return ''
     cut = _cation_cut(mol, Chem, next(iter(charges)), acid)
     if cut is None or acid in collect_subtree(mol, cut[1], cut[0]):

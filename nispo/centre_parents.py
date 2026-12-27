@@ -1654,6 +1654,10 @@ class Namer:
         hydro = ''
         if skeleton.hydro:
             hydro = ','.join(skeleton.hydro) + '-' + _COUNT[len(skeleton.hydro)] + 'hydro'
+        # P-25.2.2.4: the locant of the heteroatom is a part of the name.
+        text = re.sub(r'^(?:benzo(?=furan|thiophen|selenophen)|(?P<iso>isobenzo)(?=furan|thiophen|selenophen))',
+                      lambda m: '2-benzo' if m['iso'] else '1-benzo', text)
+        text = re.sub(r'^([12]-benzo)xin(?![a-z])', r'\1pyran', text)      # Table 2.8
         body = indicated + text
         if hydro:
             body = hydro + ('-' if body[0].isdigit() or body.startswith(('s-', 'as-')) else '') + body
@@ -1800,7 +1804,8 @@ class Namer:
         elif self.z(start) == 6 and start not in self.ring_atoms and not self._acyl_carbon(start):
             rows = [self.render(c, root) for c in self.chain_candidates(scope, root)]
         if rows:
-            return min(rows)[1]
+            text = min(rows)[1]
+            return text if start in self.centres or start in self.ring_atoms else _amino_word(text)
         if inside:
             raise Declined
         acyl = self._configured_acyl(scope, start, parent, order)
@@ -1853,6 +1858,10 @@ class Namer:
                 self.z(n) in (7, 8) and self.order(start, n) == 1 for n in self.neighbours[start]
                 if n != parent):
             return ''
+        if any(i != start and self._acyl_carbon(i) and any(
+                self.z(n) in (8, 16) and self.order(i, n) == 1 and len(self.neighbours[n]) == 1
+                for n in self.neighbours[i]) for i in scope):
+            return ''                       # the name of a diacid does not tell which end is the acyl group
         Chem = self.Chem
         graph = Chem.RWMol(self.mol)
         cap = Chem.Atom(8)
@@ -2199,6 +2208,11 @@ def _preferred_prefix(text):
         raise Declined
     # A substituted benzene ring cites the locant of its sulfonyl suffix.
     return re.sub(r'(?<=[a-z)])benzenesulf(on|in)yl$', r'benzene-1-sulf\1yl', text)
+
+
+def _amino_word(text):
+    """P-62.2.3, P-62.3.1.2: amino and imino, not azanyl and azanylidene, in preferred prefixes."""
+    return re.sub(r'(?<!di)(?<![a-z\d]-)azanyl(idene)?$', lambda m: 'imino' if m[1] else 'amino', text)
 
 
 def _balanced(text):

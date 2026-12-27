@@ -140,6 +140,7 @@ def branch_prefix(
     *,
     assume_simple_external_prefix_miss: bool = False,
 ) -> str:
+    from .charge_words import prefix_drops_charge
     from .modified_acid_prefixes import acyl_from_oxoalkyl, enclosed_single_ligand
 
     text = _branch_prefix_text(
@@ -151,6 +152,8 @@ def branch_prefix(
             nitrogen.GetDegree() == 2 and nitrogen.GetTotalNumHs() == 1):
         from .acyl_chain_prefixes import amido_from_acylamino
         text = amido_from_acylamino(text)
+    if prefix_drops_charge(mol, idx, parent_idx, text):
+        return ''
     return _with_imine_configuration(mol, idx, parent_idx, text) if "imino" in text else text
 
 

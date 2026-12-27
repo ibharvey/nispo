@@ -24,6 +24,7 @@ from .candidate_facts import (
     StereoEvidence,
     SuffixCandidate,
 )
+from .charge_words import drops_charge, drops_isotope
 from .candidate_fact_ranker_model import score as _candidate_fact_ranker_score
 from .candidate_fact_switch_gate_model import score as _candidate_fact_switch_gate_score
 from .engine_flags import (
@@ -470,6 +471,8 @@ class NamingEngine:
             source = self._Chem.Mol(mol) if outermost else mol
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
             name = self._on_senior_parent(mol, name)
+            if drops_charge(mol, name) or drops_isotope(mol, name):
+                name = ''
             if outermost:
                 name = self._equal_units(source, name)
         if outermost and not name:
@@ -645,6 +648,14 @@ class NamingEngine:
                     result_state, 'general:organometal', 'coordination', 'P-69.2.3',
                     'Every ligand is cited before the name of the central metal atom.')
                 return organometal
+        if not _GENERAL_DELIVERY_DEPTH.get() and mol.GetNumAtoms() > 60 and not mol.NeedsUpdatePropertyCache():
+            from .anion_parent_repairs import large_zwitterion_name
+            zwitterion = large_zwitterion_name(mol, self._Chem)
+            if zwitterion:
+                _record_general_construction(
+                    result_state, 'general:senior-anion', 'zwitterion', 'P-72.6/P-72.7/P-74.1.3',
+                    'The senior anion is the parent and every cationic group is a prefix.')
+                return zwitterion
         if not mol.NeedsUpdatePropertyCache():
             from .class_followups import followup_decision
             method = followup_decision(mol, self._Chem)
@@ -695,6 +706,8 @@ class NamingEngine:
                 if depth:
                     raise
                 failure = error
+                name = ''
+            if drops_charge(mol, name) or drops_isotope(mol, name):
                 name = ''
             if not name:
                 if mol_cache_get(mol, 'senior_carbon_parent_unavailable'):
@@ -900,15 +913,22 @@ class NamingEngine:
                 from .senior_class_repairs import senior_class_name
                 from .senior_ion_parents import anionic_diester_name, senior_phosphate_name
                 from .ring_cation_parents import cationic_ring_name
-                from .ring_onium_names import onium_ring_name
+                from .ring_onium_names import hydron_loss_ring_name, onium_ring_name
                 from .zwitterion_chains import zwitterion_chain_name
+                from .azinic_acids import azinic_name
+                from .anion_parent_repairs import anion_parent_name
+                from .ring_iminium_names import ring_iminium_name
                 name = (onium_ring_name(recovery_graph, self._Chem, name)
+                        or azinic_name(recovery_graph, self._Chem, name)
+                        or ring_iminium_name(recovery_graph, self._Chem, name)
                         or zwitterion_chain_name(recovery_graph, self._Chem)
+                        or hydron_loss_ring_name(recovery_graph, self._Chem, name)
                         or senior_ester_name(recovery_graph, self._Chem, name)
                         or senior_phosphate_name(recovery_graph, self._Chem, name)
                         or anionic_diester_name(recovery_graph, self._Chem, name)
                         or senior_class_name(recovery_graph, self._Chem, name)
-                        or cationic_ring_name(recovery_graph, self._Chem, name))
+                        or cationic_ring_name(recovery_graph, self._Chem, name)
+                        or anion_parent_name(recovery_graph, self._Chem, name))
             if depth and name.endswith(' acid') and self._Chem.GetFormalCharge(mol) == -1:
                 from .senior_inorganic_esters import senior_ester_name
                 return senior_ester_name(mol, self._Chem, name) or name     # P-41: the anion of a salt
@@ -1133,6 +1153,13 @@ class NamingEngine:
                 result_state, 'general:cyclic-amine-oxide', 'functional-class', 'P-62.5/P-74.2.1.2',
                 'The amine oxide is the principal class and every other group is a prefix.')
             return repaired
+        from .azinic_acids import azinic_name
+        repaired = azinic_name(mol, self._Chem, name)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:azinic-acid', 'functional-class', 'P-61.5.3/P-67.1.6',
+                'The aci-nitro group is azinic acid, or the prefix of that acid beside a senior class.')
+            return repaired
         from .linear_phane_esters import phane_ester_name
         repaired = phane_ester_name(mol, self._Chem, name)
         if repaired:
@@ -1146,6 +1173,13 @@ class NamingEngine:
             _record_general_construction(
                 result_state, 'general:ring-onium', 'cation', 'P-73.4/P-73.7/P-74.1.2',
                 'The cationic centres of the ring are cited with the ending ium.')
+            return repaired
+        from .ring_iminium_names import ring_iminium_name
+        repaired = ring_iminium_name(mol, self._Chem, name)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:ring-iminium', 'cationic-suffix', 'P-73.1.2.1',
+                'The cation =N(+) on a ring is the suffix iminium.')
             return repaired
         from .zwitterion_chains import zwitterion_chain_name
         repaired = zwitterion_chain_name(mol, self._Chem)

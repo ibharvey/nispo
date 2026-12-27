@@ -60,6 +60,8 @@ def saturated_hydro_presentation(mol, name):
         return name
     match = matches[0]
     head, tail = name[:match.start('before')] + match['before'], name[match.start('word'):]
+    if 'spiro[' in head and ']' not in head[head.rindex('spiro['):]:
+        return name             # P-24.5.1: the locants before the component are those of the spiro atom
     if head.endswith('-') and (not _STEREO_END.search(head) or _PREFIX_END.search(head)):
         head = head[:-1]
     return head + tail

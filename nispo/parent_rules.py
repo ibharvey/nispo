@@ -6467,9 +6467,7 @@ def _anionic_amide_parent_name(substituents: Sequence[str]) -> str:
         direct = _direct_anionic_amide_substituent(substituents[0])
         if direct:
             return direct + "amide"
-    n_prefix = _n_substituent_prefix(substituents)
-    if n_prefix:
-        return _join_n_prefix_functional_parent(n_prefix, "amide")
+    # P-72.2.2.2.3: an amide anion with two substituents is an azanide.
     return ""
 
 
