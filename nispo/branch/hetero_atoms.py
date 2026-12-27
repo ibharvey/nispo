@@ -1475,7 +1475,10 @@ def _imino_prefix(mol, idx: int, parent_idx: int) -> str:
             return "azaniumylidene"
         return ""
     if atom.GetFormalCharge() == 1:
-        return _substituted_azaniumylidene_prefix(mol, idx, parent_idx)
+        from ..cationic_prefixes import aminiumylidene_prefix
+
+        return (aminiumylidene_prefix(mol, idx, parent_idx)
+                or _substituted_azaniumylidene_prefix(mol, idx, parent_idx))
     if atom.GetFormalCharge() != 0:
         return ""
     heavy = [n.GetIdx() for n in atom.GetNeighbors() if n.GetIdx() != parent_idx]
