@@ -546,7 +546,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                 # P-14.3.4.1: every prefix is on the single carbon atom.
                 prefix_mode='unlocanted' if len(seq) == 1 else 'locanted',
             ))
-            if not name or len(name) > 260:
+            if not name or len(name) > 2048:
                 continue
             facts = graph_parent_facts(
                 mol, seq, mapping, principal_class=groups[0].seniority,

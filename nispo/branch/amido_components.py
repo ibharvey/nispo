@@ -214,8 +214,13 @@ def _is_benzene(mol, core):
 def _ring_amido(mol, Chem, carbonyl, ligand, ligand_atoms):
     from ..component_mapping import decorate_component
     from ..mapped_ring_parents import branch_ring_records, ring_systems
+    from ..ring_parents import linear_phane_prefix
+    from .functional_groups import ring_acyl_spelling
     from .preferred_acyl import ring_acid_derivative_parent
 
+    phane = linear_phane_prefix(mol, Chem, ligand, carbonyl)[0]  # P-52.2.5.3
+    if phane:
+        return ring_acyl_spelling(phane, 'carboxamido')
     core = next((x for x in ring_systems(mol) if ligand in x), None)
     if core is None or not core <= ligand_atoms:
         return ""

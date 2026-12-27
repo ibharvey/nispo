@@ -865,13 +865,15 @@ def _paired(mol, Chem, linker, systems):
     return [s for s in systems if s not in joined] + [a | b for a, b in map(tuple, pairs)]
 
 
-def _phane_chain(mol, Chem, systems):
-    """P-52.2.5.1: four rings and seven nodes in one line make a phane."""
+def _phane_chain(mol, Chem, systems, barred=frozenset()):
+    """P-52.2.5.1: four rings and seven nodes in one line make a phane; `barred` atoms are no nodes."""
     ring_of = {i: s for s in systems for i in s}
     for n, first in enumerate(systems):
         for second in systems[:n]:
             path = Chem.GetShortestPath(mol, min(first), min(second))
             rings = {ring_of[i] for i in path if i in ring_of}
+            if not barred.isdisjoint(path):
+                continue
             if len(rings) >= 4 and len(rings) + sum(i not in ring_of for i in path) >= 7:
                 return True
     return False
@@ -1164,9 +1166,12 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
               and not mol.GetAtomWithIdx(i).IsInRing()]
     if len(hetero) >= 4 and not any(joints[0][0] in s for s in systems):
         return None  # P-51.4: a replacement chain is formed instead
-    if len(systems) >= 4 and not any(g.kind == 'amine' for g in inventory.principal) and _phane_chain(
-            mol, Chem, systems):
-        return None  # the nitrogen atom of an amine suffix is no node of a phane
+    from .linear_phane_links import held_by_a_phane, phane_bridge
+    # The nitrogen atom of an amine suffix is no node of a phane.
+    phane = len(systems) >= 4 and _phane_chain(
+        mol, Chem, systems, frozenset(g.center for g in inventory.principal if g.kind == 'amine'))
+    if phane and not held_by_a_phane(mol, systems, inventory, linker):
+        return None
     record = None
     if labels:
         members = [i for atoms in units for i in atoms]
@@ -1174,9 +1179,9 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
                         {pair: d for pair, d in labels[1].items() if not any(pair <= atoms for atoms in units)})
     token = _LINKER.set(record)
     try:
-        bridge = _linker_name(mol, Chem, joints, linker,
-                              _paired(mol, Chem, linker, systems) if inventory.principal else systems,
-                              bool(inventory.principal))
+        bridge = phane_bridge(mol, Chem, joints) if phane else _linker_name(
+            mol, Chem, joints, linker, _paired(mol, Chem, linker, systems) if inventory.principal else systems,
+            bool(inventory.principal))
     finally:
         _LINKER.reset(token)
     if not bridge or ' ' in bridge or record is not None and not record.complete():

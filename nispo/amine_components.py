@@ -426,7 +426,7 @@ def _chain_proposal(mol,Chem,groups,covered,seq,mapping,sites,nmap,scope,*,site_
             isotope_unlocanted_elements=unlocanted_nitrogen(mol),local_isotope_atoms=suffix_owned,
             prefix_branch_ownership=tuple(ylidenes))
     name=decorate_component(mol,Chem,component)
-    if not name or len(name)>260:return
+    if not name or len(name)>2048:return
     facts=graph_parent_facts(mol,seq,mapping,principal_class=groups[0].seniority,
         suffix_centers=[g.center for g in covered],suffix_locants=locants,prefixes=prefixes,
         kind='chain',name=name,allow_annotations=True,

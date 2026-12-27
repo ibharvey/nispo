@@ -2334,6 +2334,14 @@ def _render(mol, Chem, groups, kind, path, external, cyclic, skipped, owner_comp
                 int(root), int(blocked), frozenset(atoms), str(text),
             ))
             return text, atoms
+        if mol.GetRingInfo().NumRings() > 3 and mol.GetAtomWithIdx(root).IsInRing():
+            from .ring_parents import linear_phane_prefix
+
+            text, atoms = linear_phane_prefix(mol, Chem, root, blocked)  # P-52.2.5.3
+            if text:
+                prefix_branch_ownership.append((int(root), int(blocked), frozenset(atoms), str(text)))
+                proved_heteroring_atoms.update(i for i in atoms if mol.GetAtomWithIdx(i).IsInRing())
+                return text, atoms
         resolved = branch_resolver(mol, Chem, root, blocked) if branch_resolver else None
         if resolved is not None:
             text, atoms = resolved

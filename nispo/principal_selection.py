@@ -3373,7 +3373,7 @@ class PrincipalSelectionPipeline:
         from .mapped_functional_parent import mapped_functional_parent
 
         name = mapped_functional_parent(b.mol, b.Chem)
-        if name and len(name) <= 260:
+        if name and len(name) <= 2048:
             return PrincipalDecision(
                 stage,
                 PrincipalRequirement("mapped-functional"),
@@ -3479,7 +3479,7 @@ class PrincipalSelectionPipeline:
             if record.mapped
             else b.finalize_record(AcyclicNameRecord(record.name, record.atom_locants))
         )
-        if len(name) > 260:
+        if len(name) > 2048:
             return None
         if name:
             return PrincipalDecision(

@@ -424,7 +424,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                 isotope_unlocanted_elements=(7,),
             )
             name = decorate_component(mol, Chem, construction)
-            if not name or len(name) > 260:
+            if not name or len(name) > 2048:
                 continue
             facts = graph_parent_facts(
                 mol, seq, mapping, principal_class=groups[0].seniority,
