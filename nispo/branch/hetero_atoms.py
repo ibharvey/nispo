@@ -1004,6 +1004,11 @@ def _nitrogen_prefix(mol, idx: int, parent_idx: int) -> str:
                 mol, Chem, idx, parent_idx, collect_subtree(mol, idx, parent_idx))
             if amido is not None:
                 return amido[0]
+    if len(heavy) <= 2:
+        from ..modified_acid_prefixes import acid_amido_prefix
+        amido = acid_amido_prefix(mol, Chem, idx, parent_idx, collect_subtree(mol, idx, parent_idx))
+        if amido:
+            return amido
     names = []
     for nidx in heavy:
         name = _nitrogen_ligand_prefix(mol, nidx, idx)

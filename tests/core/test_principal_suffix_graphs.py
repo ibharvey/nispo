@@ -247,6 +247,45 @@ FAMILIES = {
     "onium-arms-beside-carboxylates": (
         "O=C([O-])C1=C(C[n+]2ccc(C(N)=O)cc2)CSC2C(NC(=O)C)C(=O)N12",
         "O=C([O-])C1=C(C[n+]2ccccc2)CS[C@@H]2[C@H](NC(=O)C)C(=O)N12", "C[n+]1ccccc1C(=O)[O-]"),
+    "amido-prefixes-with-acid-or-amide-ends": (
+        "O=C(O)CCC(=O)NC1CCC(C(=O)O)CC1", "O=C(O)CNC(=O)C1CCCC1", "O=C(CCC(=O)NC)Nc1ccccc1C(=O)O",
+        "OC(=O)CNC(=O)C(C)CC(N)=O", "O=C(NC1CCCCC1C(O)=O)C(=CCC(=O)O)c1ccccc1", "NC(CCCC(=O)NC1CCCCC1C(=O)O)C(=O)O",
+        "O=C(NCC(=O)O)N1CCCC1", "COC(=O)CCC(=O)NCC(=O)O", "O=CNCC(=O)O", "O=C(NCC(=O)O)C1CCCCC1"),
+    "configured-amido-prefixes": (
+        "C[C@H](CC(=O)O)C(=O)NC1CCC(C(=O)O)CC1", "O=C(O)CO/N=C(\\C(=O)NCC(=O)O)c1cscn1",
+        "OC(=O)/C=C/C(=O)Nc1ccccc1C(=O)O", "CC(=O)N[C@@H](CCC(=O)O)C(=O)Nc1ccccc1C(=O)O"),
+    "substituted-acetamido-prefixes": (
+        "OC(=O)c1cccc(NC(=O)CNC(=O)C=C)c1", "CC(NC(=O)C(NC(=O)N1CCCC1)c1ccccc1)C(=O)O", "O=C(C(Cl)Cl)NCC(=O)O",
+        "CC(NC(=O)C(NC(C)=O)C1CCCCC1)C(=O)O", "O=C(C(F)(F)F)NCC(=O)O"),
+    "nitrogen-substituted-amido-prefixes": (
+        "O=C(O)c1ccccc1N(C)S(=O)(=O)c1ccccc1", "OC(=O)CN(C1CC1)S(C)(=O)=O", "OC(=O)CN(C)S(=O)(=O)c1ccc(C)cc1",
+        "CC(=O)N(C(C)=O)CC(=O)O", "CC(=O)N(C(=O)c1ccccc1)CC(=O)O", "O=C(CS(=O)(=O)O)N(C)c1ccccc1"),
+    "biphenyl-amides": ("NC(=O)CNC(=O)c1ccccc1-c1ccccc1", "O=C(O)CCNC(=O)c1ccccc1-c1ccccc1",
+                        "OC(=O)c1ccc(cc1)NC(=O)c1ccc(cc1)-c1ccc(O)cc1", "O=C(O)CCN(C)C(=O)c1ccccc1-c1ccccc1"),
+    "zwitterions-with-an-acid-anion": (
+        "[NH3+]CC(=O)NC1CCCCC1C(=O)[O-]", "[NH3+]CC(=O)NC1=C(C(=O)[O-])CCCC1",
+        "C[n+]1ccccc1CC(=O)NC1C2SCC=C(C(=O)[O-])N2C1=O", "C[n+]1cccc(CC2=C(C(=O)[O-])N3CCC3SC2)c1",
+        "CON=C(C)C(=O)NC1C2SCC(C[n+]3ccccc3)=C(C(=O)[O-])N2C1=O",
+        "C[C@H]([NH3+])C(=O)N[C@@H]1CCCC[C@H]1C(=O)[O-]", "[O-]C(=O)c1ccccc1NC(=O)C[n+]1ccccc1"),
+    "polyacids-with-unlike-arms": (
+        "O=C(O)CN(CCNCC(=O)O)CC(=O)O", "OCCN(CC(=O)O)CCN(CC(=O)O)CC(=O)O", "O=C(O)CNCCN(CCNCC(=O)O)CC(=O)O",
+        "O=C(O)CN(CCN(CC(=O)O)CC(=O)O)CCN(CC(=O)O)CC(=O)O",
+        "OC(=O)CN(CC(=O)O)Cc1cc2c(cc1O)Oc1cc(O)c(CN(CC(=O)O)CC(=O)O)cc1C2"),
+    "linked-anilines-and-lactams": (
+        "Nc1ccc(C(=C2CCCCC2)c2ccc(N)cc2)cc1", "Nc1ccc(C(=C2C=CC(=N)C=C2)c2ccc(N)cc2)cc1",
+        "Nc1ccc(C(c2ccc(N)cc2)c2ccccc2)cc1", "C(c1ccc(Nc2ccccc2)cc1)c1ccc(Nc2ccccc2)cc1",
+        "Nc1ccc(cc1)C1(c2ccccc2-c2ccccc12)c1ccc(N)cc1", "CC(CN1CC(=O)NC(=O)C1)N1CC(=O)NC(=O)C1",
+        "CN(C)Cc1ccc(CN(C)C)cc1", "O=C1CCCN1CCN1CCCC1=O"),
+    "azo-links-beside-suffixes": (
+        "Nc1ccc(cc1)N=Nc1cccc(c1)N=Nc1ccc(N)cc1", "Nc1ccc(N=Nc2cccc(N=Nc3ccc(N)cc3N)c2)c(N)c1",
+        "O=C(O)CCNC(=O)c1ccc(/N=N/c2ccccc2)cc1", "O=C(O)CCNC(=O)c1ccc(/N=N/c2ccc(O)c(C(=O)O)c2)cc1"),
+    "disulfanediyl-links": ("Cc1occc1SSc1ccoc1C", "Cc1ccc(cc1)SSc1ccc(C)cc1", "C1CCC(CC1)SSC1CCCCC1"),
+    "isocyanates-beside-suffixes": ("OCCN=C=S", "OCCCN=C=O", "NCCN=C=S", "CC(=O)CN=C=S", "S=C=NCC1CCCO1"),
+    "organylsulfonimidoyl-prefixes": ("CS(=N)(=O)CCC(=O)O", "CCS(=N)(=O)c1ccc(cc1)C(=O)O", "CS(=NC)(=O)CCC(=O)O"),
+    "sulfonyl-links-of-heterocycles": ("CC1CNCCN1S(=O)(=O)c1cccc2cnccc12", "C1CNCCN1S(=O)(=O)c1cccc2cnccc12",
+                                       "O=S(=O)(c1ccco1)N1CCOCC1"),
+    "ylides-and-diazo-groups-beside-suffixes": (
+        "NC(=O)NC(=O)C=P(c1ccccc1)(c1ccccc1)c1ccccc1", "CC(=O)NC(=O)C=P(C)(C)C", "OC(=O)C1=CC=CC(=[N+]=[N-])C1=O"),
 }
 
 

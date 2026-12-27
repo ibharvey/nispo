@@ -167,14 +167,16 @@ def mapped_ring_oxamoyl(mol, Chem, root, host, *, scope=None):
 
 def _carbamoyl_ligand_sequence(mol, units):
     """P-14/P-16 composition of complete, separately mapped N ligands."""
-    from .formatting import enclose_name_unit, prefix_alphabetization_key
+    from .formatting import _prefix_needs_parentheses, enclose_name_unit, prefix_alphabetization_key
 
     if not units:
         return ''
     if len(units) == 1:
         name = units[0][0]
+        # P-16.5.1.1: (carboxymethyl)carbamoyl, but ethylcarbamoyl.
         return (enclose_name_unit(name) if name.endswith('oxycarbonyl')
-                or any(ch in name for ch in '-()[]{}') else name)
+                or any(ch in name for ch in '-()[]{}')
+                or name.endswith('methyl') and _prefix_needs_parentheses(name) else name)
     from .organyl_prefix_components import organyl_prefix_nature, multiplied_organyl_prefix
     from .component_vocabulary import SUBSTITUENT_VOCABULARY
     from .prefix_sequences import PrefixUnit, mononuclear_prefix_sequence
