@@ -239,6 +239,9 @@ def two_chain_sulfonic_acids(mol, Chem, _n):
     if len(sites) != 2 or mol.GetRingInfo().NumRings() or c._matches(mol, '[CX3]=[O,S,N]') or len(
             c._matches(mol, '[O,S,N;H1,H2]')) != 2:
         return ''
+    from .heterochain_parents import _units
+    if sites[0][0] != sites[1][0] and _units(mol, Chem.GetShortestPath(mol, sites[0][0], sites[1][0])) > 3:
+        return ''                   # P-51.4.1.1: both acid groups are suffixes of one 'a' chain
     from .constants import ROOTS
     best = None
     for one, other in (sites, sites[::-1]):

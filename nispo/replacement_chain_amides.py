@@ -1,24 +1,27 @@
-"""P-51.4.1.1 and P-51.4.1.3: an 'a' chain with one amide group at its end as the parent.
+"""P-51.4.1.1 and P-51.4.1.3: an 'a' chain with amide groups as the parent.
 
-An unbranched chain with four or more heterounits beside the amide group is a
+An unbranched chain with four or more heterounits beside its amide groups is a
 replacement parent, N-cyclohexyl-...-tetraoxo-...-tetraazahexadecan-1-amide,
 whatever amide, ester or ether links are in it. This holds only where the amide
-is the senior class (P-41), where no ring bears an amide group of its own
-(P-44.1.2.2) and where substitutive nomenclature would not have more amide
-suffixes on one parent (P-51.4.1.3).
+is the senior class (P-41). The chain with most amide suffixes is senior
+(P-44.1.1): three or more groups linked to it are all cited as carboxamide
+(P-65.1.2.2.1), two at its ends as diamide, and a single one only where no ring
+bears an amide group of its own (P-44.1.2.2) and where substitutive
+nomenclature would not have more amide suffixes on one parent (P-51.4.1.3).
 """
 from __future__ import annotations
 
-from .constants import MULT, ROOTS
+import re
+
 from .heterochain_parents import _units
-from .replacement_chain_diesters import _CHAIN, _SENIOR, _chain_rank
+from .replacement_chain_writer import _CHAIN, _SENIOR, ChainGroup, written_chains
 
 _AMIDE = '[CX3;!R](=[OX1])[NX3;+0;!R]'       # an acyl group on a ring nitrogen atom is no amide (P-64.3)
-# Classes 4 to 10 of P-41 off the rings, and every other suffix of the amide class.
-_SENIOR_GROUPS = ('[CX3](=[O,S,N])[O,S;H1,-]', '[CX3;!R](=[O,S,N])[O,S;!R]', '[P,S,As,B,Si,Se](=O)[O,N,S,F,Cl]',
-                  '[CX3](=[O,S])[F,Cl,Br,I]', '[P,B,Si,As][O,S]', '[CX3;!R](=[N,S])[NX3]', '[NX3,OX2][CX3;!R](=[OX1])[NX3]',
-                  '[CX3](=[OX1])[NX3][NX3]', '[CX3;!R](=[OX1])[NX3;!R][CX3;!R]=[OX1]')
-_LONGEST = 60
+_HYDRAZIDE = '[CX3;!R](=[OX1])[NX3;!R][#7]'  # class 12 of P-41, below the amides
+# Classes 4 to 10 of P-41 off the rings. Ureas, guanidines and amidines rank below the carboxamides.
+_SENIOR_GROUPS = ('[CX3](=[O,S,N])[O,S;H1,-]', '[CX3;!R](=[O,S,N])[O,S;!R]', '[S,As,B,Si,Se](=O)[O,F,Cl]',
+                  '[P](=O)[O,N,S,F,Cl]', '[CX3](=[O,S])[F,Cl,Br,I]', '[P,B,Si,As][O,S]')
+_LONGEST = 90
 
 
 def replacement_amide_name(mol, Chem, name):
@@ -26,7 +29,9 @@ def replacement_amide_name(mol, Chem, name):
     from .class_followups import _matches
     from .prefix_presentation import normalize_enclosing_marks
 
-    if ' ' in name or not name.endswith('amide') or not 14 <= mol.GetNumHeavyAtoms() <= 150:
+    # P-51.1.4: an 'a' chain with both amide groups goes before a multiplicative name.
+    twice = re.search(r'(?<![a-z])(?:bis|di)\((?!.*(?:di|tri)(?:carbox)?amide\)$).*amide\)$', name)
+    if ' ' in name or not name.endswith('amide') and not twice or not 14 <= mol.GetNumHeavyAtoms() <= 220:
         return ''
     if mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1 or any(
             a.GetIsotope() or a.GetNumRadicalElectrons() or a.GetAtomicNum() == 1
@@ -37,107 +42,93 @@ def replacement_amide_name(mol, Chem, name):
 
         if {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - set(prefix_only_atoms(mol)):
             return ''
-    rows = _matches(mol, _AMIDE)
-    if not rows or any(_matches(mol, query) for query in _SENIOR_GROUPS) or _matches(mol, '[R][CX3;!R](=[OX1])[NX3]'):
+    hydrazides = {row[2] for row in _matches(mol, _HYDRAZIDE)}
+    rows = [row for row in _matches(mol, _AMIDE) if row[2] not in hydrazides and _bears_carbon(mol, row[0])]
+    if not rows or any(_matches(mol, query) for query in _SENIOR_GROUPS):
         return ''
-    if _joined_amides(mol, Chem, [row[0] for row in rows]):
+    plans = _plans(mol, Chem, rows)
+    if not plans or twice and len(plans[0][1]) < 2 or len(plans) > 12:
         return ''
-    best = None
-    for carbon, oxo, nitrogen in rows:
-        for path in _chains(mol, carbon, nitrogen):
-            if _units(mol, path) < 4:
-                continue
-            key = _chain_rank(mol, path)
-            if best is None or key < best[0]:
-                best = key, []
-            if key == best[0]:
-                best[1].append((path, oxo, nitrogen))
-    if best is None or len(best[1]) > 12:
-        return ''
-    found = [row for path, oxo, nitrogen in best[1] for row in _written(mol, Chem, path, oxo, nitrogen)]
+    found = [row for path, groups in plans for row in _written(mol, Chem, path, groups)]
     return normalize_enclosing_marks(min(found)[1]) if found else ''
 
 
-def _joined_amides(mol, Chem, carbons):
-    """Whether one carbon chain or its ends could carry two amide suffixes."""
-    for k, a in enumerate(carbons):
-        for b in carbons[k + 1:]:
-            path = Chem.GetShortestPath(mol, a, b)
-            if all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 and not mol.GetAtomWithIdx(i).IsInRing() for i in path):
-                return True
-    return False
+def _bears_carbon(mol, carbon):
+    """A carboxamide, or a formamide; carbonic amides are ranked below them (P-42.2)."""
+    return sum(n.GetAtomicNum() != 6 for n in mol.GetAtomWithIdx(carbon).GetNeighbors()) == 2
 
 
-def _chains(mol, carbon, nitrogen):
+def _plans(mol, Chem, rows):
+    """[(chain, its amide groups)] of the chains that P-44.1.1 and P-44.3 leave."""
+    from .replacement_chain_polyamides import joined_amides, ring_amides, shared_chains
+
+    shared = shared_chains(mol, Chem, rows)
+    most = len(shared[0][1]) if shared else 1
+    on_ring, on_carbon = ring_amides(mol, rows), joined_amides(mol, Chem, rows)
+    if on_ring >= most or on_carbon > most:
+        return []
+    if shared:
+        chains = shared
+    elif on_carbon > 1:
+        return []
+    else:
+        chains = [(path, (row,)) for row in rows for path in _chains(mol, row[0]) if _units(mol, path) > 3]
+    ranked = [(chain_rank(mol, path), path, groups) for path, groups in chains]
+    best = min((row[0] for row in ranked), default=None)
+    return [(path, groups) for rank, path, groups in ranked if rank == best]
+
+
+def chain_rank(mol, path):
+    """P-44.3, then P-44.4.1.1 and P-44.4.1.2."""
+    hetero = [z for i in path if (z := mol.GetAtomWithIdx(i).GetAtomicNum()) != 6]
+    multiple = [order for a, b in zip(path, path[1:]) if (
+        order := mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble()) > 1]
+    return -len(hetero), -len(path), tuple(-hetero.count(z) for z in _SENIOR), -len(multiple), -multiple.count(2)
+
+
+def onward_atoms(mol, path):
+    """The chain atoms that can follow the last atom of ``path``."""
+    last = path[-1]
+    return [n.GetIdx() for n in mol.GetAtomWithIdx(last).GetNeighbors()
+            if n.GetIdx() not in path and not n.IsInRing() and n.GetTotalValence() == _CHAIN.get(n.GetAtomicNum())
+            and (n.GetAtomicNum() == 6 or n.GetDegree() > 1)
+            and (mol.GetBondBetweenAtoms(last, n.GetIdx()).GetBondTypeAsDouble() in (1, 2)
+                 or n.GetAtomicNum() == mol.GetAtomWithIdx(last).GetAtomicNum() == 6)
+            and not _nitrile_carbon(n)]
+
+
+def _nitrile_carbon(atom):
+    """The carbon atom of a cyano prefix is no chain atom (P-66.5.1.1.4)."""
+    return atom.GetAtomicNum() == 6 and any(
+        b.GetBondTypeAsDouble() == 3 and b.GetOtherAtom(atom).GetAtomicNum() == 7 for b in atom.GetBonds())
+
+
+def _chains(mol, carbon):
     """The chains from the amide carbon atom to every other carbon atom that ends one."""
     start = next((n for n in mol.GetAtomWithIdx(carbon).GetNeighbors() if n.GetAtomicNum() == 6), None)
     if start is None or start.IsInRing():
         return
-    stack = [(carbon, start.GetIdx())]
+    yield from grown_chains(mol, (carbon, start.GetIdx()))
+
+
+def grown_chains(mol, begun, barred=frozenset()):
+    """Every chain that goes on from ``begun`` as far as a carbon atom can end it."""
+    stack = [begun]
     while stack:
         path = stack.pop()
-        onward = [n.GetIdx() for n in mol.GetAtomWithIdx(path[-1]).GetNeighbors()
-                  if n.GetIdx() not in path and not n.IsInRing() and n.GetDegree() + n.GetTotalNumHs() > 1
-                  and n.GetTotalValence() == _CHAIN.get(n.GetAtomicNum())
-                  and mol.GetBondBetweenAtoms(path[-1], n.GetIdx()).GetBondTypeAsDouble() in (1, 2)
-                  and not (n.GetAtomicNum() != 6 and n.GetDegree() == 1)]
-        if mol.GetAtomWithIdx(path[-1]).GetAtomicNum() == 6 and not onward:
-            yield path
-        elif mol.GetAtomWithIdx(path[-1]).GetAtomicNum() == 6 and any(
-                mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in onward):
-            yield path                      # the hetero branch may end without a carbon atom
+        onward = [i for i in onward_atoms(mol, path) if i not in barred]
+        if mol.GetAtomWithIdx(path[-1]).GetAtomicNum() == 6 and (not onward or any(
+                mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in onward)):
+            yield path                      # a hetero branch may end without a carbon atom
         if len(path) < _LONGEST:
             stack.extend((*path, i) for i in onward)
 
 
-def _written(mol, Chem, path, oxo, nitrogen):
-    """[(key, name)] of the chain in both directions."""
-    from .component_mapping import MappedComponent, decorate_component, mapped_general_branch
-    from .formatting import prefix_alphabetization_key
-    from .parent_annotations import stereo_numbering
-    from .ring_units import join_replacements
-
-    size, inside = len(path), {*path, oxo, nitrogen}
-    if size not in ROOTS:
-        return
-    owned, prefixes = set(inside), []
-    for host in (*path, nitrogen):
-        for neighbor in mol.GetAtomWithIdx(host).GetNeighbors():
-            root = neighbor.GetIdx()
-            if root in inside:
-                continue
-            order = mol.GetBondBetweenAtoms(host, root).GetBondTypeAsDouble()
-            if neighbor.GetAtomicNum() == 8 and neighbor.GetDegree() == 1 and order == 2:
-                text, members = 'oxo', frozenset((root,))
-            else:
-                text, members = mapped_general_branch(mol, Chem, root, host)
-            if not text or root not in members or members & owned or any(c.isspace() for c in text):
-                return
-            owned |= members
-            prefixes.append((host, text))
-    if owned != set(range(mol.GetNumAtoms())):
-        return
-    for order in (path, path[::-1]):
-        place = {i: k for k, i in enumerate(order, 1)}
-        groups = {}
-        for i in order:
-            number = mol.GetAtomWithIdx(i).GetAtomicNum()
-            if number != 6:
-                groups.setdefault(number, []).append((place[i], str(place[i]), ''))
-        double = [k for k, (a, b) in enumerate(zip(order, order[1:]), 1)
-                  if mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() == 2]
-        stem = ROOTS[size] + ('an' if not double else ('a' if len(double) > 1 else '') + f"-{','.join(map(str, double))}-"
-                              + (MULT[len(double)] if len(double) > 1 else '') + 'en')
-        mapping = tuple((i, str(place[i])) for i in order)
-        text = decorate_component(mol, Chem, MappedComponent(
-            f'{join_replacements(groups)}{stem}-{place[path[0]]}-amide', (*mapping, (nitrogen, 'N')),
-            frozenset((*path, nitrogen)),
-            tuple((str(place[host]) if host in place else 'N', text) for host, text in prefixes),
-            frozenset(range(mol.GetNumAtoms())) - {*path, nitrogen}, systematic_parent=True))
-        if not text:
-            return
-        cited = sorted((prefix_alphabetization_key(text), text, place.get(host, 0)) for host, text in prefixes)
-        yield ((sorted(row[0] for rows in groups.values() for row in rows),
-                [sorted(row[0] for row in groups.get(z, ())) for z in _SENIOR], place[path[0]], double,
-                -len(prefixes), sorted(place.get(host, 0) for host, _ in prefixes), [row[2] for row in cited],
-                stereo_numbering(mol, dict(mapping))), text)
+def _written(mol, Chem, path, rows):
+    """[(key, name)] of the chain with its (C, O, N) amide groups."""
+    if rows[0][0] in path:          # a terminal suffix has the locant of its own carbon atom
+        groups, word = [ChainGroup(c, frozenset((o, n)), ((n, ''),)) for c, o, n in rows], 'amide'
+    else:                           # a carboxamide has that of its host
+        groups, word = [ChainGroup(next(n.GetIdx() for n in mol.GetAtomWithIdx(c).GetNeighbors() if n.GetIdx() in path),
+                                   frozenset((c, o, n)), ((n, ''),)) for c, o, n in rows], 'carboxamide'
+    return written_chains(mol, Chem, path, groups, word)

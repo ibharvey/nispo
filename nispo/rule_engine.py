@@ -632,6 +632,9 @@ class NamingEngine:
             from .functional_class_queries import repeated_suffix_centers
             for centers in repeated_suffix_centers(mol, self._Chem):
                 from .repeated_functional_parents import repeated_functional_decision
+                from .replacement_chain_polyamides import amides_end_chain
+                if amides_end_chain(mol, self._Chem, centers):
+                    continue
                 method = repeated_functional_decision(mol, self._Chem, centers)
                 if method:
                     return _commit_functional_method(mol, method, 'repeated-functional-parent',
@@ -861,13 +864,18 @@ class NamingEngine:
                 from .senior_class_repairs import senior_class_name
                 from .senior_ion_parents import anionic_diester_name
                 from .ring_cation_parents import cationic_ring_name
-                name = (senior_ester_name(recovery_graph, self._Chem, name)
+                from .zwitterion_chains import zwitterion_chain_name
+                name = (zwitterion_chain_name(recovery_graph, self._Chem)
+                        or senior_ester_name(recovery_graph, self._Chem, name)
                         or anionic_diester_name(recovery_graph, self._Chem, name)
                         or senior_class_name(recovery_graph, self._Chem, name)
                         or cationic_ring_name(recovery_graph, self._Chem, name))
             if depth and name.endswith(' acid') and self._Chem.GetFormalCharge(mol) == -1:
                 from .senior_inorganic_esters import senior_ester_name
                 return senior_ester_name(mol, self._Chem, name) or name     # P-41: the anion of a salt
+            if depth and name.endswith('aminium'):
+                from .replacement_chain_functions import functional_chain_name
+                return functional_chain_name(mol, self._Chem, name) or name  # P-51.4.1.1: the cation of a salt
             if name or depth:
                 return name
             if any(bond.GetStereo() in self._axial_bond_stereo
@@ -1093,6 +1101,13 @@ class NamingEngine:
                 result_state, 'general:linear-phane-ester', 'functional-class', 'P-52.2.5.3/P-65.6.3.3.1',
                 'The linear phane with the most ester groups is the acid component.')
             return repaired
+        from .zwitterion_chains import zwitterion_chain_name
+        repaired = zwitterion_chain_name(mol, self._Chem)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:zwitterion-chain', 'zwitterion', 'P-74.1.2/P-44.3.2',
+                'Both ionic centres are suffixes of the longest chain.')
+            return repaired
         from .anion_parent_repairs import anion_parent_name
         repaired = anion_parent_name(mol, self._Chem, name)
         if repaired:
@@ -1131,6 +1146,7 @@ class NamingEngine:
                                            group_count_name)
         from .ring_system_agreement import agreed_ring_name
         from .replacement_chain_amides import replacement_amide_name
+        from .replacement_chain_functions import functional_chain_name
         from .small_carbon_classes import small_carbon_name
         repaired = (small_carbon_name(mol, self._Chem, name)
                     or central_diester_name(mol, self._Chem, name)
@@ -1151,6 +1167,7 @@ class NamingEngine:
                     or fused_ring_name(mol, self._Chem, name)
                     or von_baeyer_suffix_name(mol, self._Chem, name)
                     or fused_ester_name(mol, self._Chem, name)
+                    or functional_chain_name(mol, self._Chem, name)
                     or senior_class_name(mol, self._Chem, name)
                     or equal_ester_name(mol, self._Chem, name)
                     or senior_parent_name(mol, self._Chem, name)

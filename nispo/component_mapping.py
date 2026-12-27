@@ -1186,6 +1186,10 @@ def mapped_branch(mol, Chem, root, blocked):
         from .ring_parents import linear_phane_prefix
 
         text, atoms = linear_phane_prefix(mol, Chem, root, blocked)
+        if not text and mol.GetAtomWithIdx(root).GetAtomicNum() == 6:
+            from .replacement_substituent_chains import replacement_chain_branch
+
+            text, atoms = replacement_chain_branch(mol, Chem, root, blocked)
         if not text and mol.GetAtomWithIdx(root).GetIsotope():
             text, atoms = labelled_chalcogen_branch(mol, Chem, root, blocked)
         if not text and mol.GetAtomWithIdx(root).GetAtomicNum() in (8, 15, 16, 34, 52):

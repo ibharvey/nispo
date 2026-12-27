@@ -1656,6 +1656,12 @@ def substituent_from_root(mol, root_idx: int, blocked_idx: int) -> str:
         if direct:
             cache[cache_key] = direct
             return direct
+        from ..replacement_substituent_chains import replacement_chain_prefix
+
+        direct = replacement_chain_prefix(mol, Chem, root_idx, blocked_idx)
+        if direct:
+            cache[cache_key] = direct
+            return direct
     atoms = collect_subtree(mol, root_idx, blocked_idx)
     paths = rooted_paths(mol, root_idx, atoms)
     if not paths:
