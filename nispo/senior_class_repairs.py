@@ -42,7 +42,7 @@ _UNRANKED = ('[#6][CX3](=[OX1])[O,S][O,S]', '[NX3][CX3](=[O,S])[OX2H1]', '[*]=[N
 _UNLOCANTED_PARENT = re.compile(
     r'(?:acet(?:ic acid|yl|amide|onitrile|aldehyde)|formic acid|methyl(?:idene)?|(?:prop|but|pent)anedi|methan(?:one|ethione|imine)$|oxy|amino|sulfanyl|carbamate|hydrazine|diazene)')
 _MULTIPLIER = re.compile(r'(?:bis|tris)(?=\()|(?:di|tri)(?=[a-z(])(?!azo)')
-_HEAD = re.compile(r"\((?:(?:\d+['′]*[a-z]?)?[RSEZrs],?)+\)-")
+_HEAD = re.compile(r"\((?:(?:(?:\d+['′]*[a-z]?['′]*)?[RSEZrs],?)+|cis|trans)\)-")
 
 
 def _exchange_rows(rows, words):
@@ -141,7 +141,8 @@ def _exchanged_name(mol, Chem, cuts, ylidenes, silyl=False):
     from .branch_rules import collect_subtree
     from .class_followups import _free_markers, _name
 
-    free, words = [(14, 'silyl')] * silyl + _free_markers(mol), {}
+    silyl = silyl and all(a.GetAtomicNum() != 14 for a in mol.GetAtoms())
+    free, words = _free_markers(mol) + [(14, 'silyl')] * silyl, {}
     copy = Chem.RWMol(mol)
     for atom in copy.GetAtoms():
         atom.SetIntProp('_source', atom.GetIdx())
@@ -335,7 +336,7 @@ def senior_class_name(mol, Chem, name):
     cuts += [row for row in thioacyl if row not in cuts]
     if not groups or not cuts and not ylidenes or senior[0] == ESTER and not diazo:
         return ''
-    new = _exchanged_name(mol, Chem, cuts, ylidenes)
+    new = _exchanged_name(mol, Chem, cuts, ylidenes, silyl=True)
     return normalize_enclosing_marks(new) if _SUFFIX[senior[0]].search(new) else ''
 
 
@@ -392,7 +393,7 @@ def zwitterion_acid_name(mol, Chem, name):
     neutral = neutral.GetMol()
     if Chem.SanitizeMol(neutral, catchErrors=True):
         return ''
-    text = normalize_enclosing_marks(_exchanged_name(neutral, Chem, [cut], []))
+    text = normalize_enclosing_marks(_exchanged_name(neutral, Chem, [cut], [], silyl=True))
     return re.sub('ic acid$', 'ate', text) if re.search('(?:oic|acetic|carboxylic) acid$', text) else ''
 
 

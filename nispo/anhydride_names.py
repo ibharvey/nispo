@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import re
 
+from .analogue_configuration import mark_origins, with_original_descriptors
 from .configuration_census import configuration_cited
-from .constants import MULT
+from .constants import MULT, ROOTS
 from .formatting import enclose_name_unit, prefix_alphabetization_key
 from .modified_acid_names import _competes, _nitro_only, _unmodelled, order
 from .naming_methods import MethodDecision
@@ -60,6 +61,7 @@ def _component(mol, Chem, start, blocked):
             else:
                 pending.append(n.GetIdx())
     copy = Chem.RWMol(mol)
+    mark_origins(copy)
     for i, _bridge in caps:
         copy.AddBond(i, copy.AddAtom(Chem.Atom(8)), Chem.BondType.SINGLE)
     for i in atoms:
@@ -69,7 +71,9 @@ def _component(mol, Chem, start, blocked):
     acid = copy.GetMol()
     if Chem.SanitizeMol(acid, catchErrors=True):
         return None
-    return acid, atoms, caps
+    # The centres keep the descriptors they have in the anhydride, also where OH changes the rank of C(O)S.
+    acid = with_original_descriptors(mol, acid, Chem)
+    return (acid, atoms, caps) if acid is not None else None
 
 
 def _acid_word(acid, Chem):
@@ -94,7 +98,7 @@ def _acid_word(acid, Chem):
 def located_diacid_word(acid, word):
     """P-65.7.6.1/2: a substituted dibasic acid between two others keeps the locant that
     P-14.3.4.4 omits from the name of the free acid."""
-    if re.fullmatch(r'\D.*butane(?:dioic|bis\((?:di)?(?:thi|selen|tellur)oic\))', word) is None:
+    if re.fullmatch(r'(?!\([\dRSrs,]+\)-)\D.*butane(?:dioic|bis\((?:di)?(?:thi|selen|tellur)oic\))', word) is None:
         return word
     hydrogens = [a.GetTotalNumHs() for a in acid.GetAtoms() if a.GetAtomicNum() == 6 and not a.IsInRing()
                  and sum(_is_acid_carbon(n) for n in a.GetNeighbors()) == 1
@@ -192,7 +196,7 @@ def _name(mol, Chem, bridges, center):
         number = len(others[word])
         text = word
         if number > 1:
-            text = MULT[number] + word if word.isalpha() else {2: 'bis', 3: 'tris', 4: 'tetrakis'}[number] + f'({word})'
+            text = multiplied_acid(word, number)
         entries.append((prefix_alphabetization_key(word), located[word] + _own_unit(text) if word in located else text))
     if located and count == 2:
         # P-65.7.6.2: the acid groups are cited in their order in the structure.
@@ -203,9 +207,17 @@ def _name(mol, Chem, bridges, center):
     return ' '.join([text for _k, text in sorted(entries)] + [ending])
 
 
+def multiplied_acid(word, number):
+    """P-16.3.5: di for the word of an unsubstituted acid, bis with marks for a substituted or located one."""
+    root = word.removesuffix('anoic')
+    if word in {'acetic', 'formic', 'benzoic'} or root != word and root in ROOTS.values():
+        return MULT[number] + word
+    return {2: 'bis', 3: 'tris', 4: 'tetrakis'}[number] + enclose_name_unit(word)
+
+
 def _own_unit(text):
-    """A located acid group with locants of its own is enclosed (P-65.7.6.2)."""
-    return enclose_name_unit(text) if text[0].isdigit() else text
+    """A located acid group with locants or descriptors of its own is enclosed (P-65.7.6.2)."""
+    return enclose_name_unit(text) if text[0].isdigit() or re.match(r'\([\dRSrsEZa-z,]+\)-', text) else text
 
 
 def _number(locant):

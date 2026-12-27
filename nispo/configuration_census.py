@@ -14,10 +14,14 @@ _OPEN, _CLOSE = '([{', ')]}'
 _MULTIPLIER = re.compile(r'(di|tri|(?:tetra|penta|hexa|hepta|octa)(?:kis)?|bis|tris)$')
 _COUNT = {'di': 2, 'bis': 2, 'tri': 3, 'tris': 3, 'tetra': 4, 'tetrakis': 4, 'penta': 5,
           'pentakis': 5, 'hexa': 6, 'hexakis': 6, 'hepta': 7, 'heptakis': 7, 'octa': 8, 'octakis': 8}
-_GROUP = re.compile(r"(?:(?:N|\d+[a-z]?(?:\^\d+)?)?['\u2032]*(?:\([^()]*\))?[RSrsEZ],)*(?:N|\d+[a-z]?(?:\^\d+)?)?['\u2032]*(?:\([^()]*\))?[RSrsEZ]")
+# A locant may hold a prime before its letter (5′a) or a compound part (1^{4a}).
+_CITED = (r"(?:N|\d+['\u2032]*[a-z]{0,2}(?:\^\{?\d+[a-z]{0,2}\}?)?)?['\u2032]*(?:\([^()]*\))?[RSrsEZ]")
+_GROUP = re.compile(rf"(?:{_CITED},)*{_CITED}")
 _LABEL = re.compile(r"[RSrsEZ](?=,|$)")
 # P-103.1.3: D and L stand for one centre, or for two in isoleucine and threonine.
 _AMINO_ACID = re.compile(r"(?<![A-Za-z\d])(?:[DL]-)(allo)?([a-z]+)")
+# P-65.7.1: a symmetric anhydride cites the acid of its two acyl groups once.
+_SYMMETRIC_ANHYDRIDE = re.compile(r"\S+ic\)* (?!mono)[a-z]*(?<!di)(?<!tri)(?<!tetra)anhydride")
 
 
 def configured(mol):
@@ -27,7 +31,8 @@ def configured(mol):
 
 def cited_labels(name):
     """(Counter of cited descriptors, number of centres given by D and L)."""
-    found, open_centres, factors, start = Counter(), 0, [1], []
+    found, open_centres, start = Counter(), 0, []
+    factors = [2 if name.endswith('anhydride') and _SYMMETRIC_ANHYDRIDE.fullmatch(name) else 1]
     for at, char in enumerate(name):
         if char in _OPEN:
             word = _MULTIPLIER.search(name[:at])

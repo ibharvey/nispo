@@ -30,6 +30,7 @@ from .naming_methods import MethodDecision
 RULE = 'P-65.6.3.3'
 _SIMPLE_ANION = frozenset({'formate', 'acetate', 'benzoate', 'oxalate'} | {
     root + ending for root in ROOTS.values() for ending in ('anoate', 'anedioate')})
+_NUMERAL_STEM_ANION = re.compile(r'(?!(?:meth|eth|prop|but)an)[a-z]+an(?:oate|edioate)$')
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +169,8 @@ def _multiplied_anion(anion, count):
         return anion if re.fullmatch(r'[a-z]+(?:-[\d,]+-[a-z]+)*', anion) and (
             anion in _SIMPLE_ANION or anion.endswith('carboxylate')) else f'({anion})'
     if anion in _SIMPLE_ANION:
+        if _NUMERAL_STEM_ANION.match(anion):
+            return f'{MULT[count]}({anion})'    # P-16.3.4 (c), (d): tri(decanoate) is no tridecanoate
         return MULT[count] + anion
     if re.fullmatch(r'\((?:\d+[EZ],?)+\)-[a-z]+(?:-[\d,]+-[a-z]+)+', anion):
         return f'{MULT[count]}({anion})'  # P-16.3.4: an unsubstituted acid is no compound unit

@@ -2799,10 +2799,11 @@ def substituted_anilic_acid(mol, Chem):
     if probe is None:
         return None
     base = mol_to_iupac(probe)
-    from .formatting import enclose_name_unit, format_prefixes, join_prefix_parent
+    from .formatting import format_prefixes, join_prefix_parent
     if base == 'oxamic acid':
-        term = prefix if prefix == 'anilino' else enclose_name_unit(prefix)
-        name = term + '(oxo)acetic acid'
+        # P-14.5.2: '(propan-2-yl)anilino' is cited after 'oxo'.
+        name = format_prefixes([('', prefix), ('', 'oxo')], omit_locants=True, separate_unlocanted=True,
+                               hierarchical_enclosures=True) + 'acetic acid'
     else:
         # Recover only independently delimited simple prefixes. The acid
         # writer chooses the carbon parent; this reorders the complete prefix

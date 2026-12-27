@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 import re
 
+from .cited_locants import lowest_cited_locants
 from .constants import ROOTS
 from .formatting import _LOCANTED_NUCLIDE, _simple_isotope_prefix
 from .stereochemistry import (
@@ -333,6 +334,7 @@ def preferred_configuration_presentation(mol, Chem, name):
         name = _omit_ethenyl_locants(name)
     if "2-" in name:
         name = _omit_acetic_prefix_locants(name)
+    name = lowest_cited_locants(name)
     return _omit_sole_centre_locants(name) if ")-" in name else name
 
 

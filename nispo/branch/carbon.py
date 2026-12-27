@@ -1249,7 +1249,9 @@ def _carbamoyloxy_methyl_prefix(mol, oxygen_idx: int, methylene_idx: int, parent
         return ""
     if not ligand_names:
         return "(carbamoyloxy)methyl"
-    ligand_text = "".join(f"({name})" for name in sorted(ligand_names))
+    from ..formatting import format_prefixes
+    # P-16.3.4, P-16.5.1.3: dimethylcarbamoyl, but ethyl(methyl)carbamoyl.
+    ligand_text = format_prefixes([("", name) for name in ligand_names], omit_locants=True)
     return f"[({ligand_text}carbamoyl)oxy]methyl"
 
 

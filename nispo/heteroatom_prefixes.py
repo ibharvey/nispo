@@ -30,6 +30,7 @@ _SIMPLE = frozenset({
     'methoxy', 'ethoxy', 'propoxy', 'butoxy', 'phenoxy', 'silyl', 'germyl', 'stannyl', 'plumbyl',
     'phosphanyl', 'arsanyl', 'stibanyl', 'bismuthanyl', 'boranyl', 'sulfanyl', 'selanyl', 'tellanyl',
     'phosphono', 'arsono', 'stibono', 'borono', 'sulfo', 'sulfino', 'nitro', 'nitroso', 'phenyl',
+    'selenono', 'selenino', 'tellurono', 'tellurino', 'phosphonato', 'arsonato', 'sulfonato', 'sulfinato',
     'isocyanato', 'isothiocyanato', 'isocyano', 'sulfamoyl', 'phosphinoyl', 'hydrazinyl', 'diazenyl'})
 
 

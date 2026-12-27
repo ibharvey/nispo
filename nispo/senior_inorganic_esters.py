@@ -105,8 +105,14 @@ def _arm_by_parts(mol, Chem, root, link, atoms):
     from .class_followups import _free_markers, marker_left
     from .component_mapping import _general_branch_stereo_is_cited
     from .senior_class_repairs import _same_labels, _swap
+    from .stereochemistry import relative_monocycle_configuration
 
-    if len(atoms) < 16 or not any(mol.GetAtomWithIdx(i).GetChiralTag() for i in atoms):
+    if not any(mol.GetAtomWithIdx(i).GetChiralTag() for i in atoms):
+        return ''
+    # The two places of a ring with r and s centres (P-93.5.1.1.2) also have small groups.
+    pairs = {i for ring in mol.GetRingInfo().AtomRings() if atoms.issuperset(ring)
+             and relative_monocycle_configuration(mol, Chem, ring) for i in ring}
+    if len(atoms) < 16 and not pairs:
         return ''
     cuts = []
     for bond in mol.GetBonds():
@@ -115,7 +121,8 @@ def _arm_by_parts(mol, Chem, root, link, atoms):
         for host, end in ((bond.GetBeginAtom(), bond.GetEndAtom()), (bond.GetEndAtom(), bond.GetBeginAtom())):
             if {host.GetIdx(), end.GetIdx()} <= atoms and host.IsInRing() and end.GetIdx() != root:
                 branch = frozenset(collect_subtree(mol, end.GetIdx(), host.GetIdx()))
-                if branch < atoms and root not in branch and 6 <= len(branch) <= len(atoms) - 6:
+                if branch < atoms and root not in branch and (
+                        6 <= len(branch) <= len(atoms) - 6 or host.GetIdx() in pairs):
                     cuts.append((abs(2 * len(branch) - len(atoms)), host.GetIdx(), end.GetIdx(), branch))
     for _balance, host, end, branch in sorted(cuts, key=lambda row: row[:3])[:3]:
         text = _arm(mol, Chem, end, host)

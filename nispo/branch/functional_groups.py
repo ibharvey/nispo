@@ -289,6 +289,8 @@ def _sulfur_prefix(mol, idx: int, parent_idx: int) -> str:
         if not double_o:
             alk = _enclosed_ligand(alk)
         alk = _acid_derived_ligand(mol, heavy[0], alk, double_o)
+        if (alk, double_o) == ("hydroxy", 1):
+            return "sulfino"        # P-65.3.0, P-65.3.2.1
         suffix = _sulfur_oxo_substituent_suffix(double_o)
         if double_o and suffix:
             acyl = _oxo_acid_acyl(mol, idx, parent_idx)

@@ -764,7 +764,8 @@ def _aryloxy_methyl_prefix(mol, idx: int, parent_idx: int) -> str:
         return _complex_oxymethyl_prefix(mol, oidx, idx)
     if ring == "phenyl":
         return "phenoxymethyl"
-    return f"({ring}oxy)methyl"
+    # P-63.2.2.2: 'oxy' follows a substituted cyclic prefix in enclosing marks.
+    return f"({ring}oxy)methyl" if ring.isalpha() else f"(({ring})oxy)methyl"
 
 
 def _complex_oxymethyl_prefix(mol, oidx: int, carbon_idx: int) -> str:
