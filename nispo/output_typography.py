@@ -203,9 +203,6 @@ def _acyl_word(match):
     return stem + match["end"]
 
 
-_OXIDANIDYL = re.compile(r"(?<![a-z])oxidanidyl(?![a-z])")
-
-
 def _omitted_locants(name):
     """P-31.1.4: locants that say nothing are left out."""
     if "enta" in name or "hexa" in name:
@@ -243,8 +240,6 @@ def _tidy(name):
             name = _COMPOUND_SULFONYL.sub(r"(\g<unit>)", name)
     if "dimethylethyl)imino" in name:  # P-29.6.1: tert-butyl is the preferred prefix
         name = name.replace("[(1,1-dimethylethyl)imino]", "(tert-butylimino)")
-    if "oxidanidyl" in name:  # P-72.6.2: -O(-) is the preselected prefix oxido
-        name = _OXIDANIDYL.sub("oxido", name.replace("bis(oxidanidyl)", "dioxido"))
     if "phosphanyl" in name and "oxophosphanyl" in name:  # P-14.1: the bonding number is cited
         name = name.replace("(dioxophosphanyl)", "(dioxo-lambda5-phosphanyl)")
     if "phosphanimine" in name:  # P-62.3.1.2: the phosphorus atom is position 1

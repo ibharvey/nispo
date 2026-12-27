@@ -818,7 +818,7 @@ def test_anionic_esters_are_named_as_esters(naming):
     assert all(name.endswith("yl phosphate") for name in names[:5])
     assert not any("oxidanidyl" in name for name in names)
     chain, = naming.names(("CC(=O)NCCSC(=O)CNC(=O)COP(=O)([O-])OP(=O)([O-])OCC1OC(O)CC1OP(=O)([O-])[O-]",))
-    assert "(phosphonatooxy)" in chain and "dioxido" in chain, chain
+    assert "(phosphonatooxy)" in chain and chain.endswith(" diphosphate"), chain
 
 
 @pytest.mark.full_only
