@@ -1217,11 +1217,15 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort
         return '', frozenset()
     first = max(len(row[1].atoms) for row in rows)
     rows = [row for row in rows if len(row[1].atoms) == first]
+    if rows[0][2] == 'linear-phane':
+        # P-44.2.2.2.6: phanes through different terminal rings of a branched chain.
+        first = min(row[0] for row in rows)
+        rows = [row for row in rows if row[0] == first]
     if accept is not None and not accept(rows[0][1], rows[0][2]):
         return '', frozenset()
     ranked = [ranked_name(mol, Chem, row[1], row[3](), free=root, blocked=blocked) for row in rows]
     first = min((rank for rank, name in ranked if name), default=())
-    names = {name for rank, name in ranked if name and (rank == first or rows[0][2] != 'bridged')}
+    names = {name for rank, name in ranked if name and (rank == first or rows[0][2] not in {'bridged', 'linear-phane'})}
     if len(names) != 1:
         return '', frozenset()
     return names.pop(), atoms

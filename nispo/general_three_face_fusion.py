@@ -142,6 +142,11 @@ def skeletons(mol, Chem):
     seq = tuple(range(mol.GetNumAtoms()))
     numbers = tuple(atom.GetAtomicNum() for atom in mol.GetAtoms())
     edges = tuple((b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in mol.GetBonds())
+    from .fusion_names import _open, fused_parent
+    complete = fused_parent(numbers, edges, tuple(map(frozenset, graph_proof.ring_faces)))
+    if complete and complete[0] != _open(parent):
+        # P-25.3.2.4: the index lacks some parent components, as isoindole beside pyrrole.
+        return ()
     return tuple((parent, seq, locants, numbers, edges, False, (), 'component-fused-general')
                  for locants in numbered_mappings(mol, seq, network))
 

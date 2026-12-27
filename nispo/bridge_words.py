@@ -15,6 +15,8 @@ from .ring_units import CoreGraph, HETERO
 _MAX_FORMS = 128
 # P-25.2.2.3 prefixes of these rings are contracted; as bridges they are not.
 _RING_BRIDGES = {'furan': 'furano', 'thiophene': 'thiopheno', 'pyridine': 'pyridino'}
+# P-25.4.2.1.5: a three-membered heterocycle has one place for its two free valences.
+_SMALL_RING_BRIDGES = {8: 'epoxireno', 16: 'epithiireno'}
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +285,12 @@ def _ring_bridges(mol, core, group, near, ends):
         return []
     if ring == group and all(core.numbers[i] == 6 for i in ring):
         return _carbocycle(mol, core, ring, near, joints, (one, two))
+    if ring == group and len(ring) == 3 and all(core.numbers[i] == 6 for i in joints):
+        # Its hydrogen beyond the mancude state is cited in front of the whole name.
+        apex, = ring - set(joints)
+        word = _SMALL_RING_BRIDGES.get(core.numbers[apex])
+        return [Bridge(word, False, (joints[0], apex, joints[1]), (one, two), (joints[1], apex, joints[0]),
+                       open=tuple(sorted(ring)))] if word else []
     if any(not any(_order(mol, i, j) == 2 for j in near[i] & ring) for i in ring if core.numbers[i] == 6):
         return []
     if any(core.numbers[i] == 7 and mol.GetAtomWithIdx(i).GetTotalNumHs() for i in ring):

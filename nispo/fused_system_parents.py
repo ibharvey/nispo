@@ -375,6 +375,12 @@ def _parent(mol, numbers, edges, faces, Chem):
     winners = candidate_networks(mol, tuple(tuple(face) for face in faces), Chem, allow_peri_fused=True)
     if len(winners) != 1 or winners[0][0].endswith('cyclopenta'):
         return '', ()  # P-25.3.2.1.1: no monocyclic parent component has fewer than six carbon atoms.
+    if len(faces) > 2:
+        # P-25.3.2.4 compares every parent component there, not the constructed names only.
+        from .fusion_names import _open, fused_parent
+        complete = fused_parent(numbers, edges, faces)
+        if complete and complete[0] != _open(winners[0][0]):
+            return complete[0], tuple(tuple(loc for _, loc in sorted(row)) for row in complete[1])
     return winners[0][0], (_two_ring_numberings(numbers, edges, faces) if len(faces) == 2
                            else _drawn_numberings(mol))
 
