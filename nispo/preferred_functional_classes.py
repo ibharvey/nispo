@@ -510,6 +510,9 @@ def _related_name_routes(mol, Chem, numbers):
         if decision is None and numbers[6] >= 2 and numbers[8] >= 4:
             from .polyol_ester_words import polyol_ester_words_decision
             decision = polyol_ester_words_decision(mol, Chem)
+        if decision is None and numbers[6] >= 4 and numbers[7] + numbers[8] + numbers[16] >= 4:
+            from .multiplied_carbonic_esters import multiplied_carbonic_ester_decision
+            decision = multiplied_carbonic_ester_decision(mol, Chem)
         return decision
     return _related_routes(mol, Chem, numbers)
 
@@ -582,6 +585,11 @@ def _related_routes(mol, Chem, numbers):
     if numbers[6] >= 2 and numbers[8] >= 4:
         from .polyol_ester_words import polyol_ester_words_decision
         decision = polyol_ester_words_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 4 and numbers[7] + numbers[8] + numbers[16] >= 4:
+        from .multiplied_carbonic_esters import multiplied_carbonic_ester_decision
+        decision = multiplied_carbonic_ester_decision(mol, Chem)
         if decision is not None:
             return decision
     if numbers[7] and numbers[8] >= 2 and numbers[6] >= 2:

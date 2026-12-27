@@ -72,6 +72,9 @@ def _coerce_unit(value) -> PrefixUnit | None:
     return unit
 
 
+_ONE_WORD_ORGANYL = re.compile(r"cyclo(?:prop|but|pent|hex|hept|oct|non|dec)yl|anilino|benzyl|benzoyl|acetyl")
+
+
 def _is_locanted(component: str) -> bool:
     # Bounded component grammar: the callers currently pass ordinary alkyl
     # locants such as propan-2-yl. More elaborate locant grammars decline.
@@ -108,6 +111,8 @@ def _render_unit(unit: PrefixUnit, *, first: bool) -> str | None:
         if characteristic and unit.count > 1:
             multiplier = MULT.get(unit.count)
             return multiplier + unit.component if multiplier else None
+        if unit.count == 1 and _ONE_WORD_ORGANYL.fullmatch(unit.component):
+            return text                 # P-16.5.1.1: cyclohexyl(hydroxy)(phenyl)
         if unit.count == 1 and unit.component != "anilino" and (
                 unit.nature == "compound" or _is_locanted(unit.component)):
             return enclose_name_unit(text)

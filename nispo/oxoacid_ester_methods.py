@@ -198,8 +198,7 @@ def oxoacid_ester_decision(mol, Chem, *, amidoxime_arm_only=False):
                 return None
             core.update(owned)
             n_prefixes.append(('N', text))
-        anion = format_prefixes(n_prefixes, omit_locants=len(n_prefixes) == 1,
-                                hierarchical_enclosures=True, separate_unlocanted=True) + anion
+        anion = format_prefixes(n_prefixes, hierarchical_enclosures=True) + anion
     elif site.organyl:
         if element == 16:
             from .sulfur_ester_methods import mapped_sulfur_ester_anion

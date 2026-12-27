@@ -266,7 +266,8 @@ def _multivalent_text(name, count):
     if len(locants) != count or ' ' in stem:
         return '', ()
     if stem.endswith('methane') and count == 2:
-        return stem.removesuffix('methane') + 'methylene', locants     # P-29.6.1
+        from .acyl_chain_prefixes import one_carbon_spelling
+        return one_carbon_spelling(stem.removesuffix('methane') + 'methylene'), locants     # P-29.6.1
     if stem.endswith('benzene') and count == 2:
         head = stem.removesuffix('benzene')
         return f"{head}{'-' if head else ''}{match[1]}-phenylene", locants
@@ -411,8 +412,10 @@ def _polyvalent_ester(mol, Chem, group):
         [prefix, *(f"{','.join(loc)}-{ends[a]}" for loc, a in zip(best, cited, strict=True))]))
 
 
-def _chosen_group(mol, sites):
-    """The ester groups that the functional class name expresses, or ()."""
+def _chosen_group(mol, sites, *, ties=False):
+    """The ester groups that the functional class name expresses, or ().
+
+    ``ties`` gives instead one site for each of several equal parents that bear one ester group."""
     from .polyester_names import _components, _ring_key
 
     owner, _parts = _components(mol, sites)
@@ -430,6 +433,8 @@ def _chosen_group(mol, sites):
         return -len(group), sorted(_ring_key(mol, s.root) for s in group), -len(senior & set(group))
     best = min(map(rank, groups))
     winners = {frozenset(g): g for g in groups if rank(g) == best}
+    if ties:
+        return tuple(g[0] for g in winners.values()) if len(winners) < 5 and best[0] == -1 else ()
     return next(iter(winners.values())) if len(winners) == 1 else ()
 
 
@@ -458,13 +463,20 @@ def senior_polyester_name(mol, Chem, name):
     from .senior_inorganic_esters import _arm
 
     if name.endswith('ate') and ' ' in name or name.endswith(('ate)', 'ate]', 'ate}')):
-        return ''
+        # A phosphate of a chain, where another one may stand on a ring (P-44.1.2.2, P-65.6.3.3.4.2).
+        if not (name.endswith(' dihydrogen phosphate') and 'phosphonooxy' in name):
+            return ''
     sites = _sites(mol, Chem)
     group = _chosen_group(mol, sites) if sites else ()
     if len(group) > 1:
         return _polyvalent_ester(mol, Chem, group)
-    if not group:
+    if not sites:
         return ''
-    site, = group
-    organyl, anion = _arm(mol, Chem, site.root, site.oxygen), _anion(mol, Chem, site)
-    return f'{organyl} {anion}' if organyl and anion else ''
+    # P-14.5: of like esters on two parents of one rank, the organyl group that comes first alphabetically.
+    names = []
+    for site in group or _chosen_group(mol, sites, ties=True):
+        organyl, anion = _arm(mol, Chem, site.root, site.oxygen), _anion(mol, Chem, site)
+        if not organyl or not anion:
+            return ''
+        names.append((prefix_alphabetization_key(organyl), organyl, anion))
+    return ' '.join(min(names)[1:]) if names else ''

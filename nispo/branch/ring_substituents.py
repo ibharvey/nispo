@@ -1651,6 +1651,14 @@ def _fused_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) ->
         preferred, _atoms = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)
         if preferred.endswith('yl') and 'hydro-' in preferred:
             return preferred
+    if _MISSING_HYDROGEN.search(prefix):
+        # P-31.1.4.2.4: 1-ylidene-1H-inden-3-yl keeps the indicated hydrogen of its parent.
+        from ..component_mapping import _general_branch_stereo_is_cited
+        from ..ring_parents import ring_branch_prefix
+
+        preferred, atoms = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)
+        if 'H-' in preferred and _general_branch_stereo_is_cited(mol, Chem, frozenset(atoms), preferred):
+            return preferred
     if ('-one-' in prefix or 'tetrahydropterin-' in prefix) and prefix.endswith('-yl'):
         from ..component_mapping import _complete_rooted_ring
 
@@ -1662,6 +1670,7 @@ def _fused_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) ->
     return prefix
 
 
+_MISSING_HYDROGEN = re.compile(r'(?:^|[a-z)\]}])(?:inden|fluoren|phenalen)-[0-9]+[a-z]?-yl$')
 _GENERAL_FUSED_WORD = re.compile(r'(?<!ox)(?:iso)?indolin-[0-9]-yl$')
 
 

@@ -343,7 +343,8 @@ def _multivalent_prefix(mol, Chem, cuts):
         return ''
     stem, locants = name[:match.start()], match.group(1) or ''
     if stem.endswith('methane') and count == 2:
-        return stem[:-len('methane')] + 'methylene'
+        from .acyl_chain_prefixes import one_carbon_spelling
+        return one_carbon_spelling(stem[:-len('methane')] + 'methylene')
     if not locants or len(locants.split(',')) != count:
         return ''
     if stem.endswith('benzene') and count == 2:

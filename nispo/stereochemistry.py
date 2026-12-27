@@ -866,7 +866,10 @@ def _indexed_bond_stereochemistry(mol, Chem) -> list[tuple[int, int, str]]:
             descriptor = "Z"
         else:
             continue
-        descriptor = terminal_haloalkene_descriptor(mol, Chem, bond, descriptor)
+        # P-92.1: the native enums rank ligands by an older method, which fails on conjugated ring systems.
+        ends = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+        descriptor = next((label for a, b, label in assigned_bond_stereochemistry(mol, Chem)
+                           if (a, b) == ends), descriptor)
         records.append((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), descriptor))
     from .output_typography import inside_naming
     if records and inside_naming():

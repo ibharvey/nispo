@@ -860,7 +860,12 @@ _RING_ON_METHANE = re.compile(r'(?:oxy|yl)[)\]}]methane$|bicyclo\[4\.[34]\.0\][a
                               r'|-sulfonyl\)(?:furan|thiophene)$')
 _CHAIN_SUFFIX = re.compile(r'(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec|cos)a?'
                            r'(?:n|-[0-9,]+-(?:di|tri|tetra|penta)?(?:en|yn))'
-                           r'(?:-[0-9,]+-(?:di|tri)?yn)?-[0-9]+-(ol|amine|one)$')
+                           r'(?:-[0-9,]+-(?:di|tri)?yn)?-[0-9]+-(ol|amine|one)$|[)\]}]methan(ol|amine)$')
+# Chain acids, amides, nitriles and aldehydes, and the endings of the same class on a ring.
+_CHAIN_CARBON_SUFFIX = re.compile(r'(?:acet|an|en|yn)(ic acid|oic acid|amide|onitrile|enitrile|aldehyde|al)$')
+_RING_CARBON_SUFFIX = {'ic acid': 'carboxylic acid', 'oic acid': 'carboxylic acid', 'amide': 'carboxamide',
+                       'onitrile': 'carbonitrile', 'enitrile': 'carbonitrile',
+                       'aldehyde': 'carbaldehyde', 'al': 'carbaldehyde'}
 _ONE_AMINE = re.compile(r'amino.*(?:an|en|yn)(?:-[0-9]+-)?amine$|amino.*aniline$')
 _MORE_AMINES = re.compile(r'(?:di|tri|tetra)amine$')
 _GROUP_PREFIX = re.compile(r'ox[oy]|carb|amin|cyan|sulf')
@@ -882,15 +887,15 @@ def _benzene_assembly(mol):
 
 
 def _equal_groups_on_ring(mol):
-    """Whether one ring system holds at least half of the hydroxy or amino principal groups."""
+    """Whether one ring system holds at least half of the principal groups."""
     from .extended_inventory import selection_inventory
 
     inventory = selection_inventory(mol)
     if not inventory.supported or len(inventory.principal) < 2:
         return False
     on_ring = [g for g in inventory.principal if mol.GetAtomWithIdx(g.center).IsInRing()
-               or g.kind == 'acid' and g.owner >= 0 and mol.GetAtomWithIdx(g.owner).IsInRing()
-               or g.kind == 'amine' and any(n.IsInRing() for n in mol.GetAtomWithIdx(g.center).GetNeighbors())]
+               or g.kind == 'amine' and any(n.IsInRing() for n in mol.GetAtomWithIdx(g.center).GetNeighbors())
+               or g.owner >= 0 and mol.GetAtomWithIdx(g.owner).IsInRing()]
     return bool(on_ring) and 2 * len(on_ring) >= len(inventory.principal)
 
 
@@ -921,8 +926,8 @@ def von_baeyer_suffix_name(mol, Chem, name):
             and mol.GetRingInfo().NumRings() and mol.GetNumHeavyAtoms() <= 100
             and _equal_groups_on_ring(mol)):
         # P-44.1.2.2: with as many principal groups on a ring, the ring is senior to the chain.
-        new = ring_parent_name(mol, Chem, None, last_resort=True)
-        return new if new.endswith((chain[1], 'aniline' if chain[1] == 'amine' else chain[1])) else ''
+        new, ending = ring_parent_name(mol, Chem, None, last_resort=True), chain[1] or chain[2]
+        return new if new.endswith((ending, 'aniline' if ending == 'amine' else ending)) else ''
     if (_CHAIN_ACID.search(name) and _CARBOXY.search(name) and mol.GetRingInfo().NumRings()
             and mol.GetNumHeavyAtoms() <= 100 and _equal_groups_on_ring(mol)):
         # P-44.1.2.2: the ring acid is senior to a chain acid with as many acid groups.
@@ -932,6 +937,12 @@ def von_baeyer_suffix_name(mol, Chem, name):
         # P-28.2.1 and P-44.2.1: two benzene rings joined by a single bond are one parent, biphenyl.
         new = ring_parent_name(mol, Chem, None, last_resort=True)
         return new if _ASSEMBLY_ACID.search(new) else ''
+    if ((chain := _CHAIN_CARBON_SUFFIX.search(name)) is not None and ' ' not in name.removesuffix(' acid')
+            and mol.GetNumHeavyAtoms() <= 100 and _equal_groups_on_ring(mol)):
+        # P-44.1.2.2 for the groups that a ring takes as -carboxylic acid, -carboxamide, -carbonitrile or
+        # -carbaldehyde.
+        new = ring_parent_name(mol, Chem, None, last_resort=True)
+        return new if new.endswith(_RING_CARBON_SUFFIX[chain[1]]) else ''
     # P-22.2.1 and P-22.2.2.1.1: a retained or Hantzsch-Widman name, not a stem or a small replacement name.
     # P-31.1.4.2.4: a mancude ring that needs indicated hydrogen cites it.
     broken = _RING_STEM.search(name) is not None or (

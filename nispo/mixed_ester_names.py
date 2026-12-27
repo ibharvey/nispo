@@ -203,7 +203,15 @@ def carbamic_decision(mol, Chem):
             return None
         texts = [text for _, text in split[0]]
         if not charged or len(set(texts)) == 1:
-            prefixes = _run(texts)          # ethyl(phenyl)carbamate would read as an ester
+            prefixes = _run(texts)
+    elif charged and prefixes:
+        # ethyl(phenyl)carbamate would read as an ester, so the anion keeps its locants.
+        from .formatting import format_prefixes
+        from .senior_class_repairs import _unlocanted
+
+        split = _unlocanted(prefixes + 'carbamate')
+        if split is not None and split[1] == 'carbamate' and len({text for _, text in split[0]}) > 1:
+            prefixes = format_prefixes([('N', text) for _, text in split[0]], hierarchical_enclosures=True)
     return _whole(mol, prefixes + ('carbamate' if charged else 'carbamic acid'), [carbon], 'P-65.2.1.4')
 
 

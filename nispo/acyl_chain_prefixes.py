@@ -162,19 +162,51 @@ def methanone_spelling(name):
     return first + second + 'methanone'
 
 
+_COMPOUND_CARBONYL = re.compile(r'[)\]}](oxy|sulfanyl|selanyl)carbonyl')
+_COMPOUND_PHOSPHORYL = re.compile(r'phosphor(?:yl|othioyl|oselenoyl)(?=oxy[)\]}])')
+
+
+def _opening(name, at):
+    """Index of the mark that opens the unit closed at ``at``, or -1."""
+    depth = 0
+    for first in range(at, -1, -1):
+        depth += (name[first] in ')]}') - (name[first] in '([{')
+        if not depth:
+            return first
+    return -1
+
+
 def enclosed_oxy(name):
-    """P-16.5.1.1: carbonyl joins the compound prefix '[(R)oxy]', as in {[(4-nitrobenzyl)oxy]carbonyl}."""
+    """P-16.5.1.1: carbonyl joins a compound prefix, as in {[(4-nitrobenzyl)oxy]carbonyl}, and so does oxy."""
     from .prefix_presentation import normalize_enclosing_marks
 
     start, changed = 0, False
-    while (match := re.compile(r'[)\]}]oxycarbonyl').search(name, start)) is not None:
-        depth = 0
-        for first in range(match.start(), -1, -1):
-            depth += (name[first] in ')]}') - (name[first] in '([{')
-            if not depth:
-                break
-        start = match.end()
-        if not depth and first and name[first - 1] in '([{':
-            name = f'{name[:first]}({name[first:match.start() + 4]}){name[match.start() + 4:]}'
+    while (match := _COMPOUND_CARBONYL.search(name, start)) is not None:
+        first, start = _opening(name, match.start()), match.end()
+        if first > 0 and name[first - 1] in '([{':
+            end = match.end(1)
+            name = f'{name[:first]}({name[first:end]}){name[end:]}'
+            changed = True
+    start = 0
+    while (match := _COMPOUND_PHOSPHORYL.search(name, start)) is not None:
+        first, start = _opening(name, match.end() + 3), match.end() + 3     # the whole unit, [(R)(R)phosphoryl]oxy
+        if first >= 0 and not name[first + 1].isdigit() and first + 1 < match.start():
+            name = f'{name[:first + 1]}({name[first + 1:match.end()]}){name[match.end():]}'
             changed = True
     return normalize_enclosing_marks(name) if changed else name
+
+
+_ONE_CARBON = re.compile(r'(?:methane(?:di(?:ol|thiol|sulfonic acid))?|methylene)$')
+
+
+def one_carbon_spelling(name):
+    """P-14.3.4.1: the prefixes of a methane parent with one kind of suffix have no locants."""
+    from .formatting import format_prefixes
+    from .modified_acid_names import split_prefixes
+
+    end = _ONE_CARBON.search(name)
+    split = split_prefixes(name[:end.start()] + 'methane') if end else None
+    if not split or not split[0] or split[1] != 'methane' or {locant for locant, _text in split[0]} != {'1'}:
+        return name
+    return format_prefixes(split[0], omit_locants=True, hierarchical_enclosures=True,
+                           separate_unlocanted=True) + end[0]
