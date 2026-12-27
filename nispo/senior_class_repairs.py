@@ -40,7 +40,7 @@ _SENIOR_ATOMS = {
 _UNRANKED = ('[#6][CX3](=[OX1])[O,S][O,S]', '[NX3][CX3](=[O,S])[OX2H1]', '[*]=[NX3+,OX2+]',
              '[P,S,As,Se,Te,Si,$([B;!R])]([O,S;H1])')
 _UNLOCANTED_PARENT = re.compile(
-    r'(?:acet(?:ic acid|yl|amide|onitrile|aldehyde)|formic acid|methyl(?:idene)?|(?:prop|but|pent)anedi|oxy|amino|sulfanyl|carbamate|hydrazine|diazene)')
+    r'(?:acet(?:ic acid|yl|amide|onitrile|aldehyde)|formic acid|methyl(?:idene)?|(?:prop|but|pent)anedi|methan(?:one|ethione|imine)$|oxy|amino|sulfanyl|carbamate|hydrazine|diazene)')
 _MULTIPLIER = re.compile(r'(?:bis|tris)(?=\()|(?:di|tri)(?=[a-z(])(?!azo)')
 _HEAD = re.compile(r'\((?:\d*[RSEZrs],?)+\)-')
 

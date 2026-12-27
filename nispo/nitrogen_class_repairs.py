@@ -1,4 +1,4 @@
-"""P-41, classes 19 to 21: imines, hydrazines, diazenes and hydroxylamines beside prefix-only groups.
+"""P-41, classes 17 and 19 to 21: pseudoketones (P-64.3.2), imines, hydrazines, diazenes and hydroxylamines beside prefix-only groups.
 
 A nitro, nitroso, azido or isocyano group stopped the writers of these classes,
 and the compound was named on its ring or chain. The groups are exchanged for a
@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import re
 
-_UNIT = '[$([#6;+0]=[NX2;+0;!R]),$([NX3;+0;!R][NX3,NX2;+0;!R]),$([NX2;+0;!R]=[NX2;+0;!R])]'
+_UNIT = ('[$([#6;+0]=[NX2;+0;!R]),$([NX3;+0;!R][NX3,NX2;+0;!R]),$([NX2;+0;!R]=[NX2;+0;!R]),'
+         '$([CX3;+0;!R](=[OX1])([#6])[NX3;+0;R])]')
 _ROOTS = ('[#6][$([NX3+](=[OX1])[OX1-])]', '[#6][$([OX2;!R][NX3+](=[OX1])[OX1-])]', '[#6][$([NX2]=[OX1])]',
           '[#6][$([NX2]=[NX2+]=[NX1-])]', '[#6][$([NX2+]#[CX1-])]', '[#6][$([NX2]=[CX2]=[O,S,Se;X1])]',
           '[#6][$([OX2,SX2][CX2]#[NX1])]')
-_SENIOR_ENDING = re.compile(r'(?:imine|amine|aniline|hydrazine|hydrazide|diazene|amide)$')
+_SENIOR_ENDING = re.compile(r'(?:imine|amine|aniline|hydrazine|hydrazide|diazene|amide|one)$')
 _AMINOOXY = '[NX3;H2;+0][OX2;!R][#6;!$([#6]=[!#6])]'
 
 

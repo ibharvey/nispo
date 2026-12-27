@@ -84,3 +84,14 @@ def test_phosphate_beside_a_ring_phosphate(naming, assert_graphs):
     names = naming.names(structures)
     assert all(name.endswith("dihydrogen phosphate") for name in names), names
     assert_graphs(structures, names, raw_only=True)
+
+
+@pytest.mark.full_only
+def test_pseudoketones_beside_prefix_only_groups(naming, assert_graphs):
+    """P-64.3.2 and P-61: an azido group beside an N-acyl ring leaves the ketone suffix in place."""
+    structures = ("O=C(C1CCCCC1)N1CCC(N=[N+]=[N-])CC1", "O=C(CCN=[N+]=[N-])N1CCCCC1", "O=C(c1ccccc1)N1CCC(OCN=[N+]=[N-])CC1",
+                  "O=C([C@H]1C[C@@H](N=[N+]=[N-])CC1)N1CCCCC1", "O=C(c1ccccc1)N1CCOC(CN=[N+]=[N-])C1",
+                  "S=C(c1ccc(N=[N+]=[N-])cc1)N1CCCCC1")
+    names = naming.names(structures)
+    assert all(re.search(r"(?:-1-one|methanone|methanethione)$", name) for name in names), names
+    assert_graphs(structures, names, raw_only=True)
