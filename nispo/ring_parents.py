@@ -564,6 +564,45 @@ def _cyanoimino(mol):
                for bond in mol.GetBonds())
 
 
+def _groups_beside_acylimino(mol, ring_atoms):
+    """The carboxylic acids or esters beside C=N-P or C=N-S on a ring, or None.
+
+    P-41: they are senior to the amides of phosphorus and sulfur, whose group on nitrogen is then
+    a prefix such as (diethoxyphosphoryl)imino.
+    """
+    from rdkit import Chem
+
+    from .extended_inventory import selection_inventory
+
+    cuts = [(n.GetIdx(), far.GetIdx()) for i in ring_atoms for n in mol.GetAtomWithIdx(i).GetNeighbors()
+            if n.GetAtomicNum() == 7 and not n.IsInRing() and n.GetDegree() == 2
+            and mol.GetBondBetweenAtoms(i, n.GetIdx()).GetBondTypeAsDouble() == 2
+            for far in n.GetNeighbors() if far.GetAtomicNum() in {15, 16} and not far.IsInRing()]
+    if not cuts:
+        return None
+    copy = Chem.RWMol(mol)
+    for near, far in cuts:
+        copy.RemoveBond(near, far)
+        copy.GetAtomWithIdx(near).SetNoImplicit(False)
+    main = {i for part in Chem.GetMolFrags(copy) if {near for near, _far in cuts} & {*part} for i in part}
+    aside = {atom.GetIdx() for atom in mol.GetAtoms()} - main
+    if not aside or any(b.GetBondTypeAsDouble() > 1 and not b.GetIsAromatic() for i in aside
+                        if mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for b in mol.GetAtomWithIdx(i).GetBonds()):
+        return None                 # a second carbon acid may stand on phosphorus or sulfur
+    for i in aside:                 # methane in place of each atom of the prefix, so that the indices stay
+        for other in [n.GetIdx() for n in copy.GetAtomWithIdx(i).GetNeighbors()]:
+            copy.RemoveBond(i, other)
+        copy.ReplaceAtom(i, Chem.Atom(6))
+    if Chem.SanitizeMol(copy, catchErrors=True):
+        return None
+    inventory = selection_inventory(copy.GetMol())
+    if not inventory.supported or not inventory.principal or any(
+            group.kind not in {'acid', 'ester'} or mol.GetAtomWithIdx(group.center).GetAtomicNum() != 6
+            for group in inventory.principal):
+        return None
+    return inventory.principal
+
+
 def principal_groups(mol, ring_atoms):
     """Principal characteristic groups, or None when they are not settled."""
     from .extended_inventory import selection_inventory
@@ -594,6 +633,8 @@ def principal_groups(mol, ring_atoms):
         return principal_groups(plain, ring_atoms)
     if (plain := without_sulfonyl_between_rings(mol)) is not None:
         return principal_groups(plain, ring_atoms)
+    if (rows := _groups_beside_acylimino(mol, ring_atoms)) is not None:
+        return rows
     thioxo = _ring_thioxo_atoms(mol, ring_atoms)
     if thioxo and not doubled and (plain := _as_carbon(mol, thioxo)) is not None:
         # P-41: =S on the ring is a prefix beside any suffix class down to the ketones.
@@ -853,11 +894,14 @@ _UNSETTLED_HYDROGEN = re.compile(r'[a-z]e-[0-9]+\([0-9]+H\)-one$')
 _RING_FORMO = re.compile(r'yl[)\]}]-?form(?:onitrile|ic acid)$')
 _RING_STEM = re.compile(r's-triazol$|(?:aza|oxa|thia)cyclo(?:pent|hex|hept)(?:an|ane|-[0-9]+-ene)$')
 _HYDROGENOUS = re.compile(r'(?:pyrrole|pyrazole|imidazole|triazole|tetrazole|indole|indazole|carbazole|purine|indene|'
-                          r'fluorene|phenothiazine|phenoxazine|pyran|xanthene)$')
+                          r'fluorene|phenothiazine|phenoxazine|pyran|xanthene)'
+                          r'(?:-[0-9]+-(?:carboxylic acid|carboxamide|carbonitrile|carbaldehyde|sulfonic acid|sulfonamide))?$')
 _INDICATED = re.compile(r'[0-9][a-z]?H')
 # P-44.1.2.2: a ring is senior to a chain, and an aromatic fused ring has its own name (P-25.2.1).
 _RING_ON_METHANE = re.compile(r'(?:oxy|yl)[)\]}]methane$|bicyclo\[4\.[34]\.0\][a-z]+-[^ ]*(?:tetra|penta)ene$'
                               r'|-sulfonyl\)(?:furan|thiophene)$')
+# P-67.1.4.1.1 and P-65.3.2.2.2: phosphoryl and sulfinyl prefixes, not chains with P or S as an 'a' atom.
+_CENTRE_CHAIN_ON_IMINO = re.compile(r'(?:phospha|thia)[a-z]+-[0-9]+-yl[)\]}]imino.*(?:acid|ate)$')
 _CHAIN_SUFFIX = re.compile(r'(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec|cos)a?'
                            r'(?:n|-[0-9,]+-(?:di|tri|tetra|penta)?(?:en|yn))'
                            r'(?:-[0-9,]+-(?:di|tri)?yn)?-[0-9]+-(ol|amine|one)$|[)\]}]methan(ol|amine)$')
@@ -947,7 +991,8 @@ def von_baeyer_suffix_name(mol, Chem, name):
     # P-14.7.1: a mancude ring that needs indicated hydrogen cites it.
     broken = _RING_STEM.search(name) is not None or (
         _HYDROGENOUS.search(name) is not None and _INDICATED.search(_without_enclosed(name)) is None) or (
-        _RING_ON_METHANE.search(name) is not None and mol.GetRingInfo().NumRings() > 0)
+        _RING_ON_METHANE.search(name) is not None and mol.GetRingInfo().NumRings() > 0) or (
+        _CENTRE_CHAIN_ON_IMINO.search(name) is not None)
     if not unsettled and not broken and (name_suffix_class(name) not in {None, (HYDRIDE, 0)}
                           or name.endswith((' acid', 'ate', 'ide', 'yl'))):
         return ''

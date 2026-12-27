@@ -615,11 +615,11 @@ def branch_prefix(mol, Chem, root, host):
     if not text and mol.GetAtomWithIdx(root).IsInRing():
         return ring_branch_prefix(mol, Chem, root, host, None, last_resort=True)
     if not text:
-        return _alkylimino_prefix(mol, root, host)
+        return _alkylimino_prefix(mol, Chem, root, host)
     return text, atoms
 
 
-def _alkylimino_prefix(mol, root, host):
+def _alkylimino_prefix(mol, Chem, root, host):
     """P-62.3.1.2: (methylimino) on a ring atom, without an E/Z descriptor of its own."""
     from .branch.functional_groups import collect_subtree
     from .branch.hetero_atoms import _imino_prefix
@@ -628,6 +628,16 @@ def _alkylimino_prefix(mol, root, host):
     if atom.GetAtomicNum() != 7 or atom.IsInRing() or bond.GetBondTypeAsDouble() != 2 or bond.GetStereo():
         return '', frozenset()
     far = [n for n in atom.GetNeighbors() if n.GetIdx() != host]
+    if len(far) == 1 and far[0].GetAtomicNum() in {15, 16} and not far[0].IsInRing():
+        # P-62.3.1.2 and P-67.1.4.1.1: (diethoxyphosphoryl)imino, (methanesulfonyl)imino.
+        from .formatting import enclose_name_unit
+        from .modified_acid_names import arm_text
+
+        unit = arm_text(mol, Chem, far[0].GetIdx(), root)
+        if not unit.rstrip(')]}').endswith('yl'):
+            return '', frozenset()
+        unit = unit if unit[0] == '(' and unit[-1] == ')' else enclose_name_unit(unit)
+        return unit + 'imino', frozenset(collect_subtree(mol, root, host))
     if len(far) != 1 or far[0].GetAtomicNum() not in {6, 7}:
         return '', frozenset()
     text, atoms = _imino_prefix(mol, root, host), frozenset(collect_subtree(mol, root, host))

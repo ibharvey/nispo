@@ -221,6 +221,9 @@ FAMILIES = {
         "CCOP(=O)(OCC)OP(=O)(O)OCC", "CCOP(=O)(O)OP(=O)(O)OP(=O)(O)O", "CC(C)=CCOP(=O)(O)OP(=O)(O)OC[C@H](O)CO",
         "CCOP(=O)(O)NP(=O)(O)OC"),
     "repeated-azoles": ("O=C(O)C(n1cccn1)n1cccn1", "S=C(n1cccc1)n1cccc1", "OC(c1c[nH]cn1)c1c[nH]cn1"),
+    "acylimino-groups-beside-ring-acids": (
+        "CCOP(=O)(N=C1Nc2cccc(C(=O)O)c2N1)OCC", "CP(C)(=O)N=C1Nc2cccc(C(=O)OC)c2N1", "CCOP(=O)(N=C1CC(C(=O)OC)CCC1)OCC",
+        "COP(=S)(CCl)N=C1CCCC(C(=O)O)C1", "O=S(c1ccccc1)N=C1CCCC(C(=O)O)C1"),
     "ring-acids-beside-chain-acids": (
         "CC1OC2(C)CC(=O)C3CCOC2(O3)C1C(=O)OC", "COC(=O)C12C(O)=C(C)C(=O)C1(C)C(C)=CC1C2(C)CCC2C1(C)CCC(=O)C2(C)C"),
     "ring-amine-oxides": ("[O-][N+]12CCCC1CCC2", "OC(=O)c1cc[n+]([O-])c(C)c1", "CCOC(=O)c1c[n+]([O-])ccc1Cl",
@@ -357,17 +360,26 @@ def test_azole_arm_round_trips(naming, assert_graphs, azole):
     assert_graphs(structures, naming.names(structures), raw_only=True)
 
 
-@pytest.mark.parametrize("structures", FAMILIES.values(), ids=FAMILIES)
+# These families need parents that only full mode constructs.
+FULL_ONLY = {"multiplied-noncarbon-esters", "branched-ylidene-chains", "linked-amidines", "spiro-on-bridged-fused-systems",
+             "acylimino-groups-beside-ring-acids"}
+
+
+@pytest.mark.parametrize("structures", [
+    pytest.param(structures, id=name, marks=[pytest.mark.full_only] if name in FULL_ONLY else [])
+    for name, structures in FAMILIES.items()])
 def test_senior_group_round_trips(naming, assert_graphs, structures):
     assert_graphs(structures, naming.names(structures), raw_only=True)
 
 
+@pytest.mark.full_only
 @pytest.mark.parametrize("family", ("groups-on-fused-systems", "three-rings-at-one-atom", "rings-around-a-heptagon",
                                     "sulfonyl-between-rings"))
 def test_fusion_name_precedes_von_baeyer_name(naming, family):
     assert not [name for name in naming.names(FAMILIES[family]) if not name or "cyclo[" in name]
 
 
+@pytest.mark.full_only
 @pytest.mark.parametrize("marked, plain", (
     ("O[C@@H]1C[N@]2CC[C@H]1CC2", "O[C@@H]1CN2CCC1CC2"),
     ("O[C@H](c1ccnc2ccccc12)[C@@H]1C[C@@H]2CC[N@]1C[C@@H]2C=C", "C=C[C@H]1CN2CC[C@H]1C[C@H]2[C@H](O)c1ccnc2ccccc12"),
@@ -385,6 +397,7 @@ UNLIKE_POLYOL_ESTERS = (
 )
 
 
+@pytest.mark.full_only
 @pytest.mark.parametrize("pattern, count", UNLIKE_POLYOL_ESTERS)
 def test_unlike_acids_share_one_multivalent_group(naming, assert_graphs, pattern, count):
     # P-65.6.3.3.3.2: the group before the anions is that of the ester with equal acids.
@@ -395,6 +408,7 @@ def test_unlike_acids_share_one_multivalent_group(naming, assert_graphs, pattern
         assert_graphs((pattern.format("C", "C"),), (f"{group} diacetate",), raw_only=True)
 
 
+@pytest.mark.full_only
 def test_locants_follow_the_unlike_acids(naming):
     first, second = naming.names(("CC1CC(OC(C)=O)C(OC(=O)CC)CO1", "CC1CC(OC(=O)CC)C(OC(C)=O)CO1"))
     assert first and second and first != second and first.split(" ")[0] == second.split(" ")[0]
@@ -429,6 +443,7 @@ CONFIGURED = tuple(s for family, rows in FAMILIES.items()
                    for s in rows)
 
 
+@pytest.mark.full_only
 @pytest.mark.parametrize("structure", CONFIGURED)
 def test_configuration_only_adds_descriptors(naming, structure):
     """P-91.3: descriptors join the name of the constitution, whose parent and suffix stay."""
@@ -438,6 +453,7 @@ def test_configuration_only_adds_descriptors(naming, structure):
     assert re.sub(r"[-()\[\]{}]", "", bare) == re.sub(r"[-()\[\]{}]", "", plain)
 
 
+@pytest.mark.full_only
 @pytest.mark.parametrize("structure", (
     *FAMILIES["ring-acids-beside-chain-acids"],
     # OPSIN cannot read the interior locant 3a^1 of this ring system.
@@ -450,3 +466,12 @@ def test_acid_on_a_ring_is_the_suffix(naming, structure):
 def test_ring_prefix_with_one_free_valence_has_no_locant_in_its_ending(naming):
     name, = naming.names(("CC(=O)OC[C@H]1C[C@@H](n2ccc3c(NC4CCc5ccccc54)ncnc32)C[C@@H]1O",))
     assert name and "an-1-yl]methyl" not in name
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize("structure", FAMILIES["acylimino-groups-beside-ring-acids"])
+def test_acyl_group_on_an_imino_nitrogen_is_no_chain(naming, structure):
+    # P-67.1.4.1.1 and P-14.7.1: diethoxyphosphoryl, and a ring that keeps its indicated hydrogen.
+    name, = naming.names((structure,))
+    assert "phospha" not in name and "thiameth" not in name
+    assert "benzimidazole" not in name or "1H-1,3-benzimidazole" in name
