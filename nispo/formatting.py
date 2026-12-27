@@ -1000,7 +1000,7 @@ _MODIFIED_ACID_PREFIX = re.compile(
     r'|carbonocyanido(?:thio|seleno|telluro)yl$')
 
 OXO_COMPOUND_PREFIXES = frozenset({
-    'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy', 'phosphonooxy',
+    'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy', 'phosphonooxy', 'phosphonatooxy',
     'sulfooxy', 'sulfinooxy', 'selenonooxy', 'seleninooxy', 'telluronooxy', 'tellurinooxy', 'arsonooxy', 'stibonooxy', 'boronooxy',
     *(acyl + 'oxy' for halogen in ('chlor', 'brom', 'iod')
       for acyl in (halogen + 'osyl', halogen + 'yl', 'per' + halogen + 'yl')),

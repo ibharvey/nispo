@@ -737,6 +737,14 @@ class NamingEngine:
 
                     # P-52.2.4.1: the repair below writes an ester that has a fusion name.
                     if ester is not None and not fused_ester_name(recovery_graph, self._Chem, ester.name):
+                        from .group_count_parents import assembly_ester_name
+
+                        assembly = assembly_ester_name(recovery_graph, self._Chem, ester.name)
+                        if assembly:
+                            _record_general_construction(
+                                result_state, 'general:ring-assembly-ester', 'functional-class', 'P-28.2.1/P-44.2.1',
+                                'The acid of the ester has the ring assembly as its parent.')
+                            return assembly
                         owner = selection_inventory(recovery_graph).principal[0].owner
                         route = ('mapped-ring-ester' if recovery_graph.GetAtomWithIdx(owner).IsInRing()
                                  else 'mapped-ester')
@@ -1049,7 +1057,16 @@ class NamingEngine:
                                            ylidene_cyanamide_name, zwitterion_acid_name)
         from .polyol_ester_words import senior_polyester_name
         from .senior_inorganic_esters import senior_ester_name
+        from .senior_ion_parents import anionic_phosphate_name, guanidinium_name
+        from .group_count_parents import (assembly_ester_name, configured_ring_name, equal_alkanone_name,
+                                           group_count_name)
         repaired = (senior_ester_name(mol, self._Chem, name)
+                    or anionic_phosphate_name(mol, self._Chem, name)
+                    or guanidinium_name(mol, self._Chem, name)
+                    or group_count_name(mol, self._Chem, name)
+                    or configured_ring_name(mol, self._Chem, name)
+                    or equal_alkanone_name(mol, self._Chem, name)
+                    or assembly_ester_name(mol, self._Chem, name)
                     or senior_polyester_name(mol, self._Chem, name)
                     or ylidene_cyanamide_name(mol, self._Chem, name)
                     or zwitterion_acid_name(mol, self._Chem, name)

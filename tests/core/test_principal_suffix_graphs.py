@@ -325,6 +325,21 @@ FAMILIES = {
     "organylsulfonimidoyl-prefixes": ("CS(=N)(=O)CCC(=O)O", "CCS(=N)(=O)c1ccc(cc1)C(=O)O", "CS(=NC)(=O)CCC(=O)O"),
     "sulfonyl-links-of-heterocycles": ("CC1CNCCN1S(=O)(=O)c1cccc2cnccc12", "C1CNCCN1S(=O)(=O)c1cccc2cnccc12",
                                        "O=S(=O)(c1ccco1)N1CCOCC1"),
+    "anionic-phosphates": (
+        "O=P([O-])([O-])OCCCOP(=O)([O-])[O-]", "OC(=O)CCOP(=O)([O-])[O-]", "[O-]P(=O)([O-])Oc1ccc(OP(=O)([O-])[O-])cc1",
+        "Cc1c(CCOP(=O)([O-])OP(=O)([O-])[O-])sc[n+]1CC1CCCO1", "O[C@@H]1CO[C@H](COP(=O)([O-])[O-])[C@H]1O"),
+    "guanidinium-cations": ("NC(=[NH2+])NCCC[C@H]([NH3+])C(=O)O", "NC(=[NH2+])NCCC", "NC(=[NH2+])NCCCO"),
+    "most-principal-groups": (
+        "CC(CC(O)C(CO)CO)C1CCC(O)C1", "OCC(CO)C(O)CCC1CCC2CC(O)CCC2C1"),
+    "esters-on-ring-assemblies": (
+        "COC(=O)C1CCN(CC1)N1CCCCC1", "COC(=O)c1ccc(nc1)-c1ccccn1", "CCOC(=O)c1cnc(nc1)-c1ncccn1",
+        "O=C(OC1CCCC1)N1CCC(CC1)N1CCCCC1"),
+    "equal-alkanones-on-one-ring-parent": (
+        "CC(=O)c1cccc(-c2cccc(C(C)=O)c2)c1", "CC(=O)c1ccc2cc(C(C)=O)ccc2c1", "CCC(=O)c1ccc(-c2ccc(C(=O)CC)cc2)cc1",
+        "CC(=O)c1cc(O)c2cc(C(C)=O)c(O)cc2c1", "CC(=O)c1ccc(-c2ccc(C(=O)CC)cc2)cc1"),
+    "acids-chosen-by-substituents": (
+        "OC(=O)/C=C/C(=O)OCC/C(C)=C/CCOC(=O)/C(C)=C/C(=O)O", "OC(=O)/C=C/C(=O)OCC/C=C/COC(=O)/C(C)=C/C(=O)O"),
+    "long-configured-ylidenes": ("O=C1C=CC(=CC[C@@H](O)CCCCCCCCC=C)O1", "O=C1OCCC1=CCCCCCCCC[C@@H](O)CC"),
     "ylides-and-diazo-groups-beside-suffixes": (
         "NC(=O)NC(=O)C=P(c1ccccc1)(c1ccccc1)c1ccccc1", "CC(=O)NC(=O)C=P(C)(C)C", "OC(=O)C1=CC=CC(=[N+]=[N-])C1=O"),
 }
@@ -406,6 +421,13 @@ def test_unlike_acids_share_one_multivalent_group(naming, assert_graphs, pattern
         group, *anions = name.split(" ")
         assert group.endswith(("diyl", "phenylene")) and len(anions) == count
         assert_graphs((pattern.format("C", "C"),), (f"{group} diacetate",), raw_only=True)
+
+
+@pytest.mark.full_only
+def test_equal_alkanones_are_multiplied(naming):
+    # P-51.3.1: equal groups with one kind of bond and the same locants.
+    *equal, unlike = naming.names(FAMILIES["equal-alkanones-on-one-ring-parent"])
+    assert all(name.startswith("1,1′-(") for name in equal) and not unlike.startswith("1,1′-(")
 
 
 @pytest.mark.full_only

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from .constants import ROOTS
+
 # A descriptor right after a prefix belongs to a unit that lacks its enclosing marks.
 _OPEN_UNIT = re.compile(r"[a-z)\]}]\((?:[0-9]+[a-z]?'*)?[RSrsEZ](?:,(?:[0-9]+[a-z]?'*)?[RSrsEZ])*\)-")
 
@@ -52,6 +54,7 @@ def configured_ylidene(mol, Chem, root, blocked, atoms):
 
 
 _STEMS = {1: 'meth', 2: 'eth', 3: 'prop', 4: 'but', 5: 'pent', 6: 'hex', 7: 'hept', 8: 'oct', 9: 'non', 10: 'dec'}
+_LONGEST = 30
 
 
 def _configured_chain(mol, Chem, root, blocked, atoms, plain):
@@ -74,7 +77,7 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
         for atom in mol.GetAtomWithIdx(path[-1]).GetNeighbors():
             i = atom.GetIdx()
             if (atom.GetAtomicNum() == 6 and not atom.IsInRing() and i != blocked and i not in path
-                    and len(path) < len(_STEMS) and order(path[-1], i) in {1, 2}):
+                    and len(path) < _LONGEST and order(path[-1], i) in {1, 2}):
                 yield from paths((*path, i))
 
     if not plain or len(atoms) > 60:
@@ -83,6 +86,8 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
     bonds = {frozenset((a, b)): label for a, b, label in _indexed_bond_stereochemistry(mol, Chem)}
     wanted, single = _bare_enclosures(plain), order(root, blocked) == 1
     for path in _through(root, paths) if single else paths((root,)):
+        if (_STEMS.get(len(path)) or ROOTS[len(path)]) not in plain:
+            continue
         place, rows, units = {i: n for n, i in enumerate(path, 1)}, [], []
         units += [(n, centres[i]) for i, n in place.items() if i in centres]
         for i, n in place.items():
@@ -109,13 +114,13 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
             break
         else:
             enes = [n for n in range(1, len(path)) if order(path[n - 1], path[n]) == 2]
-            stem, free = _STEMS[len(path)], place[root]
+            stem, free = _STEMS.get(len(path)) or ROOTS[len(path)], place[root]
             ending = 'yl' if single else 'ylidene'
             if enes:
-                multiple = {1: '', 2: 'a', 3: 'a'}.get(len(enes))
+                multiple = {1: '', 2: 'a', 3: 'a', 4: 'a', 5: 'a', 6: 'a'}.get(len(enes))
                 if multiple is None:
                     continue
-                stem += (multiple + '-' + ','.join(map(str, enes)) + '-' + {1: '', 2: 'di', 3: 'tri'}[len(enes)]
+                stem += (multiple + '-' + ','.join(map(str, enes)) + '-' + {1: '', 2: 'di', 3: 'tri', 4: 'tetra', 5: 'penta', 6: 'hexa'}[len(enes)]
                          + f'en-{free}-{ending}')
             else:
                 stem += ending if free == 1 else f'an-{free}-{ending}'
@@ -147,6 +152,8 @@ def _ring_ylidene(mol, Chem, root, blocked):
         return text
     plain, copy = _plain_prefix(mol, Chem, root, blocked), Chem.Mol(mol)
     copy.GetBondBetweenAtoms(root, blocked).SetStereo(Chem.BondStereo.STEREONONE)
+    for bond in copy.GetAtomWithIdx(blocked).GetBonds():
+        bond.SetBondDir(Chem.BondDir.NONE)      # else the ring writer finds the descriptor again
     text = _simple_or_branch_prefix(copy, root, blocked)
     same = text and _bare_enclosures(without_configuration(text)) == _bare_enclosures(plain)
     return text if same else plain
@@ -157,7 +164,7 @@ def _through(root, paths):
     rays = list(paths((root,)))
     for one in rays:
         for two in rays:
-            if not set(one[1:]) & set(two[1:]) and len(one) + len(two) - 1 <= len(_STEMS):
+            if not set(one[1:]) & set(two[1:]) and len(one) + len(two) - 1 <= _LONGEST:
                 yield (*reversed(one), *two[1:])
 
 

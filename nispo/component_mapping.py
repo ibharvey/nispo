@@ -1349,8 +1349,30 @@ def mapped_general_branch(mol, Chem, root, blocked):
         if not text:
             from .ylidene_configuration import configured_chain_prefix
             text, atoms = configured_chain_prefix(mol, Chem, root, blocked)
+        if not text:
+            text, atoms = _configured_alkoxy(mol, Chem, root, blocked)
         cache[key] = (acyl_from_oxoalkyl(mol, root, blocked, text) if text else text), atoms
     return cache[key]
+
+
+def _configured_alkoxy(mol, Chem, root, blocked):
+    """P-63.2.2.1.1: an oxygen atom on a configured chain that only the chain writer cites in full."""
+    from .branch_rules import collect_subtree
+    from .formatting import alkyl_to_alkoxy
+
+    atom, atoms = mol.GetAtomWithIdx(root), frozenset(collect_subtree(mol, root, blocked))
+    far = [n for n in atom.GetNeighbors() if n.GetIdx() != blocked]
+    if (atom.GetAtomicNum() != 8 or atom.IsInRing() or atom.GetFormalCharge() or len(far) != 1 or blocked in atoms
+            or far[0].GetAtomicNum() != 6 or far[0].IsInRing()
+            or not any(bond.GetStereo() for i in atoms for bond in mol.GetAtomWithIdx(i).GetBonds())):
+        return '', frozenset()
+    text, owned = mapped_general_branch(mol, Chem, far[0].GetIdx(), root)
+    if not text or owned != atoms - {root} or not _general_branch_stereo_is_cited(mol, Chem, atoms, text):
+        return '', frozenset()
+    oxy = alkyl_to_alkoxy(text)
+    _record_branch_ring_atoms(mol, Chem, root, blocked, oxy, atoms,
+                              mapped_branch_ring_atoms(mol, Chem, far[0].GetIdx(), root, text, owned))
+    return oxy, atoms
 
 
 def _oxycarbonyl_spelling(mol, Chem, root, blocked, text, atoms):
