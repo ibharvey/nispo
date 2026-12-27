@@ -92,7 +92,9 @@ _WITH_NITROGEN = {'amide', 'sulfonamide', 'amine', 'imine'}
 def suffix_site(mol, group, atoms):
     """(kind, ring atom, atoms of the suffix), or None when it is not a plain suffix."""
     if group.kind == 'urea':
-        return _ring_nitrogen_carboxamide(mol, group, atoms)
+        return _on_ring_nitrogen(mol, group, atoms, 'amide')
+    if group.kind == 'carbonic-acid':
+        return _on_ring_nitrogen(mol, group, atoms, 'acid')
     if group.kind == 'hydrazide':
         return _ring_amino_carboxamide(mol, group, atoms)
     if group.kind not in _ENDINGS or group.kind in {'yl', 'ylidene'}:
@@ -147,8 +149,8 @@ def _ring_amino_carboxamide(mol, group, atoms):
     return 'amide', site, owned
 
 
-def _ring_nitrogen_carboxamide(mol, group, atoms):
-    """P-66.1.1.1.1.3: C(=O)N on a ring nitrogen atom is a carboxamide suffix."""
+def _on_ring_nitrogen(mol, group, atoms, kind):
+    """P-66.1.1.1.1.3 and P-65.1.2.2.2: C(=O)N or C(=O)OH on a ring nitrogen atom is a suffix of the ring."""
     inside = [i for i in group.atoms if mol.GetAtomWithIdx(i).GetAtomicNum() == 7
               and mol.GetAtomWithIdx(i).IsInRing()]
     if len(inside) != 1 or inside[0] not in atoms or group.center in atoms:
@@ -156,9 +158,9 @@ def _ring_nitrogen_carboxamide(mol, group, atoms):
     site, = inside
     owned = (frozenset(group.atoms) | {group.center}) - {site}
     bond = mol.GetBondBetweenAtoms(site, group.center)
-    if bond is None or bond.GetBondTypeAsDouble() != 1 or not _plain_suffix_atoms(mol, 'amide', site, owned):
+    if bond is None or bond.GetBondTypeAsDouble() != 1 or not _plain_suffix_atoms(mol, kind, site, owned):
         return None
-    return 'amide', site, owned
+    return kind, site, owned
 
 
 def _nitrogen_prefixes(mol, Chem, suffix, owned, atoms):
@@ -614,9 +616,31 @@ def branch_prefix(mol, Chem, root, host):
     text, atoms = mapped_general_branch(mol, Chem, root, host)
     if not text and mol.GetAtomWithIdx(root).IsInRing():
         return ring_branch_prefix(mol, Chem, root, host, None, last_resort=True)
+    if (not text and mol.GetAtomWithIdx(root).GetAtomicNum() == 6
+            and mol.GetBondBetweenAtoms(root, host).GetBondTypeAsDouble() == 2):
+        # P-93.5.1.4: an alkylidene arm cites the configuration of its own chain and rings.
+        from .branch.functional_groups import collect_subtree
+        from .ylidene_configuration import configured_ylidene_chain
+
+        text = configured_ylidene_chain(mol, Chem, root, host)
+        return (text, frozenset(collect_subtree(mol, root, host))) if text else ('', frozenset())
+    if not text and mol.GetAtomWithIdx(root).GetAtomicNum() == 8:
+        return _ring_oxy_prefix(mol, Chem, root, host)
     if not text:
         return _alkylimino_prefix(mol, Chem, root, host)
     return text, atoms
+
+
+def _ring_oxy_prefix(mol, Chem, root, host):
+    """P-63.2.2.1.1: an oxygen atom on a ring system that has only its von Baeyer name."""
+    from .formatting import alkyl_to_alkoxy
+    from .ring_parents import ring_branch_prefix
+
+    far = [n.GetIdx() for n in mol.GetAtomWithIdx(root).GetNeighbors() if n.GetIdx() != host]
+    if len(far) != 1 or mol.GetAtomWithIdx(root).IsInRing() or not mol.GetAtomWithIdx(far[0]).IsInRing():
+        return '', frozenset()
+    text, atoms = ring_branch_prefix(mol, Chem, far[0], root, None, last_resort=True)
+    return (alkyl_to_alkoxy(text), atoms | {root}) if text and host not in atoms else ('', frozenset())
 
 
 def _alkylimino_prefix(mol, Chem, root, host):
