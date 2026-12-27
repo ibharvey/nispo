@@ -77,7 +77,7 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
         for atom in mol.GetAtomWithIdx(path[-1]).GetNeighbors():
             i = atom.GetIdx()
             if (atom.GetAtomicNum() == 6 and not atom.IsInRing() and i != blocked and i not in path
-                    and len(path) < _LONGEST and order(path[-1], i) in {1, 2}):
+                    and len(path) < _LONGEST and order(path[-1], i) in {1, 2, 3}):
                 yield from paths((*path, i))
 
     if not plain or len(atoms) > 60:
@@ -86,9 +86,23 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
     bonds = {frozenset((a, b)): label for a, b, label in _indexed_bond_stereochemistry(mol, Chem)}
     wanted, single = _bare_enclosures(plain), order(root, blocked) == 1
     for path in _through(root, paths) if single else paths((root,)):
-        if (_STEMS.get(len(path)) or ROOTS[len(path)]) not in plain:
+        if (_STEMS.get(len(path)) or ROOTS.get(len(path), ' ')) not in plain:
             continue
         place, rows, units = {i: n for n, i in enumerate(path, 1)}, [], []
+        enes, ynes = ([n for n in range(1, len(path)) if order(path[n - 1], path[n]) == bond] for bond in (2, 3))
+        stem, free = _STEMS.get(len(path)) or ROOTS[len(path)], place[root]
+        ending = 'yl' if single else 'ylidene'
+        if enes or ynes:
+            if len(enes) > 6 or len(ynes) > 6:
+                continue
+            counts = ('', '', 'di', 'tri', 'tetra', 'penta', 'hexa')
+            stem += 'a' if len(enes or ynes) > 1 else ''
+            stem += ''.join(f"-{','.join(map(str, places))}-{counts[len(places)]}{word}"
+                            for places, word in ((enes, 'en'), (ynes, 'yn')) if places) + f'-{free}-{ending}'
+        else:
+            stem += ending if free == 1 else f'an-{free}-{ending}'
+        if not wanted.endswith(_bare_enclosures(stem)):
+            continue                        # another chain than that of the constitution
         units += [(n, centres[i]) for i, n in place.items() if i in centres]
         for i, n in place.items():
             for atom in mol.GetAtomWithIdx(i).GetNeighbors():
@@ -113,17 +127,6 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
                 continue
             break
         else:
-            enes = [n for n in range(1, len(path)) if order(path[n - 1], path[n]) == 2]
-            stem, free = _STEMS.get(len(path)) or ROOTS[len(path)], place[root]
-            ending = 'yl' if single else 'ylidene'
-            if enes:
-                multiple = {1: '', 2: 'a', 3: 'a', 4: 'a', 5: 'a', 6: 'a'}.get(len(enes))
-                if multiple is None:
-                    continue
-                stem += (multiple + '-' + ','.join(map(str, enes)) + '-' + {1: '', 2: 'di', 3: 'tri', 4: 'tetra', 5: 'penta', 6: 'hexa'}[len(enes)]
-                         + f'en-{free}-{ending}')
-            else:
-                stem += ending if free == 1 else f'an-{free}-{ending}'
             if len(path) == 1:
                 rows = [('', text) for _loc, text in rows]
             prefixes = format_prefixes(rows, omit_locants=len(path) == 1, hierarchical_enclosures=True,

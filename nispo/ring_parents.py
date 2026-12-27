@@ -14,6 +14,7 @@ from itertools import product
 import re
 
 from .functional_inventory import CharacteristicGroup
+from .prefix_only_groups import hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
 from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site
 from .shape_stereochemistry import has_shape
 from .ring_units import HETERO, RING_ION, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
@@ -373,15 +374,6 @@ def candidates(mol, systems, phanes, components, *, hydride=False):
             for skeleton, rings, kind, frames, extra in rows]
 
 
-def nitro_charge(atom):
-    """An atom of a nitro group on carbon, whose formal charges are only spelling."""
-    nitrogen = atom if atom.GetAtomicNum() == 7 else next(iter(atom.GetNeighbors()), None)
-    if nitrogen is None or nitrogen.GetAtomicNum() != 7 or nitrogen.GetFormalCharge() != 1:
-        return False
-    around = sorted((n.GetAtomicNum(), n.GetFormalCharge(), n.GetDegree() == 1) for n in nitrogen.GetNeighbors())
-    return len(around) == 3 and around[0][:2] == (6, 0) and around[1:] == [(8, -1, True), (8, 0, True)]
-
-
 def _phosphate_oxido_atom(atom):
     """The O(-) of a phosphate that an arm carries (P-72.6.2)."""
     return (atom.GetAtomicNum() == 8 and atom.GetFormalCharge() == -1 and atom.GetDegree() == 1
@@ -661,6 +653,7 @@ def principal_groups(mol, ring_atoms):
                          for i in sorted(thioxo))
     outer = {i for group in doubled for i in group.atoms}
     outer |= _sulfonyl_link_atoms(mol, ring_atoms) | _azine_atoms(mol, ring_atoms)
+    outer |= hydrazine_unit_atoms(mol) | prefix_only_atoms(mol)
     # Without an inventory only groups that never become suffixes are safe.
     for atom in mol.GetAtoms():
         i, number = atom.GetIdx(), atom.GetAtomicNum()

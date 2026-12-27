@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from .naming_methods import MethodDecision
 
 
-def _plain(mol, Chem, allowed, charges=(0,), *, configured=False):
-    return (mol.GetNumHeavyAtoms() <= 64 and len(Chem.GetMolFrags(mol)) == 1
+def _plain(mol, Chem, allowed, charges=(0,), *, configured=False, limit=64):
+    return (mol.GetNumHeavyAtoms() <= limit and len(Chem.GetMolFrags(mol)) == 1
             and not mol.GetStereoGroups()
             and all(a.GetAtomicNum() in allowed and a.GetFormalCharge() in charges
                     and not (a.GetIsotope() or a.GetNumRadicalElectrons()

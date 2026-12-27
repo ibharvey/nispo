@@ -160,7 +160,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
                     "N" + carbon_mapping[center] if len(groups) > 1 else "N"
                 )
 
-            prefixes, embedded, failed = [], set(), False
+            prefixes, embedded, failed, branches = [], set(), False, []
             # Site atoms are traversed from the mapped C/N atoms. The special
             # N-O operation owns O and its complete substituent.
             for idx, locant in tuple(mapping.items()):
@@ -184,6 +184,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
                         break
                     prefixes.append((locant, text))
                     embedded.update(owned)
+                    branches.append((root, idx, frozenset(owned), text))
                 if failed:
                     break
             mapping = hydrogen_bindings(mol, mapping)
@@ -203,8 +204,9 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
             suffix = multiplied_suffix(len(groups), "imine")
             if not suffix:
                 continue
-            suffix_locants = (() if len(groups) == 1 and len(seq) <= 2
-                              else locants_text)
+            # P-14.3.4.2: ethan-1-imine keeps its locant beside a prefix on carbon.
+            suffix_locants = (() if len(groups) == 1 and (len(seq) == 1 or len(seq) == 2 and all(
+                place == "N" for place, _text in prefixes)) else locants_text)
             ending = attach_suffix(parent, suffix, suffix_locants)
             if not ending:
                 continue
@@ -250,7 +252,8 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
                 mol, seq, mapping, principal_class=groups[0].seniority,
                 suffix_centers=tuple(sites), suffix_locants=locants,
                 prefixes=prefixes, kind="chain", name=name,
-                allow_annotations=True,
+                allow_annotations=True, charge_role_proofs=inventory.charge_role_proofs,
+                prefix_branch_ownership=branches, resolve_branch=_branch,
             )
             if facts is None:
                 continue

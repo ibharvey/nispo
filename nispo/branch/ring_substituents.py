@@ -84,6 +84,32 @@ def _simple_or_branch_prefix(mol, idx: int, parent_idx: int) -> str:
     )
 
 
+def _ring_assembly_prefix(mol, root, blocked):
+    """P-28.2.1 and P-29.3.5: the prefix of an assembly of two or more like ring systems, or ''."""
+    from ..mapped_ring_parents import ring_systems
+
+    systems = ring_systems(mol)
+    if len(systems) < 2:
+        return ""
+    core = next((system for system in systems if root in system), None)
+    if core is None or blocked in core:
+        return ""
+
+    def kind(system):
+        return sorted(mol.GetAtomWithIdx(i).GetAtomicNum() for i in system)
+    beside = {n.GetIdx() for i in core for n in mol.GetAtomWithIdx(i).GetNeighbors()} - core - {blocked}
+    if not any(system & beside and len(system) == len(core) and kind(system) == kind(core) for system in systems):
+        return ""
+    from ..branch_rules import collect_subtree
+    from ..tree_ring_assemblies import ring_assembly_prefix_outcome
+
+    scope = frozenset(collect_subtree(mol, root, blocked))
+    if blocked in scope:
+        return ""
+    outcome = ring_assembly_prefix_outcome(mol, Chem, root, blocked, scope)
+    return outcome.decision.name if outcome.status == 'complete' else ""
+
+
 def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
     cache = mol_cache_dict(mol, "ring_substituent_prefix_cache")
     cache_key = (
@@ -105,7 +131,7 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
         if prefix:
             cache[cache_key] = prefix
             return prefix
-    prefix = _mapped_saturated_spiro_prefix(
+    prefix = _ring_assembly_prefix(mol, attachment_idx, parent_idx) or _mapped_saturated_spiro_prefix(
         mol, attachment_idx, parent_idx
     ) or _mapped_hydrogenated_heterocycle_prefix(
         mol, attachment_idx, parent_idx

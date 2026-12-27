@@ -84,9 +84,59 @@ def _arm(mol, Chem, root, link):
     if mol.GetAtomWithIdx(root).IsInRing():
         texts.append(ring_branch_prefix(mol, Chem, root, link, None, last_resort=True)[0])
     texts.append(_ylideneamino(mol, Chem, root))
+    if any(b.GetStereo() and {b.GetBeginAtomIdx(), b.GetEndAtomIdx()} <= atoms for b in mol.GetBonds()):
+        from .ylidene_configuration import configured_chain_prefix
+        texts.append(configured_chain_prefix(mol, Chem, root, link)[0])
     return next((text for text in texts if text and ' ' not in text and not replaced_small_ring(text)
                  and not _OLD_AZOLINE.search(text)
-                 and _general_branch_stereo_is_cited(mol, Chem, atoms, text)), '')
+                 and _general_branch_stereo_is_cited(mol, Chem, atoms, text)), '') or _arm_by_parts(
+                     mol, Chem, root, link, atoms)
+
+
+def _arm_by_parts(mol, Chem, root, link, atoms):
+    """The prefix of a configured arm that no writer takes as a whole, or ''.
+
+    A group on a ring atom is always a prefix of that ring, so it can be named by
+    itself: a halogen holds its place while the rest of the arm is named."""
+    from .branch_rules import collect_subtree
+    from .class_followups import _free_markers, marker_left
+    from .component_mapping import _general_branch_stereo_is_cited
+    from .senior_class_repairs import _same_labels, _swap
+
+    if len(atoms) < 16 or not any(mol.GetAtomWithIdx(i).GetChiralTag() for i in atoms):
+        return ''
+    cuts = []
+    for bond in mol.GetBonds():
+        if bond.IsInRing() or bond.GetBondTypeAsDouble() != 1:
+            continue
+        for host, end in ((bond.GetBeginAtom(), bond.GetEndAtom()), (bond.GetEndAtom(), bond.GetBeginAtom())):
+            if {host.GetIdx(), end.GetIdx()} <= atoms and host.IsInRing() and end.GetIdx() != root:
+                branch = frozenset(collect_subtree(mol, end.GetIdx(), host.GetIdx()))
+                if branch < atoms and root not in branch and 6 <= len(branch) <= len(atoms) - 6:
+                    cuts.append((abs(2 * len(branch) - len(atoms)), host.GetIdx(), end.GetIdx(), branch))
+    for _balance, host, end, branch in sorted(cuts, key=lambda row: row[:3])[:3]:
+        text = _arm(mol, Chem, end, host)
+        free = _free_markers(mol)
+        if not text or not free:
+            continue
+        number, word = min(free, key=lambda row: abs(ord(row[1][0]) - ord(text.lstrip('([{')[0])))
+        copy = Chem.RWMol(mol)
+        for atom in copy.GetAtoms():
+            atom.SetIntProp('_source', atom.GetIdx())
+        source = Chem.Mol(copy)
+        copy.ReplaceAtom(end, Chem.Atom(number), preserveProps=True)
+        for i in sorted(branch - {end}, reverse=True):
+            copy.RemoveAtom(i)
+        rest = copy.GetMol()
+        if Chem.SanitizeMol(rest, catchErrors=True) or not _same_labels(source, rest, Chem, {end}):
+            continue
+        index = {a.GetIntProp('_source'): a.GetIdx() for a in rest.GetAtoms()}
+        name = _arm(rest, Chem, index[root], index[link])
+        words = {word: (text, 1)}
+        new = _swap(name, words) if name else ''
+        if new and not marker_left(new, words) and _general_branch_stereo_is_cited(mol, Chem, atoms, new):
+            return new
+    return ''
 
 
 _OWN_LABELS = re.compile(r'\(((?:\d+[RSrsEZ],?)+)\)-')

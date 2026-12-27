@@ -23,6 +23,7 @@ from .molecule_iteration import iter_atoms
 from .naming_methods import MethodDecision
 from .configuration_census import configured
 from .replacement_chain_suffixes import terminal_chain_name
+from .small_carbon_classes import cumulated_chalcogen_name
 
 _MARKERS = ((35, 'bromo'), (53, 'iodo'), (17, 'chloro'), (9, 'fluoro'))
 _HALIDE = {9: 'fluoride', 17: 'chloride', 35: 'bromide', 53: 'iodide'}
@@ -678,6 +679,7 @@ def _hydroxy_sulfinamide(mol, Chem, _n):
 
 
 _ROUTES = (
+    (lambda n: n[6] <= 6 and 1 <= sum(n.values()) - n[1] - n[6] <= 2, cumulated_chalcogen_name, 'P-64.6.2/P-66.6.3'),
     (lambda n: n[16] == 1 and n[7] == 2 and not n[6], _hydrazine_acid, 'P-68.3.1.2'),
     (lambda n: n[16] == 1 and n[7] and n[8] >= 2, _hydroxy_sulfinamide, 'P-66.1.1.3.2'),
     (lambda n: n[17] + n[35] + n[53] and n[8], _halogen_oxo, 'P-67.1.4'),
@@ -719,7 +721,7 @@ def followup_decision(mol, Chem):
     elif any(a.GetFormalCharge() for a in mol.GetAtoms()):
         rows = CHARGED + more.CHARGED + rows
     routes = [row for row in rows if row[0](numbers)]
-    if configured(mol):
+    if configured(mol) or mol.GetNumHeavyAtoms() > 70:
         name = (terminal_chain_name(mol, Chem, numbers)
                 if not labelled and terminal_chain_name in {row[1] for row in routes} else '')
         return _decision(mol, name, 'P-51.4.1/P-65.1.2.1/P-65.6.3.3.1/P-93.5.1') if name else None

@@ -1,7 +1,7 @@
 """Mapped substitutive suffixes for acyclic carbon ketone chalcogen analogues.
 
 This producer recognizes neutral internal C=X ketones (X = O, S, Se, Te)
-and the terminal C=C=O ketene operation of P-64.2.2.4 in acyclic carbon
+and the terminal C=C=X ketene operation of P-64.2.2.4 in acyclic carbon
 skeletons. Ketenes may also carry compulsory halogen prefixes. Aldehydes,
 pseudoketones, heterones and rings remain outside scope. Parent selection
 and annotation rendering remain graph-mapped operations.
@@ -49,7 +49,7 @@ def _single(mol, a, b):
 
 
 def recognize_chalcogen_carbonyls(mol):
-    """Return exact internal C=X and terminal C=C=O sites in input order."""
+    """Return exact internal C=X and terminal C=C=X sites in input order."""
     sites = []
     for carbon in iter_atoms(mol):
         if carbon.GetAtomicNum() != 6 or carbon.GetFormalCharge() or carbon.GetNumRadicalElectrons():
@@ -68,7 +68,7 @@ def recognize_chalcogen_carbonyls(mol):
                 or x.GetDegree() != 1 or x.GetIsAromatic() or carbon.IsInRing()
                 or x.IsInRing()):
             continue
-        is_ketene = (x.GetAtomicNum() == 8 and len(doubles) == 2
+        is_ketene = (len(doubles) == 2
                      and carbon.GetDegree() == 2
                      and any(b.GetOtherAtom(carbon).GetAtomicNum() == 6
                              for b in doubles if b.GetIdx() != bond.GetIdx()))

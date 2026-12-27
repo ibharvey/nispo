@@ -40,7 +40,7 @@ _SENIOR_ATOMS = {
 _UNRANKED = ('[#6][CX3](=[OX1])[O,S][O,S]', '[NX3][CX3](=[O,S])[OX2H1]', '[*]=[NX3+,OX2+]',
              '[P,S,As,Se,Te,Si,$([B;!R])]([O,S;H1])')
 _UNLOCANTED_PARENT = re.compile(
-    r'(?:acet(?:ic acid|yl|amide|onitrile|aldehyde)|formic acid|methyl(?:idene)?|(?:prop|but|pent)anedi|oxy|amino|sulfanyl|carbamate)')
+    r'(?:acet(?:ic acid|yl|amide|onitrile|aldehyde)|formic acid|methyl(?:idene)?|(?:prop|but|pent)anedi|oxy|amino|sulfanyl|carbamate|hydrazine|diazene)')
 _MULTIPLIER = re.compile(r'(?:bis|tris)(?=\()|(?:di|tri)(?=[a-z(])(?!azo)')
 _HEAD = re.compile(r'\((?:\d*[RSEZrs],?)+\)-')
 
@@ -133,14 +133,15 @@ def _bond_labels(mol, Chem):
             for a, b, label in _indexed_bond_stereochemistry(mol, Chem)}
 
 
-def _exchanged_name(mol, Chem, cuts, ylidenes):
+def _exchanged_name(mol, Chem, cuts, ylidenes, silyl=False):
     """Name with ``cuts`` [(host, root)] and ``ylidenes`` [(root, end atoms, text)] as prefixes.
 
-    A ylidene group leaves two markers on its carbon atom."""
+    A ylidene group leaves two markers on its carbon atom. ``silyl`` adds a marker
+    from the end of the alphabet, for a parent senior to silane."""
     from .branch_rules import collect_subtree
     from .class_followups import _free_markers, _name
 
-    free, words = _free_markers(mol), {}
+    free, words = [(14, 'silyl')] * silyl + _free_markers(mol), {}
     copy = Chem.RWMol(mol)
     for atom in copy.GetAtoms():
         atom.SetIntProp('_source', atom.GetIdx())

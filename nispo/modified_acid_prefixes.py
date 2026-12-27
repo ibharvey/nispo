@@ -468,11 +468,13 @@ def _nitrogen_prefix(mol, Chem, atom, host, atoms):
             name = _related(mol, Chem, atoms, root, [])
             match = re.fullmatch(r'(.+(?:sulfinimid|sulfonimid|sulfonodiimid))amide', name)
             return match.group(1) + 'amido' if match and ' ' not in name else ''
-        elif n.GetAtomicNum() != 6:
+        elif n.GetAtomicNum() not in {6, 8, 9, 17, 35, 53}:
             return ''
     if len(acyls) != 1:
         return ''
     acyl, double = acyls[0]
+    if any(n.GetAtomicNum() not in {6, 16} for n in arms) and (double is None or double.GetAtomicNum() not in {16, 34, 52}):
+        return ''               # the oxygen acids are read by acid_amido_prefix
     others = [m for m in _others(mol, acyl, root) if double is None and order(mol, acyl.GetIdx(), m.GetIdx()) == 1
               or double is not None and m.GetIdx() != double.GetIdx()]
     if double is None:
@@ -661,6 +663,11 @@ def _diazenyl_descriptor(name):
     return normalize_enclosing_marks(name[found.end():at + 1] + found.group(0) + name[at + 1:])
 
 
+def _formyl(mol, atom):
+    return atom.GetAtomicNum() == 6 and atom.GetDegree() == 2 and atom.GetTotalNumHs() == 1 and any(
+        n.GetAtomicNum() == 8 and order(mol, atom.GetIdx(), n.GetIdx()) == 2 for n in atom.GetNeighbors())
+
+
 def acid_amido_prefix(mol, Chem, root, blocked, atoms):
     """P-66.1.1.4.3: -N(R')-CO-R takes the name of the amide with 'amido' for 'amide'.
 
@@ -674,11 +681,17 @@ def acid_amido_prefix(mol, Chem, root, blocked, atoms):
             or not _simple_scope(mol, atoms, configured=True)):
         return ''
     arms = _others(mol, atom, blocked)
-    if not arms or any(n.GetAtomicNum() not in {6, 16} or order(mol, root, n.GetIdx()) != 1 for n in arms):
+    # The amide nitrogen may also carry hydroxy, alkoxy or halogen (P-65.1.3.4, P-66.1.1.4.3).
+    if not arms or any(n.GetAtomicNum() not in {6, 8, 9, 16, 17, 35, 53} or n.GetAtomicNum() == 8 and n.IsInRing()
+                       or order(mol, root, n.GetIdx()) != 1 for n in arms):
         return ''
+    hetero = next((n for n in arms if n.GetAtomicNum() not in {6, 16}), None)
+    if hetero is not None and len(arms) == 2 and any(_formyl(mol, n) for n in arms):
+        text = arm_text(mol, Chem, hetero.GetIdx(), root)
+        return merge_prefixes('formamido', [('N', text)]) if text and ' ' not in text else ''
     acyls = [n for n in arms if not n.IsInRing() and (n.GetAtomicNum() == 16 or _acyl_carbon(mol, n, root))]
     if not acyls:
-        return _anilino(mol, Chem, atoms, root, arms)
+        return _anilino(mol, Chem, atoms, root, arms) if hetero is None else ''
     if not host.IsInRing() and _acyl_carbon(mol, host, root):
         return ''
     if _charged(mol, atoms):
@@ -730,7 +743,7 @@ def acid_amido_prefix(mol, Chem, root, blocked, atoms):
         name = name[:-len('ylic acid')] + 'amido'
     elif name.endswith('benzoic acid'):
         name = name[:-len('oic acid')] + 'amido'
-    elif re.search(r'(?:an|en|yn)oic acid$', name):
+    elif re.search(r'(?:an|en|yn)(?:-\d+-)?oic acid$', name):      # an 'a' chain keeps its locant (P-51.4.1.2)
         name = name[:-len('oic acid')] + 'amido'
     else:
         return ''
