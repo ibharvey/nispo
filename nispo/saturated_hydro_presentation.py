@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import re
 
-_LOCANT = r"\d+[a-z]?'*(?:\^\d+)?"
+_LOCANT = r"\d+'*[a-z]?'*(?:\^\d+)?"
 _HYDRO = re.compile(rf"(?P<before>^|[a-z)\]}}]-|[ (\[{{]){_LOCANT}(?:,{_LOCANT})+-(?P<word>(?:di|(?:do|tetra|hexa|octa)?(?:tetra|hexa|octa|deca|icosa|cosa))hydro)(?!xy)(?=[-a-z\[(])")
-_STEREO_END = re.compile(r"\([0-9a-z,'^]*[RSEZrsa-z]\)-$|\((?:\d*[a-z]?'*[RSEZrs],?)+\)-$")
+_STEREO_END = re.compile(r"\([0-9a-z,'^]*[RSEZrsa-z]\)-$|\((?:\d*'*[a-z]?'*[RSEZrs],?)+\)-$")
 # A compound prefix in parentheses, such as (hydroxyacetyl), is no descriptor.
 _PREFIX_END = re.compile(r'\([a-z]+yl\)-$')
 # P-58.2.3.1.2: indicated hydrogen, and the positions of a suffix that takes two valences.

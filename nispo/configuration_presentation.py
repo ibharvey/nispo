@@ -237,7 +237,7 @@ def _preferred_unit(mol, Chem, name, match, units):
     return texts.pop() if len(texts) == 1 else None
 
 
-_BOND_LABEL = re.compile(r"(?<=[(,])(\d*[a-z]?'*)([EZ])(?=[,)])")
+_BOND_LABEL = re.compile(r"(?<=[(,])(\d*'*[a-z]?'*)([EZ])(?=[,)])")
 _DESCRIPTOR_LIST = re.compile(r"\((\d+[a-z]?(?:[RSrsEZ]|Ξ|seqCis|seqTrans)"
                               r"(?:,\d+[a-z]?(?:[RSrsEZ]|Ξ|seqCis|seqTrans))+)\)-")
 

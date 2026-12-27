@@ -1214,6 +1214,9 @@ def mapped_branch(mol, Chem, root, blocked):
         else:
             from .modified_acid_prefixes import acyl_from_oxoalkyl
             text = acyl_from_oxoalkyl(mol, root, blocked, text)
+            if 'spiro[' in text:
+                from .spiro_component_spelling import spiro_branch
+                text, atoms = spiro_branch(mol, Chem, root, blocked, text, atoms)
         cache[key] = text, atoms
     return cache[key]
 

@@ -69,16 +69,22 @@ def _phane(mol, near, groups, cyclic, rings):
             return None
         units.append((unit, core))
     atoms, mancude, degree, bonding, numbers, edges, links = set(), set(), Counter(), {}, {}, [], []
+    bridge, apart = set(), set()
     for unit, core in units:
         atoms |= set(core.atoms)
         bonding.update(core.bonding)
         numbers.update(core.numbers)
         edges.extend(core.edges)
         if unit.mancude:
-            mancude |= set(core.atoms)
+            # P-25.4.3.2.2: indicated hydrogen belongs to the fused atoms, not to the bridges.
+            mancude |= set(core.atoms) - set(unit.bridge) | set(unit.open)
+            apart |= {edge for edge in core.edges if len(set(edge) & set(unit.open)) == 1}
+        bridge |= set(unit.bridge)
         for a, b in core.edges:
             degree[a] += 1
             degree[b] += 1
+        for head in unit.filled:
+            degree[head] += 1
     for node in near:
         if isinstance(node, tuple):
             continue
@@ -98,7 +104,8 @@ def _phane(mol, near, groups, cyclic, rings):
                 return None
             links.append((i, j))
     skeleton = Skeleton(frozenset(atoms), frozenset(mancude), dict(degree), bonding, numbers,
-                        tuple(edges + links), frozenset(links) | {(b, a) for a, b in links})
+                        tuple(edges + links), frozenset(links) | {(b, a) for a, b in links},
+                        frozenset(bridge), apart=frozenset(apart))
     double = set()
     for a, b in edges:
         if mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() > 1 and all(

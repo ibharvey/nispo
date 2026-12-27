@@ -135,26 +135,51 @@ def _chain(mol, path, outer, root):
 
 
 def _linked(mol, core, path, outer):
-    """P-25.4.2.3: epoxymethanetriyl, epoxyethane[1,2,2]triyl; one heteroatom and a carbon chain."""
+    """P-25.4.2.3: epoxymethanetriyl, epoxyethane[1,2,2]triyl, epoxymethanediylylidene; a heteroatom and a chain."""
     first, rest = path[0], path[1:]
     if core.numbers[first] not in _LINKS or any(core.numbers[i] != 6 for i in rest) or len(outer[first]) != 1:
         return []
     found = _split(mol, path, outer)
     inside = [_order(mol, a, b) for a, b in zip(rest, rest[1:])]
-    if found is None or found[1] or _order(mol, first, rest[0]) != 1 or max(inside, default=1) > 2:
+    if found is None or _order(mol, first, rest[0]) != 1 or max(inside, default=1) > 2:
         return []
-    single = [(k, head) for k, head in found[0]]
-    valences = [1] + [k - 1 for k, _ in single[1:]]
-    if len(valences) not in _COUNT or len(rest) not in ROOTS:
+    single, double = found
+    # The bond to the heteroatom counts as the first free valence of the chain.
+    if not single or single[0][0] != 1:
+        return []
+    ends = [1] + [k - 1 for k, _ in single[1:]]
+    kinds = [(ends, 'yl')] + ([([k - 1 for k, _ in double], 'ylidene')] if double else [])
+    if any(len(row) not in _COUNT for row, _ in kinds) or len(rest) not in ROOTS:
         return []
     places = [k for k, order in enumerate(inside, 1) if order == 2]
     located = f"[{','.join(map(str, places))}]" if places and len(rest) > 2 else ''
     stem = ROOTS[len(rest)] + ('a' if len(places) > 1 else '') + located + (
-        _COUNT[len(places)] + 'ene' if places else 'ane')
-    word = _LINKS[core.numbers[first]] + stem + (
-        f"[{','.join(map(str, valences))}]" if len(rest) > 1 else '') + _COUNT[len(valences)] + 'yl'
-    heads, slots = _slots(single)
-    return [_bridge(f'({word})', path, heads, slots, (tuple(outer[first]), tuple(outer[path[-1]])))]
+        _COUNT[len(places)] + 'en' if places else 'an')
+    # P-25.4.3.2.2: a single 'yl' has a lower locant than 'ylidene', so two one-carbon ends need none.
+    bare = len(rest) == 1 or double and len(rest) == 2 and ends == [1] and kinds[1][0] == [2]
+    endings = [('' if bare else f"[{','.join(map(str, row))}]") + _COUNT[len(row)] + kind for row, kind in kinds]
+    word = _LINKS[core.numbers[first]] + stem + ('' if endings[0][0] == 'y' or double and not bare else 'e') + ''.join(endings)
+    heads, slots = _slots(single, double)
+    return [_bridge(f'({word})', path, heads, slots, (tuple(outer[first]), tuple(outer[path[-1]])),
+                    [head for _, head in double])]
+
+
+def linked_chain(mol, core, path, one, two):
+    """Simple parts and one carbon atom with a double bond outwards: (epoxymetheno), (methanooxymetheno)."""
+    order, first, last = (path, one, two) if _order(mol, path[-1], two) == 2 else (path[::-1], two, one)
+    joints = [_order(mol, a, b) for a, b in zip(order, order[1:])]
+    if len(order) < 2 or core.numbers[order[-1]] != 6 or core.numbers[order[-2]] not in _LINKS or max(joints) > 1:
+        return []
+    words = []
+    for number, run in groupby(order[:-1], key=core.numbers.get):
+        count = len(list(run))
+        if number == 6 and count in ROOTS:
+            words.append(ROOTS[count] + 'ano')
+        elif number in _LINKS and count == 1:
+            words.append(_LINKS[number][2:] if words and number == 8 else _LINKS[number])
+        else:
+            return []
+    return [_bridge(f"({''.join(words)}metheno)", order, [first, last], [1, 1], ((first,), (last,)), [last])]
 
 
 def _benzene(mol, group, near, outer):

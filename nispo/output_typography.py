@@ -57,7 +57,7 @@ _SIMPLE = frozenset(
 )
 _ENCLOSED_SIMPLE = re.compile(r"\(([a-z-]+)\)(?=[a-z(\[])")
 _FIRST_POSITION = re.compile(
-    r"(?:^|[(\[{]|(?:^|[-,(\[{])(?:\d+[a-z]?'*|[A-Z]'*)(?:,(?:\d+[a-z]?'*|[A-Z]'*))*-)$"
+    r"(?:^|[(\[{]|(?:^|[-,(\[{])(?:\d+[a-z']*|[A-Z]'*)(?:,(?:\d+[a-z']*|[A-Z]'*))*-)$"
 )
 
 
@@ -127,7 +127,7 @@ _STRAY_HYPHEN = re.compile(
     rf"(?P<prefix>oxo|hydroxy|fluoro|chloro|bromo|iodo|phenyl|methyl|ethyl|nitro|imino|amino|cyano|methoxy|"
     rf"ethoxy|sulfanyl|thioxo|sulfanylidene|carboxy)-(?=(?:{_CHAIN})(?:yl|oxy|en|an))")
 # P-28.2.1: a prefix joins the bracketed ring assembly without a hyphen.
-_ASSEMBLY_HYPHEN = re.compile(r"(?<=[a-z]{2})-(?=\[\d+[a-z]?,\d+[a-z]?'+-bi[a-z(])")
+_ASSEMBLY_HYPHEN = re.compile(r"(?<=[a-z]{2})-(?=\[\d+[a-z]?,\d+[a-z']+-bi[a-z(])")
 _C2_UNIT = re.compile(r"(?<=[a-z)\]}])-?(?P<unit>ethen|ethyn)(?P<ending>yl|ylidene)(?=[)\]}])")
 _ACYL_ON_ATOM = re.compile(
     rf"\[\((?P<acyl>(?:{_CHAIN})an(?:oyl|imidoyl)|carbamimidoyl|benzylidene)\)(?P<atom>oxy|sulfanyl|selanyl|hydrazinyl)\]")
@@ -295,6 +295,9 @@ _ENE_BEFORE_MULTIPLIED_YNE = re.compile(
     rf"(?<=[a-z-])(en)(?=-[\d,()^']+-(?:{'|'.join(sorted((m for m in MULT.values() if m), key=len, reverse=True))})yn)")
 
 
+_PRIMED_LETTER = re.compile(r"\d[a-z](?:\^\d+)?'")
+
+
 def present_name(name):
     """Return ``name`` with Blue Book typography; non-strings pass through."""
     if not isinstance(name, str) or not name:
@@ -302,6 +305,10 @@ def present_name(name):
     if "phenylmethylidene" in name:  # P-29.6.2.1
         name = re.sub(r"(?<=[(\[{])phenylmethylidene(?=[)\]}])", "benzylidene", name)
     name = _tidy(_unwrap_first_simple_prefixes(omit_unique_locants(name)))
+    if "spiro[" in name:
+        from .spiro_component_spelling import bracketed_component_locants
+
+        name = bracketed_component_locants(name)
     if "yn" in name:
         name = _ENE_BEFORE_MULTIPLIED_YNE.sub(r"\1e", name)
     if name.endswith("guanidin"):  # P-66.4.1.2.1: the retained name is guanidine
@@ -315,6 +322,10 @@ def present_name(name):
     if "delta" in name:
         name = _DELTA.sub("δ", name)
     if "'" in name:
+        if _PRIMED_LETTER.search(name):
+            from .primed_fusion_locants import primes_before_letters
+
+            name = primes_before_letters(name)
         name = name.replace("'", "′")
     if "^" in name:
         # Superscript locants are written with a bare caret, N^1 and 1^2,5

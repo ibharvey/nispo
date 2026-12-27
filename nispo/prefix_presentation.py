@@ -50,7 +50,7 @@ _BIPHENYL = re.compile(
 )
 _PLAIN_BIPHENYL_LIGAND = re.compile(r"\(([2-6]-phenylphenyl)\)(?=amino\b)")
 _PHENYLALKYL = re.compile(r"(?<![\w,'])(?:2-\(phenyl\)ethyl|3-\(phenyl\)propyl)\b")
-_FIXED_HYDROGEN = re.compile(r"[0-9]+[a-z]?(?:,[0-9]+[a-z]?)*H")
+_FIXED_HYDROGEN = re.compile(r"[0-9]+'*[a-z]?(?:,[0-9]+'*[a-z]?)*H")
 _FUSION_SIDE = r"(?:[a-z]{1,4}'*|[a-z][1-9][0-9]*)"
 _PERIPHERAL_FUSION = re.compile(r"[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*(?::[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*)*")
 # P-25.3.4.1.1: a second-order descriptor with fusion locants, as in [6a',1':5,6].
@@ -227,7 +227,7 @@ def _join_alkyl(match):
         # P-14/P-16: this closing mark belongs to a structural locant, not
         # an enclosed substituent that joins directly to an alkyl parent.
         return match[0]
-    if re.search(r"(?:^|[-, (\[{])\d+[a-z]+'*$", match.string[:match.start()]):
+    if re.search(r"(?:^|[-, (\[{])\d+'*[a-z]+'*$", match.string[:match.start()]):
         # A fusion locant such as 4a ends in a letter, but its hyphen is
         # still the locant/prefix boundary, not an organyl-parent join.
         return match[0]
@@ -243,7 +243,7 @@ def _join_hydro(match):
     # A lettered fusion locant is part of the hydro operation, not an
     # alphabetic substituent prefix. Its locant/operation hyphen is mandatory.
     before = match.string[:match.start()]
-    locants = re.search(r"(?:^|[-([{])(?:\d+[a-z]*'*)(?:,\d+[a-z]*'*)*$", before)
+    locants = re.search(r"(?:^|[-([{])(?:\d+[a-z']*)(?:,\d+[a-z']*)*$", before)
     return match[0] if locants or _stereo_before(match.string, match.start()) else ""
 
 

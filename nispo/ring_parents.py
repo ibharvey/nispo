@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from itertools import product
+from itertools import islice, product
 import re
 
 from .functional_inventory import CharacteristicGroup
@@ -20,6 +20,7 @@ from .ring_units import HETERO, RING_ION, _monocycle, as_component, core_graph, 
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
 
 _MAX_ATOMS = 120
+_MAX_READINGS = 16
 # P-44.1.2: classes of senior atoms, nitrogen first.
 _SENIOR = {z: i for i, z in enumerate((7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81, 8, 16, 34, 52, 17, 35, 53, 6))}
 _HYDRIDE_ATOMS = {15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81}
@@ -335,9 +336,9 @@ def _systems(mol, components, last_resort=False):
 def candidates(mol, systems, phanes, components, *, hydride=False):
     rows = []
     systems = tuple(systems)
-    readings = [system if k == 0 else replace(system, units=(system.units[0].alternatives[k - 1],))
+    readings = [system if units == system.units else replace(system, units=units)
                 for system in systems if system is not None
-                for k in range(1 + (len(system.units[0].alternatives) if len(system.units) == 1 else 0))]
+                for units in islice(product(*((unit, *unit.alternatives) for unit in system.units)), _MAX_READINGS)]
     for system in readings:
         skeleton = skeleton_of(mol, (system,))
         rings = sum(unit.rings for unit in system.units)

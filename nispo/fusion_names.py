@@ -260,8 +260,8 @@ class _System:
         if len(ends) != 2 or any(sum(i in self.faces[f] for i in nitrogen) != 1 for f in ends):
             return None
         fused = {i for i in self.region(subset) if sum(i in self.faces[f] for f in subset) > 1}
-        if fused & set(nitrogen):
-            return None
+        if fused & set(nitrogen) or len(fused) != 2 * len(subset) - 2:
+            return None  # Rings with a common path of three atoms are bridged, not fused (P-25.4.1.1).
         near = {i: self.neighbors[i] & self.region(subset) for i in self.region(subset)}
         inner = {i for i in fused if len(near[i] & fused) > 1}
         if len(subset) == 3 and len(inner) != 2:

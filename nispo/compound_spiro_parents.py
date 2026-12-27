@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from .constants import MULT
 from .formatting import prefix_alphabetization_key
 from .parent_selection import locant_key
+from .spiro_component_spelling import misplaced_hydrogen
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +102,8 @@ def _skeletons(graph, Chem, *, allow_unsaturated):
         parent = '-'.join(parts) + (
             f"spiro[{first.parent_name}-{first.spiro_locant},"
             f"{_prime_locant(second.spiro_locant)}-{second.parent_name}]")
+        if misplaced_hydrogen(parent):
+            return  # The ring frames write these hydrogen atoms in front of 'spiro' (P-31.2.3.3.3).
         sequence = tuple(sorted(mapping, key=lambda i: locant_key(mapping[i])))
         inverse = {i: j for j, i in enumerate(sequence)}
         edges = tuple((inverse[b.GetBeginAtomIdx()], inverse[b.GetEndAtomIdx()])

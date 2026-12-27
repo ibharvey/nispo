@@ -186,6 +186,12 @@ def _chains(mol, core, path, one, two):
         return _divalent_chain(mol, path, one, two)
     if max(outer) > 2 or one == two:
         return []
+    if len({core.numbers[i] for i in path}) > 1 and sorted(outer) == [1, 2]:
+        from .polyvalent_bridges import linked_chain
+
+        rows = linked_chain(mol, core, path, one, two)  # P-25.4.2.3.2
+        if rows:
+            return rows
     if any(core.numbers[i] not in {6, 7} for i in path):
         return []
     spent = tuple(head for head, order in ((one, outer[0]), (two, outer[1])) if order == 2)
@@ -423,8 +429,10 @@ def readings(mol, core, group, ends, depth=2, absent=frozenset()):
     if not absent:
         from .polyvalent_bridges import divided, polyvalent_bridges
 
-        return list(dict.fromkeys([*_chained(mol, core, group, ends, depth, absent),
-                                   *(((row,), ()) for row in polyvalent_bridges(mol, core, group, ends)),
+        whole = [((row,), ()) for row in polyvalent_bridges(mol, core, group, ends)]
+        if any(one[0].composite for one, _ in whole):
+            return whole  # P-25.4.1.9: no dependent bridge where one composite bridge holds the group.
+        return list(dict.fromkeys([*_chained(mol, core, group, ends, depth, absent), *whole,
                                    *divided(mol, core, group)]))
     return _chained(mol, core, group, ends, depth, absent)
 
