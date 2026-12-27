@@ -327,6 +327,15 @@ FAMILIES = {
                                        "O=S(=O)(c1ccco1)N1CCOCC1"),
     "ylides-and-diazo-groups-beside-suffixes": (
         "NC(=O)NC(=O)C=P(c1ccccc1)(c1ccccc1)c1ccccc1", "CC(=O)NC(=O)C=P(C)(C)C", "OC(=O)C1=CC=CC(=[N+]=[N-])C1=O"),
+    "fused-systems-with-four-ring-bonds-at-an-atom": (
+        "CC(C)(C)C1(O)CC2OC(=O)CC23C(=O)OC2OC(=O)C(O)C213",
+        "CC(C)(C)[C@]1(O)C[C@@H]2OC(=O)C[C@@]23C(=O)O[C@@H]2OC(=O)[C@H](O)[C@]213",
+        "OC1C=CC(=O)C2C13OC3CC1C3CCCC3CCC12",
+    ),
+    "configured-ring-carbanions": (
+        "C[C-]1c2ccccc2N2CCC[C@]12O", "[CH-]1CC[C@H]2CCCC[C@@H]2C1", "[CH2-][C@H]1CCCCO1",
+        "CN1[C@H]2[C@@H]1CN1C3=C(C(=O)C(OC)=C(C)C3=O)[C-](C)[C@]12O",
+    ),
 }
 
 
@@ -374,6 +383,7 @@ def test_senior_group_round_trips(naming, assert_graphs, structures):
 
 @pytest.mark.full_only
 @pytest.mark.parametrize("family", ("groups-on-fused-systems", "three-rings-at-one-atom", "rings-around-a-heptagon",
+                                    "fused-systems-with-four-ring-bonds-at-an-atom",
                                     "sulfonyl-between-rings"))
 def test_fusion_name_precedes_von_baeyer_name(naming, family):
     assert not [name for name in naming.names(FAMILIES[family]) if not name or "cyclo[" in name]
@@ -475,3 +485,25 @@ def test_acyl_group_on_an_imino_nitrogen_is_no_chain(naming, structure):
     name, = naming.names((structure,))
     assert "phospha" not in name and "thiameth" not in name
     assert "benzimidazole" not in name or "1H-1,3-benzimidazole" in name
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize("structure", (
+    # P-52.2.4.1 and P-52.2.4.4.3; OPSIN cannot read these names, so the ring system is checked by its word.
+    "COC(=O)C1=C2Nc3ccccc3C23CCN2CCCC(CC)(C1)C23",
+    "COC(=O)[C@@]12CO[C@@H]3CCC[C@@](C)([C@@H]31)[C@@H]1OCC[C@@H]12",
+    "CC1CCC2C(C)C(O)CCC23CC13",
+    "CC(=O)N1CCC23CCN(C)C(Cc4ccc(O)cc42)C3(O)CC1",
+    "O=C(C)N2CC[C@]34CCN(C)[C@H](Cc5ccc(O)cc53)[C@]4(O)CC2",
+))
+def test_unreadable_fusion_name_precedes_von_baeyer_name(naming, structure):
+    name, = naming.names((structure,))
+    assert name and "cyclo[" not in name
+
+
+@pytest.mark.full_only
+def test_configuration_keeps_the_acyl_group_on_a_bridged_fused_system(naming):
+    # P-91.3: the descriptors are all that the name of the configured compound adds.
+    flat, configured = naming.names((
+        "CC(=O)N2CCC34CCN(C)C(Cc5ccc(O)cc53)C4(O)CC2", "O=C(C)N2CC[C@]34CCN(C)[C@H](Cc5ccc(O)cc53)[C@]4(O)CC2"))
+    assert flat and re.sub(r"\((?:\d*[a-z]?[RSrsEZ],?)+\)-", "", configured) == flat

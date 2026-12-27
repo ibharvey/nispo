@@ -30,7 +30,7 @@ def numberings(numbers, edges, faces):
     groups = (_three_rings(rim, faces, owners) if len(faces) == 3
               else (straight_row(rim, faces) or _around_heptagon(rim, faces, numbers)
                     or len(rim) == len(numbers) and _crowded(edges, faces, len(numbers))
-                    or _drawn(edges, faces, len(numbers)),))
+                    or _drawn(edges, faces, len(numbers)) or _roomy(edges, faces, len(numbers)),))
     if not groups or not all(groups):
         return ()
     mol = _skeleton(numbers, edges, Chem)
@@ -255,6 +255,34 @@ def _crowded(edges, faces, count):
     if not drawing.admitted or equal_rows(drawing.graph_frontier.ring_faces):
         return ()
     if not best_possible(drawing, edges, faces):
+        return ()
+    return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
+
+
+def _roomy(edges, faces, count):
+    """Orders for a system with atoms of four ring bonds that the permitted ring shapes draw as they are.
+
+    A smaller ring has room between two hexagons, so P-25.3.2.3.2 calls for no distorted ring and
+    the shapes of P-25.3.2.3.1 decide. They count when their row is as long as any could be; the
+    shape of a ring of more than six members must not matter at all.
+    """
+    from rdkit import Chem
+    from .fused_orientation import fused_orientation_frontier
+    from .fused_system_parents import _skeleton, settled_drawing
+
+    degree = Counter(i for edge in edges for i in edge)
+    if max(degree.values()) != 4 or max(map(len, faces)) >= _LARGEST_DRAWN or len(faces) > 6:
+        return ()
+    query = _skeleton((6,) * count, edges, Chem)
+    query.UpdatePropertyCache(strict=False)
+    drawing = fused_orientation_frontier(
+        query, allow_three_face_n_junction=True, allow_multi_face_n_junction=True,
+        allow_larger_system=True, allow_peri_fused=True, allow_shared_carbon_junctions=True)
+    if (not drawing.admitted or not settled_drawing(drawing)
+            or any(variant.startswith(('distorted_', 'free_')) for candidate in drawing.candidates
+                   for _, variant in candidate.face_shapes)
+            or any(candidate.horizontal_row_count != _longest_row(edges, faces) for candidate in drawing.candidates)
+            or max(map(len, faces)) > 6 and not best_possible(drawing, edges, faces)):
         return ()
     return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
 
