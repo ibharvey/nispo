@@ -85,50 +85,67 @@ def terminal_chain_name(mol, Chem, _numbers):
 
 
 def _ester_name(mol, Chem):
-    """P-51.4.1.3/P-65.6.3.3.1: the only ester group, at the end of the chain that its acid would have."""
-    from .replacement_chain_diesters import _end_groups, _named
+    """P-51.4.1.3/P-65.6.3.3.4.3: the ester group at the end of the senior chain of the acid components."""
+    from .mapped_ester_general import ester_organyl_words
+    from .replacement_chain_amides import _chains, chain_rank
+    from .replacement_chain_diesters import _arm, _end_groups
+    from .replacement_chain_writer import ChainGroup, written_chains
 
-    sites = [row for row in _end_groups(mol) if mol.GetAtomWithIdx(row[2]).GetTotalNumHs() == 0]
-    if len(sites) != 1 or any(
-            a.GetAtomicNum() == 6 and a.GetIdx() != sites[0][0]
+    rows = [row for row in _end_groups(mol) if mol.GetAtomWithIdx(row[2]).GetTotalNumHs() == 0]
+    if not rows or any(
+            a.GetAtomicNum() == 6 and a.GetIdx() not in {row[0] for row in rows}
             and any(b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(a).GetAtomicNum() in (8, 16) for b in a.GetBonds())
             and any(n.GetAtomicNum() in (8, 16) and mol.GetBondBetweenAtoms(
                 a.GetIdx(), n.GetIdx()).GetBondTypeAsDouble() == 1 for n in a.GetNeighbors()) for a in mol.GetAtoms()):
         return ''
-    (carbon, oxo, link), = sites
-    inner = [n for n in mol.GetAtomWithIdx(carbon).GetNeighbors() if n.GetIdx() not in (oxo, link)]
-    if inner[0].GetAtomicNum() != 6 or _acylated_amino_acid(mol, carbon):
+    if len(rows) > 1 and not _single_acids(mol, rows):
         return ''
     best = None
-    for atom in mol.GetAtoms():
-        if atom.GetAtomicNum() != 6 or atom.GetIdx() == carbon:
-            continue
-        path = Chem.GetShortestPath(mol, carbon, atom.GetIdx())
-        atoms = [mol.GetAtomWithIdx(i) for i in path]
-        if link in path or any(a.IsInRing() or a.GetAtomicNum() not in _CHAIN for a in atoms) or _units(
-                mol, path) < 4 or any(mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() != 1
-                                      for a, b in zip(path, path[1:])):
-            continue
-        hetero = [a.GetAtomicNum() for a in atoms if a.GetAtomicNum() != 6]
-        key = (-len(hetero), -len(path), [-hetero.count(z) for z in (8, 16, 7)])
-        if best is None or key < best[0]:
-            best = key, [path]
-        elif key == best[0]:
-            best[1].append(path)
-    rows = [row for path in best[1] for row in _named(mol, Chem, tuple(path), False, sites)] if best else []
-    return min(rows)[1] if rows else ''
+    for carbon, oxo, link in rows:
+        inner = [n for n in mol.GetAtomWithIdx(carbon).GetNeighbors() if n.GetIdx() not in (oxo, link)]
+        if inner[0].GetAtomicNum() != 6 or inner[0].IsInRing() or _acylated_amino_acid(mol, carbon):
+            return ''
+        for path in _chains(mol, carbon):
+            if _units(mol, path) < 4 or link in path:
+                continue
+            key = chain_rank(mol, path)
+            if best is None or key < best[0]:
+                best = key, [path], [(carbon, oxo, link)]
+            elif key == best[0]:
+                best[1].append(path)
+                best[2].append((carbon, oxo, link))
+    if best is None or len(set(best[2])) != 1:
+        return ''
+    carbon, oxo, link = best[2][0]
+    arm = _arm(mol, Chem, carbon, oxo, link)
+    if arm is None or arm.atoms & {carbon, oxo, link}:
+        return ''
+    words = ester_organyl_words(mol, Chem, (arm,), ('1',))
+    group = ChainGroup(carbon, arm.atoms | {oxo, link})
+    rows = [row for path in best[1] for row in written_chains(mol, Chem, path, (group,), 'oate')]
+    return f'{words} {min(rows)[1]}' if words and rows else ''
+
+
+def _single_acids(mol, rows):
+    """Whether every ester group joins an acid of one acid group to an alcohol of one hydroxy group.
+
+    Other polyesters have a di- or polyvalent component (P-65.6.3.3.2, P-65.6.3.3.3).
+    """
+    from .polyester_names import _components, ester_sites
+
+    sites = ester_sites(mol)
+    if not sites or len(sites) != len(rows):
+        return False
+    owner, _parts = _components(mol, sites)
+    return all(len({owner[getattr(site, end)] for site in sites}) == len(sites) for end in ('acyl', 'root'))
 
 
 def _configured_acid(mol, Chem, path, site):
     """The acid on the chosen chain with the configuration of the chain and its prefixes."""
-    from .replacement_chain_diesters import _named
+    from .replacement_chain_writer import ChainGroup, written_chains
 
-    if any(mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() != 1 for a, b in zip(path, path[1:])):
-        return ''
     acid, _word, own = site
-    oxo = next(i for i in own if mol.GetBondBetweenAtoms(acid, i).GetBondTypeAsDouble() == 2)
-    link, = own - {oxo}
-    rows = list(_named(mol, Chem, tuple(path), True, ((acid, oxo, link),)))
+    rows = list(written_chains(mol, Chem, tuple(path), (ChainGroup(acid, frozenset(own)),), 'oic acid'))
     return min(rows)[1] if rows else ''
 
 

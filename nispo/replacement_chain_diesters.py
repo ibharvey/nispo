@@ -11,10 +11,9 @@ from itertools import combinations
 
 from .constants import ROOTS
 from .naming_methods import MethodDecision
+from .replacement_chain_writer import _CHAIN, _SENIOR, multiple_bonds, stem
 
 RULE = 'P-51.4.1/P-65.6.3.3.4'
-_CHAIN = {6: 4, 7: 3, 8: 2, 16: 2}
-_SENIOR = (8, 16, 7)
 _KINDS = {'ester', 'carbamate', 'carbonate'}
 _ACID_KINDS = {'acid', 'carbonic-acid'}
 
@@ -71,7 +70,8 @@ def _plan(mol, Chem, first, last):
         return None
     atoms = [mol.GetAtomWithIdx(i) for i in path]
     if any(x.IsInRing() or _CHAIN.get(x.GetAtomicNum()) != x.GetTotalValence() for x in atoms) or any(
-            mol.GetBondBetweenAtoms(i, j).GetBondTypeAsDouble() != 1 for i, j in zip(path, path[1:])):
+            mol.GetBondBetweenAtoms(x.GetIdx(), y.GetIdx()).GetBondTypeAsDouble() != 1
+            and not x.GetAtomicNum() == y.GetAtomicNum() == 6 for x, y in zip(atoms, atoms[1:])):
         return None
     acid = [mol.GetAtomWithIdx(i).GetTotalNumHs() == 1 for i in (link_a, link_b)]
     if acid[0] != acid[1] or acid[0] and 8 in (atoms[1].GetAtomicNum(), atoms[-2].GetAtomicNum()):
@@ -155,9 +155,9 @@ def _named(mol, Chem, path, acid, ends):
         words = _organyl_words(mol, Chem, order_arms, size)
         if words is None:
             return
-        ending = (f"an-{place[ends[0][0]]}-{'oic acid' if acid else 'oate'}" if len(ends) == 1 else
-                  f'ane-1,{size}-dioic acid' if acid else f'ane-1,{size}-dioate')
-        parent = join_replacements(groups) + ROOTS[size] + ending
+        double, triple = multiple_bonds(mol, order)
+        parent = (f"{join_replacements(groups)}{stem(size, double, triple)}e-1,{size}-"
+                  f"{'dioic acid' if acid else 'dioate'}")
         mapping = tuple((i, str(place[i])) for i in order)
         text = decorate_component(mol, Chem, MappedComponent(
             parent, mapping, frozenset(path), tuple((str(place[host]), text) for host, text in prefixes),
@@ -167,6 +167,7 @@ def _named(mol, Chem, path, acid, ends):
         cited = sorted((prefix_alphabetization_key(text), text, place[host]) for host, text in prefixes)
         key = (sorted(row[0] for rows in groups.values() for row in rows),
                [sorted(row[0] for row in groups.get(z, ())) for z in _SENIOR],
+               sorted(double + triple), double,
                sorted(place[host] for host, _ in prefixes), [row[2] for row in cited],
                stereo_numbering(mol, dict(mapping)))
         yield key, (words + ' ' if words else '') + text, order, mapping
@@ -184,6 +185,4 @@ def _organyl_words(mol, Chem, arms, size):
 
     if not arms:
         return ''
-    if len(arms) == 1:
-        return ester_organyl_words(mol, Chem, tuple(arms), ('1',)) or None
     return ester_organyl_words(mol, Chem, tuple(arms), ('1', str(size))) or None

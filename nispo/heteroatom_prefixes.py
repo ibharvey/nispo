@@ -83,6 +83,11 @@ def _name(mol, Chem, root, host, depth):
         text = _hetero(mol, Chem, atom, host, depth)
         if text:
             return text
+    if atom.GetAtomicNum() == 6 and not atom.IsInRing():
+        from .replacement_substituent_chains import replacement_chain_prefix
+        text = replacement_chain_prefix(mol, Chem, root, host)
+        if text:
+            return text
     text, owned = '', frozenset(collect_subtree(mol, root, host))
     if atom.GetAtomicNum() == 6 and mol.GetAtomWithIdx(host).GetAtomicNum() == 7:
         from .modified_acid_prefixes import modified_acid_prefix
