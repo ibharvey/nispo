@@ -12,8 +12,7 @@ from .naming_result import SelectionLimitation
 
 
 _CHALCOGEN = {16: 'sulfanylidene', 34: 'selanylidene', 52: 'tellanylidene'}
-_ANION_PREFIX = {8: 'oxidanidyl', 16: 'sulfanidyl',
-                 34: 'selanidyl', 52: 'tellanidyl'}
+_ANION_PREFIX = {8: 'oxido', 16: 'sulfido', 34: 'selenido', 52: 'tellurido'}   # P-72.6.2
 _RULE = 'P-21.1.2/P-29.3.1/P-68.4.3/P-72/P-16.5.1.3.1'
 
 

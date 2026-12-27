@@ -731,6 +731,12 @@ def _phosphorohalidoyl(mol, atom, parent_idx):
     return join_infixes('phosphor', infixes) + 'oyl'
 
 
+def _oxido_ligand(atom):
+    """Whether ``atom`` is a terminal -O(-) group."""
+    return (atom.GetAtomicNum() == 8 and atom.GetFormalCharge() == -1 and atom.GetDegree() == 1
+            and not atom.GetIsotope() and not atom.GetTotalNumHs() and not atom.GetNumRadicalElectrons())
+
+
 def _phosphoxanyl(mol, atom, parent_idx):
     """P-67.2.6: a diphosphoric acid residue is a prefix of diphosphoxane, numbered from its free valence."""
     if atom.GetTotalValence() != 5:
@@ -745,6 +751,9 @@ def _phosphoxanyl(mol, atom, parent_idx):
             if index == host:
                 continue
             order = mol.GetBondBetweenAtoms(center.GetIdx(), index).GetBondTypeAsDouble()
+            if _oxido_ligand(neighbor):
+                rows.append((str(locant), 'oxido'))             # P-72.6.2
+                continue
             if neighbor.GetFormalCharge() or neighbor.GetIsotope() or neighbor.IsInRing():
                 return ''
             if order == 2 and neighbor.GetAtomicNum() == 8:
@@ -828,9 +837,8 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
         if nidx == parent_idx:
             continue
         link = mol.GetBondBetweenAtoms(idx, nidx)
-        if (neighbor.GetAtomicNum() == 8 and neighbor.GetFormalCharge() == -1 and neighbor.GetDegree() == 1
-                and not neighbor.GetIsotope() and atom.GetTotalValence() == 5):
-            units.append(PrefixUnit('oxido', 'simple'))  # P-72.6.2: -O(-) is oxido
+        if _oxido_ligand(neighbor):
+            units.append(PrefixUnit('oxido', 'simple'))         # P-72.6.2
             continue
         if (neighbor.GetFormalCharge() or neighbor.GetIsotope()
                 or neighbor.GetNumRadicalElectrons()):
@@ -872,7 +880,7 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
         return ''
     if valence == 5 and all(unit.component == 'hydroxy' for unit in units):
         return 'phosphono'  # P-42/P-67.1.4: -P(O)(OH)2 is phosphono
-    if all(unit.component == 'oxido' for unit in units):
+    if valence == 5 and all(unit.component == 'oxido' for unit in units):
         return 'phosphonato'  # P-72.6.1
     text = mononuclear_prefix_sequence(units)
     parent = 'phosphoryl' if valence == 5 else 'phosphanyl'
@@ -920,10 +928,16 @@ def _anionic_phosphorus_ligand_prefix(mol, idx: int, parent_idx: int) -> str:
         if not ligand:
             return ""
         ligands.append(ligand)
-    if ligands == ["oxidanidyl", "oxidanidyl"] and int(atom.GetTotalValence()) == 3:
-        return "(bis(oxidanidyl)phosphanyl)"
-    text = "".join(f"({ligand})" for ligand in sorted(ligands))
+    if ligands == ["oxido", "oxido"] and int(atom.GetTotalValence()) == 3:
+        return "(dioxidophosphanyl)"
+    if sorted(ligands) == ["oxido", "oxido", "oxo"]:
+        return "phosphonato"
     hydride = "-lambda5-phosphanyl" if int(atom.GetTotalValence()) == 5 else "phosphanyl"
+    if ligands.count("oxo") == 1 and len(ligands) == 3:
+        ligands.remove("oxo")       # P-67.1.4.1: -P(=O)< is phosphoryl
+        hydride = "phosphoryl"
+    ligands.sort()
+    text = "".join(ligand if ligand == "oxido" and not k else f"({ligand})" for k, ligand in enumerate(ligands))
     return f"({text}{hydride})"
 
 

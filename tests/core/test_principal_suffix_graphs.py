@@ -451,6 +451,35 @@ FAMILIES |= {
     "large-heteromonocycles-in-fused-systems": (
         "O=C1NCC(=O)OCCNC(=O)CC(=O)N2CCCC2C(=O)NCC(=O)N2CCCC12", "O=C1NCC(=O)OCCNC(=O)CC(=O)N2CCCC2C(=O)NCC(=O)N2CCCCC12",
         "O=C(O)c1ccc2c(c1)[Se]c1ccccc1[Se]2", "O=C(O)COc1ccc2c(c1)[Se]c1ccccc1[Se]2"),
+    "configured-ylidene-oxidanium-ions": (
+        "OC[C@H]1O[C@@H](Oc2cc3ccccc3oc2=[OH+])[C@H](O)[C@@H](O)[C@@H]1O", "C[C@H](F)Oc2cc3ccccc3oc2=[OH+]",
+        "C[C@H](O)c2cc3ccccc3oc2=[OH+]", "C[C@H](F)CC(C)=[OH+]", "C[C@H](F)C1=CC(=[NH2+])C=CO1",
+        "C[C@H](CO)Oc1cc(O)c2c(c1)oc(-c1ccccc1)cc2=[OH+]"),
+    # P-67.2.5.2, P-72.7: the diphosphate with two anionic centres is the parent beside one carboxylate.
+    "diphosphate-ester-anions": (
+        "C[C@H](F)COP(=O)([O-])OP(=O)([O-])OCC1CCCO1", "CCOP(=O)([O-])OP(=O)([O-])OP(=O)([O-])OCCC(=O)[O-]",
+        "COP(=O)([O-])OP(=O)([O-])OCCOP(=O)([O-])OP(=O)([O-])OCC",
+        "CC(C)(COP(=O)([O-])OP(=O)([O-])OCC1OC(n2cnc3c(N)ncnc32)C(O)C1OP(=O)([O-])[O-])C(O)C(=O)NCCC(=O)NCCS",
+        "CC(C)(COP(=O)([O-])OP(=O)([O-])OC[C@H]1O[C@@H](n2cnc3c(N)ncnc32)[C@H](O)[C@@H]1OP(=O)([O-])[O-])[C@@H](O)C(=O)NCCC(=O)NCCSC(=O)C", "CC(C)(COP(=O)([O-])OP(=O)([O-])OC[C@H]1O[C@@H](n2cnc3c(N)ncnc32)[C@H](O)[C@@H]1OP(=O)([O-])[O-])[C@@H](O)C(=O)NCCC(=O)NCCSC(=O)CCC(=O)[O-]", "CC(C)(COP(=O)([O-])OP(=O)([O-])OC[C@H]1O[C@@H](n2cnc3c(N)ncnc32)[C@H](O)[C@@H]1OP(=O)([O-])[O-])[C@@H](O)C(=O)NCCC(=O)NCCSC(=O)C[C@H](O)CCC(=O)[O-]",
+        "NC(=O)C1=CN(C2OC(COP(=O)([O-])OP(=O)([O-])OCC3CCCO3)C(O)C2O)C=CC1"),
+    "diphosphate-esters": (
+        "C[C@H](F)COP(=O)(O)OP(=O)(O)OCC1CCCO1",
+        "CC(=O)N[C@H]1[C@@H](OP(=O)(O)OP(=O)(O)OCCC(C)CC/C=C(/C)CCC=C(C)C)O[C@H](CO)[C@@H](O)[C@@H]1O",
+        "CC(C)(COP(=O)(O)OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc32)C(O)C1OP(=O)(O)O)C(O)C(=O)NCCC(=O)NCCSC(C)=O"),
+    "phosphate-anions-beside-one-carboxylate": (
+        "[O-]C(=O)[C@H](O)COP(=O)([O-])[O-]", "[O-]C(=O)[C@H](O)[C@H](O)COP(=O)([O-])[O-]", "[O-]C(=O)c1ccccc1OP(=O)([O-])[O-]",
+        "O=C([O-])[C@@H](COP(=O)([O-])[O-])OC(C)=O", "[O-]C(=O)C1(O)CC(OP(=O)([O-])[O-])C=C(O)C1"),
+    "bis-phosphate-anions": (
+        "COP(=O)([O-])OCCOP(=O)([O-])OC", "[O-]P([O-])(=O)OCC(=O)COP(=O)([O-])[O-]",
+        "CCC(=O)OCC(OC(=O)CC)COP(=O)([O-])OCC(O)COP(=O)([O-])OCC(COC(=O)CC)OC(=O)CC",
+        "CCCCC(=O)OCC(COP(=O)([O-])OCC(O)COP(=O)([O-])OCC(COC(=O)C)OC(=O)CC)OC(=O)CCC"),
+    # P-51.4.1.1: phosphorus is a unit of the chain when an acid, its anion or a cation is the principal group.
+    "phosphorus-heterochains-with-suffixes": (
+        "OC(=O)CCNCCOCCOP(=O)(O)OCC", "OC(=O)CCOP(=O)(O)OCCOCC", "C[N+](C)(C)CCOP(=O)(O)OCCOCC",
+        "CCCC(=O)O[C@H](COC(=O)CCCC)COP(=O)(O)OC[C@H](N)C(=O)O", "CCC(=O)O[C@H](CO/C=C\\CCC)COP(=O)(O)OCC[N+](C)(C)C",
+        "CC(C)(COP(=O)([O-])OC[C@H](N)C(=O)[O-])C(O)C(=O)NCCC(=O)NCCS",
+        "CC(C)(COP(=O)(O)OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc32)C(O)C1OP(=O)(O)O)[C@@H](O)C(=O)NCCC(=O)NCCSC(=O)CC(=C)C(=O)O",
+        "OC(=O)CCC(=O)OCC(COP(=O)(O)OCCN)OC(=O)CCCC"),
 }
 
 
@@ -494,7 +523,10 @@ FULL_ONLY = {"multiplied-noncarbon-esters", "branched-ylidene-chains", "linked-a
              "ring-cations-on-configured-glycosyl-groups", "acyl-lactams-with-a-chain-ketone", "equal-aminium-units",
              "equal-lactones-on-one-ether", "oximes-beside-a-ring-assembly", "longest-acid-chain-beside-a-ring-arm",
              "configured-esters-with-the-fullest-chain", "configured-branched-arms-with-a-ring",
-             "large-rings-in-fused-systems", "senior-parent-components-of-fused-systems"}
+             "large-rings-in-fused-systems", "senior-parent-components-of-fused-systems",
+             "configured-ylidene-oxidanium-ions", "diphosphate-ester-anions", "diphosphate-esters",
+             "phosphate-anions-beside-one-carboxylate", "bis-phosphate-anions",
+             "phosphorus-heterochains-with-suffixes"}
 
 
 @pytest.mark.parametrize("structures", [
@@ -856,3 +888,35 @@ def test_glycoside_of_a_bridged_large_ring_is_a_phane(naming):
     glycoside, aglycone = naming.names((structure, FAMILIES["large-rings-in-fused-systems"][-1]))
     ring = re.search(r"16a,19-methano\S+?cyclotetradecin", aglycone).group()
     assert f"3(10,4)-{ring}a-1,9(2)" in glycoside and "nonaphan" in glycoside
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize("family, ending", [
+    ("configured-ylidene-oxidanium-ions", r"idene[)}\]]?(?:oxidanium|azanium)$|iminium$"),
+    ("diphosphate-ester-anions", r"[^n] (?:di|tri)phosphate$"),
+    ("diphosphate-esters", r" dihydrogen diphosphate$"),
+    ("phosphate-anions-beside-one-carboxylate", r"carboxylato.*yl phosphate$"),
+    ("bis-phosphate-anions", r" (?:bis\(phosphate\)|phosphate)$"),
+    ("phosphorus-heterochains-with-suffixes", r"phospha[a-z]+(?:-[\d,]+-(?:di)?en)?(?:an)?-\d+-(?:oic acid|oate|aminium)$")])
+def test_phosphate_and_chain_parents(naming, family, ending):
+    """P-41, P-72.7: the parent carries the senior class or the most anionic centres."""
+    for name in naming.names(FAMILIES[family]):
+        assert re.search(ending, name) and "oxidanidyl" not in name, name
+
+
+@pytest.mark.full_only
+def test_phosphate_beside_amino_acid_and_acyl_group(naming):
+    """P-103.1 keeps the amino acid, P-67.1.3.3 the acyl phosphate."""
+    *acids, acyl = naming.names((
+        "C[C@@H](OP(=O)([O-])[O-])[C@H]([NH3+])C(=O)[O-]", "NC(Cc1ccc(OP(=O)([O-])[O-])cc1)C(=O)[O-]", "CCC(=O)OP(=O)([O-])[O-]"))
+    assert all(name.endswith("oate") for name in acids) and acyl.endswith("oyl phosphate")
+
+
+@pytest.mark.full_only
+def test_long_peptide_keeps_its_amido_prefixes(naming, assert_graphs):
+    """P-66.1.1.4.3: the acyl group of a long chain is an amido prefix as that of a short one."""
+    residues = "N[C@@H](CO)C(=O)", "N[C@@H](CC(C)C)C(=O)", "NCC(=O)", "N[C@@H](Cc1ccc(O)cc1)C(=O)", "N[C@@H](CCCN)CC(=O)"
+    structures = "".join(residues * 2) + "N[C@@H](C)C(=O)O", "C" + "".join(residues[::-1] * 2) + "NCC(=O)O"
+    names = naming.names(structures)
+    assert not any("aza" in name or "carbonyl" in name for name in names), names
+    assert_graphs(structures, names, raw_only=True)
