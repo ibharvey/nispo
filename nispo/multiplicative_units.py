@@ -28,7 +28,8 @@ _SENIOR_HYDRIDES = frozenset({5, 13, 14, 15, 31, 32, 33, 49, 50, 51, 81, 82, 83}
 _HALOGENS = (9, 17, 35, 53)
 _FUSED = re.compile(r"\[(?:[\d,:']+-)?[a-z][a-z,:'\d-]*\]")
 _KINDS = frozenset({'acid', 'sulfonic-acid', 'sulfinic-acid', 'phosphonic-acid', 'amide', 'sulfonamide', 'nitrile',
-                    'aldehyde', 'ketone', 'alcohol', 'phenol', 'thiol', 'selenol', 'amine', 'hydrazide', 'urea', 'lactam'})
+                    'aldehyde', 'ketone', 'alcohol', 'phenol', 'thiol', 'selenol', 'amine', 'hydrazide', 'urea', 'lactam',
+                    'lactone', 'ammonium'})
 _NITROGEN_KINDS = frozenset({'amide', 'sulfonamide', 'hydrazide', 'urea'})
 _MARKER = {9: 'fluoro', 17: 'chloro', 35: 'bromo', 53: 'iodo'}
 
@@ -1230,10 +1231,18 @@ def _beside_ring_heterones(mol):
     return SimpleNamespace(supported=True, principal=())
 
 
+def _chain_aminium_only(mol):
+    """P-73.5.1.2: whether every charge is a nitrogen atom that has the suffix 'aminium'."""
+    charged = [a for a in mol.GetAtoms() if a.GetFormalCharge()]
+    return len(charged) > 1 and not any(a.GetIsotope() or a.GetNumRadicalElectrons() for a in mol.GetAtoms()) and all(
+        a.GetAtomicNum() == 7 and a.GetFormalCharge() == 1 and not a.IsInRing() and a.GetTotalDegree() == 4
+        and all(n.GetAtomicNum() == 6 for n in a.GetNeighbors()) for a in charged)
+
+
 def multiplicative_decision(mol, Chem):
     from .shape_stereochemistry import has_shape
     if (not 8 <= mol.GetNumHeavyAtoms() <= 110 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
-            or _unmodelled(mol) and not _nitro_only(mol)
+            or _unmodelled(mol) and not _nitro_only(mol) and not _chain_aminium_only(mol)
             or has_shape(mol)):
         return None
     labels = None

@@ -383,6 +383,45 @@ FAMILIES = {
         "CCC1C=CC2/C=C(\\C)C(OC3CC(C)(O)C(NC(C)=O)C(C)O3)C(C)/C=C(\\C)C3C=CC4C(OC5CC(O)C(OC6CC(OC7CCC(O)C(C)O7)C(OC7CC(O)C(O)C(C)O7)C(C)O6)C(C)O5)C(C)CC(C)C4C3(C)C(O)=C3C(=O)OC2(C1)C3=O",
         "Cc1c(Cl)ccc(O)c1C(=O)O[C@H]1[C@H](O)C[C@H](O[C@H]2[C@H](O)C(O)[C@H](O[C@H]3CCC[C@@H]4[C@@H]3C=C[C@H]3CCCC/C=C\\[C@@H]5C=C(C(=O)O)[C@H](C)CC56OC(=O)C(=C6O)OC(=O)[C@@]43C)O[C@@H]2C)O[C@@H]1C",
         "CC(=O)OC[C@H]1OC2O[C@H]3[C@H](O)[C@@H](O)C(O[C@H]4[C@H](O)[C@@H](O)C(O[C@H]5[C@H](O)[C@@H](O)C(O[C@H]6[C@H](O)[C@@H](O)C(O[C@H]7[C@H](O)[C@@H](O)C(O[C@H]8[C@H](O)[C@@H](O)C(O[C@H]1[C@H](O)[C@H]2O)O[C@@H]8CO)O[C@@H]7COC(C)=O)O[C@@H]6COC(C)=O)O[C@@H]5CO)O[C@@H]4CO)O[C@@H]3CO"),
+    # P-28.2.1, P-44.1.1: the assembly of two like rings bears the groups of both.
+    "equal-esters-on-both-rings-of-an-assembly": (
+        "COC(=O)c1ccccc1-c1ccccc1C(=O)OC", "CCOC(=O)c1cnccc1-c1ccncc1C(=O)OCC", "ClCCOC(=O)c1ccsc1-c1sccc1C(=O)OCCCl",
+        "COC(=O)C12CCCCC1CCC(C1CCC3CCCCC3(C(=O)OC)C1)C2"),
+    "alcohols-on-both-rings-of-an-assembly": (
+        "Oc1ccc2c(c1)O[C@H](c1ccc(O)cc1)[C@H](O)[C@H]2c1c(O)ccc2c1O[C@H](c1ccccc1)[C@@H](O)C2",),
+    # P-41, P-65.6.3.5: the P=O group of a ring is a pseudoketone, junior to the ester.
+    "esters-beside-cyclic-phosphates": (
+        "CC(=O)OCC1COP(=O)(O)O1", "CCCC(=O)OC[C@@H]1COP(=O)(O)O1", "CC(=O)OC1COP(=O)(O)OC1", "CC(=O)OCC1COP(=O)(O)N1",
+        "CC(=O)OCC(OC(C)=O)C1COP(=O)(O)O1", "CC(=O)O[C@@H]1COC(=O)CCCCOP(=O)(O)OC1"),
+    # P-73.7, P-65.2.1.6: the ring cation is the parent and its acid groups are prefixes.
+    "ring-cations-on-configured-glycosyl-groups": (
+        "O=C(O)c1ccc[n+]([C@H]2CC[C@@H](COP(=O)(O)O)O2)c1", "C[n+]1cccc([C@@H]2CC[C@H](COP(=O)(O)O)O2)c1",
+        "NC(=O)c1ccc[n+]([C@H]2CC[C@@H](COP(=O)(O)O)O2)c1",
+        "O=C(S)c1ccc[n+]([C@H]2CC[C@@H](COP(=O)(O)O)O2)c1"),
+    # P-64.3.2, P-64.7.2, P-44.1.1: the chain has more C=O groups than the ring on its acyl group.
+    "acyl-lactams-with-a-chain-ketone": (
+        "CCC(=O)CCC(=O)N1CCCCC1=O", "CC(=O)CC(=O)CC(=O)N1CCCC1=O", "CCC(=O)C=CCC(=O)N1CCCCC1=O"),
+    # P-51.3.1, P-73.5.1.2.
+    "equal-aminium-units": (
+        "CC[NH+](CC)CCOc1ccc(OCC[NH+](CC)CC)cc1", "C[NH+](C)CCSCC[NH+](C)C", "C[N+](C)(C)CCOc1ccc(OCC[N+](C)(C)C)cc1",
+        "C[NH+](C)CCOc1ccc2c(c1)Cc1cc(OCC[NH+](C)C)ccc1-2"),
+    "equal-lactones-on-one-ether": (
+        "O=C1OCc2cccc(COCc3cccc4c3C(=O)OC4)c21",
+        "Cc1cc2c(c(COCc3cc(C)cc4c3OCC4=O)c1)OCC2=O"),
+    # P-68.3.1.1.2.
+    "oximes-beside-a-ring-assembly": (
+        "Cc1cc(/C=N/O)nc(-c2ccccn2)c1", "Cc1cc(/C=N/O)cc(-c2ccccc2)c1"),
+    # P-44.3.2: the longest of the chains with as many acid groups.
+    "longest-acid-chain-beside-a-ring-arm": (
+        "NC(CC(=O)O)C(=O)NC(CCC(=O)O)C(=O)NCC1CCCCC1", "OC(=O)CC(NC(=O)c1ccccc1)C(=O)NC(CCC(=O)O)C(=O)Nc1ccccc1",
+        "CC(=O)N[C@@H](CC(=O)O)C(=O)N[C@@H](CCC(=O)O)C(=O)NCc1ccccc1"),
+    # P-45.2.1, P-46.1.2: the configured compound keeps the chain of its constitution.
+    "configured-esters-with-the-fullest-chain": (
+        "CO[C@H]([C@@H]1CCCN1C(=O)CC)[C@@H](C)C(=O)OC", "CO[C@H](c1ccccc1)[C@@H](C)C(=O)OC",
+        "CCOC(=O)[C@@H](C)[C@@H](O)C1CCCCC1"),
+    "configured-branched-arms-with-a-ring": (
+        "CCCC(=O)N[C@@H](CO[C@H]1CCCCO1)[C@H](O)CCCCCC(C)(O)CCCCC",
+        "CCCC(=O)N[C@@H](CO[C@H]1CCCCO1)[C@H](O)/C=C/C/C=C/C(C)(O)CCCCC", "CCCC(=O)N[C@@H](CO[C@H]1CCCCO1)[C@H](O)CCCCCC(C)C"),
 }
 
 
@@ -419,7 +458,12 @@ def test_azole_arm_round_trips(naming, assert_graphs, azole):
 # These families need parents that only full mode constructs.
 FULL_ONLY = {"multiplied-noncarbon-esters", "branched-ylidene-chains", "linked-amidines", "spiro-on-bridged-fused-systems",
              "acylimino-groups-beside-ring-acids", "oxyl-radicals-of-configured-or-ring-nitrogen-parents",
-             "sulfate-monoester-anions-before-acids", "rings-with-only-a-von-baeyer-name"}
+             "sulfate-monoester-anions-before-acids", "rings-with-only-a-von-baeyer-name",
+             "equal-esters-on-both-rings-of-an-assembly", "alcohols-on-both-rings-of-an-assembly",
+             "esters-beside-cyclic-phosphates", "ring-cations-on-configured-glycosyl-groups",
+             "acyl-lactams-with-a-chain-ketone", "equal-aminium-units", "equal-lactones-on-one-ether",
+             "oximes-beside-a-ring-assembly", "longest-acid-chain-beside-a-ring-arm",
+             "configured-esters-with-the-fullest-chain", "configured-branched-arms-with-a-ring"}
 
 
 @pytest.mark.parametrize("structures", [

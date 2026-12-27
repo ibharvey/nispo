@@ -77,8 +77,18 @@ def _site_substituent(mol, Chem, site, root, blocked):
     if site["oxygen"] == root and site["nitrogen"] == blocked:
         from .oxime_components import _n_oxygen_substituent
         return _n_oxygen_substituent(mol, Chem, root, blocked)
+    return _branch(mol, Chem, root, blocked)
+
+
+def _branch(mol, Chem, root, blocked):
+    """A mapped branch; a configured ring assembly has the prefix of its own writer (P-28.2.1, P-29.3.5)."""
     from .component_mapping import mapped_branch
-    return mapped_branch(mol, Chem, root, blocked)
+    from .ring_parents import ring_branch_prefix
+
+    text, owned = mapped_branch(mol, Chem, root, blocked)
+    if not text and mol.GetAtomWithIdx(root).IsInRing():
+        text, owned = ring_branch_prefix(mol, Chem, root, blocked)
+    return text, owned
 
 
 def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
@@ -92,7 +102,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
     from .multifunctional_parent import _paths
     from .ylidene_configuration import prefix_bond, ylidene_ownership
     from .component_mapping import (MappedComponent, decorate_component,
-                                    hydrogen_bindings, mapped_branch)
+                                    hydrogen_bindings)
     from .formatting import attach_suffix, complete_parent_name, multiplied_suffix
     from .branch_rules import parent_chain_name
     from .parent_selection import graph_parent_facts
@@ -167,7 +177,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
                                  if item["nitrogen"] == idx
                                  and item["oxygen"] == root), None)
                     text, owned = (_site_substituent(mol, Chem, site, root, idx)
-                                   if site else mapped_branch(mol, Chem, root, idx))
+                                   if site else _branch(mol, Chem, root, idx))
                     if (not text or owned & (mapping.keys() | embedded)
                             or any(char.isspace() for char in text)):
                         failed = True
@@ -228,7 +238,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
                 ending, tuple(mapping.items()), frozenset(mapping),
                 tuple(prefixes), frozenset(embedded), systematic_parent=True,
                 nitrogen_site_locants=True,
-                prefix_branch_ownership=ylidene_ownership(decoration_mol, Chem, mapping, prefixes, mapped_branch),
+                prefix_branch_ownership=ylidene_ownership(decoration_mol, Chem, mapping, prefixes, _branch),
             )
             name = decorate_component(decoration_mol, Chem, component)
             if not name or len(name) > 260:

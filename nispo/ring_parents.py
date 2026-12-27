@@ -541,14 +541,14 @@ def _with_fluorinated_heterones(mol, doubled):
 
 
 def _without_hydroxy_on_heterone(mol, doubled):
-    """A copy with halogen for the OH on a ring sulfur atom that has the -one suffix, or None.
+    """A copy with halogen for the OH on a ring sulfur or phosphorus atom that has the -one suffix, or None.
 
-    P-41: a hydroxy group is a prefix beside the pseudoketone S=O.
+    P-41 and P-65.6.3.5: a hydroxy group is a prefix beside the pseudoketone S=O or P=O.
     """
     from rdkit import Chem
 
     sites = {group.center for group in doubled}
-    found = [n.GetIdx() for i in sites if mol.GetAtomWithIdx(i).GetAtomicNum() in {16, 34, 52}
+    found = [n.GetIdx() for i in sites if mol.GetAtomWithIdx(i).GetAtomicNum() in {15, 16, 34, 52}
              for n in mol.GetAtomWithIdx(i).GetNeighbors()
              if n.GetAtomicNum() == 8 and n.GetDegree() == 1 and n.GetTotalNumHs() == 1]
     if not found:
@@ -833,6 +833,13 @@ def _worth(mol, components):
     return False
 
 
+def _chain_group_count(mol, groups):
+    """The number of principal groups that a chain could bear; every ring parent is compared itself (P-44.1.1)."""
+    return sum(not mol.GetAtomWithIdx(g.center).IsInRing() and not (
+        g.owner >= 0 and mol.GetAtomWithIdx(g.owner).IsInRing()) and not any(
+            n.IsInRing() for n in mol.GetAtomWithIdx(g.center).GetNeighbors()) for g in groups)
+
+
 def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
     """Name of the whole molecule on its senior ring parent, or ''.
 
@@ -867,6 +874,7 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
     winners = [row for row in counted if row[0] == first]
     count = -first[0]
     if groups and (not count or len(groups) - count >= count and len(groups) != count
+                  and (any(row[2].endswith('phane') for row in winners) or _chain_group_count(mol, groups) >= count)
                   and not ((has_shape(mol) or last_resort) and 2 * count == len(groups))):
         return ''
     if any(system is None and phane is None and not any(atoms <= row[1].atoms for row in winners)

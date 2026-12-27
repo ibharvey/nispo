@@ -1081,6 +1081,7 @@ class NamingEngine:
         from .ring_parents import fused_ester_name, von_baeyer_suffix_name
         from .senior_class_repairs import (equal_ester_name, fused_ring_name, senior_class_name,
                                            ylidene_cyanamide_name, zwitterion_acid_name)
+        from .parent_class_repairs import senior_parent_name
         from .polyol_ester_words import senior_polyester_name
         from .senior_inorganic_esters import senior_ester_name
         from .senior_ion_parents import anionic_phosphate_name, guanidinium_name
@@ -1100,7 +1101,8 @@ class NamingEngine:
                     or von_baeyer_suffix_name(mol, self._Chem, name)
                     or fused_ester_name(mol, self._Chem, name)
                     or senior_class_name(mol, self._Chem, name)
-                    or equal_ester_name(mol, self._Chem, name))
+                    or equal_ester_name(mol, self._Chem, name)
+                    or senior_parent_name(mol, self._Chem, name))
         if repaired:
             _record_general_construction(
                 result_state, 'general:senior-class', 'functional-class', 'P-41',

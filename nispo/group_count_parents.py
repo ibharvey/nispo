@@ -138,12 +138,14 @@ def _joined_rings(mol):
 
 
 def assembly_ester_name(mol, Chem, name):
-    """The one ester of an acid on a ring assembly, which ``name`` puts on one of its rings, or ''.
+    """The ester or equal esters of an acid on a ring assembly, which ``name`` puts on one of its rings, or ''.
 
     P-28.2.1 and P-44.2.1 (d): the assembly has more rings than its component;
-    P-65.6.3.3.1: the ester takes the name of the acid.
+    P-44.1.1: it bears the acid groups of both; P-65.6.3.3.1: the ester takes
+    the name of the acid.
     """
     from .class_followups import _ester_words, _matches, _name, _side
+    from .formatting import multiply_component
     from .prefix_presentation import normalize_enclosing_marks
     from .senior_inorganic_esters import _arm
 
@@ -151,16 +153,21 @@ def assembly_ester_name(mol, Chem, name):
             or not _joined_rings(mol)):
         return ''
     rows = _matches(mol, _RING_ESTER)
-    if len(rows) != 1 or len(_matches(mol, '[CX3;!R](=[OX1])[OX2,OX1-]')) != 1:
+    if not 1 <= len(rows) <= 4 or len(_matches(mol, '[CX3;!R](=[OX1])[OX2,OX1-]')) != len(rows):
         return ''
-    root, link, *_rest = rows[0]
-    organyl = _arm(mol, Chem, root, link)
-    copy = Chem.RWMol(mol)
-    copy.GetAtomWithIdx(link).SetNoImplicit(False)
-    acid = _name(copy, Chem, _side(mol, root, link)) if organyl else ''
-    if not _ASSEMBLY.search(acid) or not acid.endswith('carboxylic acid') or ' ' in acid.removesuffix(' acid'):
+    organyls = {_arm(mol, Chem, root, link) for root, link, *_rest in rows}
+    if len(organyls) != 1:
         return ''
-    return normalize_enclosing_marks(_ester_words(acid, organyl))
+    organyl = organyls.pop()
+    copy, removed = Chem.RWMol(mol), set()
+    for root, link, *_rest in rows:
+        copy.GetAtomWithIdx(link).SetNoImplicit(False)
+        removed |= _side(mol, root, link)
+    acid = _name(copy, Chem, removed) if organyl else ''
+    if (not _ASSEMBLY.search(acid) or not acid.endswith('carboxylic acid') or ' ' in acid.removesuffix(' acid')
+            or 'carboxy' in acid.removesuffix('carboxylic acid')):
+        return ''
+    return normalize_enclosing_marks(_ester_words(acid, multiply_component(organyl, len(rows)) if len(rows) > 1 else organyl))
 
 
 _ACYL_ON_RING = re.compile(r"^(?:\([0-9A-Za-z,′']+\)-)?1-.*(?:acetyl|anoyl).*[)\]}](?P<stem>[a-z]+an)-1-one$")
