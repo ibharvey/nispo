@@ -192,8 +192,8 @@ def _chain_amido_on_path(mol, Chem, path, nitrogen, oxo, scope, n_organyl):
     if len(path) == 1:
         return ("formamido", frozenset()) if not prefixes else None
     if len(path) == 2:
-        # Substitution on the methyl group of retained acetamide needs no
-        # locant; no substitution on its carbonyl carbon is admitted here.
+        # P-31.1.4.2.4: acetamide has two substitutable atoms, so locant 2 is
+        # cited; no substitution on its carbonyl carbon is admitted here.
         if any(loc not in {"2", "N"} for loc, _ in prefixes):
             return None
     parent = "acetamido" if len(path) == 2 else attach_suffix(parent_chain_name(mol, path), "amido")
@@ -201,10 +201,14 @@ def _chain_amido_on_path(mol, Chem, path, nitrogen, oxo, scope, n_organyl):
     name = decorate_component(mol, Chem, MappedComponent(
         parent, (*locants, (nitrogen, "N"), (oxo, "O")), core,
         tuple(prefixes), frozenset(embedded), systematic_parent=True,
-        omit_methyl_prefix_locant=len(path) == 2 and n_organyl is None,
         prefix_branch_ownership=tuple(ownership),
     ))
     return (name, frozenset(rings)) if name else None
+
+
+def _is_benzene(mol, core):
+    return len(core) == 6 and all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6
+                                  and mol.GetAtomWithIdx(i).GetIsAromatic() for i in core)
 
 
 def _ring_amido(mol, Chem, carbonyl, ligand, ligand_atoms):
@@ -215,6 +219,10 @@ def _ring_amido(mol, Chem, carbonyl, ligand, ligand_atoms):
     core = next((x for x in ring_systems(mol) if ligand in x), None)
     if core is None or not core <= ligand_atoms:
         return ""
+    if any(_is_benzene(mol, core) and _is_benzene(mol, other) and any(
+            mol.GetBondBetweenAtoms(a, b) is not None for a in core for b in other)
+           for other in ring_systems(mol) if other != core and other <= ligand_atoms):
+        return ""  # P-28.2.1: biphenylcarboxamido, written from the acid of the assembly
     candidates = branch_ring_records(mol, Chem, scope=ligand_atoms, attachment=ligand, core_filter=core)
     if len(candidates) != 1:
         return ""

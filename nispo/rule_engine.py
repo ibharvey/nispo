@@ -835,7 +835,9 @@ class NamingEngine:
                     return repaired
             if not name and not depth:
                 from .senior_inorganic_esters import senior_ester_name
-                name = senior_ester_name(recovery_graph, self._Chem, name)
+                from .senior_class_repairs import senior_class_name
+                name = (senior_ester_name(recovery_graph, self._Chem, name)
+                        or senior_class_name(recovery_graph, self._Chem, name))
             if name or depth:
                 return name
             if any(bond.GetStereo() in self._axial_bond_stereo
@@ -1033,10 +1035,11 @@ class NamingEngine:
             return repaired
         from .ring_parents import von_baeyer_suffix_name
         from .senior_class_repairs import (equal_ester_name, fused_ring_name, senior_class_name,
-                                           ylidene_cyanamide_name)
+                                           ylidene_cyanamide_name, zwitterion_acid_name)
         from .senior_inorganic_esters import senior_ester_name
         repaired = (senior_ester_name(mol, self._Chem, name)
                     or ylidene_cyanamide_name(mol, self._Chem, name)
+                    or zwitterion_acid_name(mol, self._Chem, name)
                     or fused_ring_name(mol, self._Chem, name)
                     or von_baeyer_suffix_name(mol, self._Chem, name)
                     or senior_class_name(mol, self._Chem, name)

@@ -2335,6 +2335,14 @@ def _terminal_carboxy_suffix_parent_name(
 ) -> str:
     n = len(path)
     root = ROOTS.get(n + 1)
+    if n == 1 and [prefix for _loc, prefix in prefixes].count("carboxy") == 1:
+        # P-65.1.1.1: acetic acid, whose one substitutable carbon needs no locant.
+        remaining = [("", prefix) for _loc, prefix in prefixes if prefix != "carboxy"]
+        if (not remaining or any("carbo" in prefix for _loc, prefix in remaining)
+                or int(mol.GetAtomWithIdx(path[0]).GetChiralTag())):
+            return ""
+        return _join_prefix_parent(_format_prefixes(
+            remaining, omit_locants=True, separate_unlocanted=True), "acetic acid")
     if n < 2 or not root:
         return ""
     terminal_groups = [

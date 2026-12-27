@@ -821,7 +821,7 @@ def _trifluoroacetamido_prefix(mol, idx: int, parent_idx: int) -> PrefixCandidat
     acyl = _trifluoroacetyl_prefix(mol, heavy[0], idx)
     if acyl is None:
         return None
-    return _prefix_candidate("trifluoroacetamido", {idx, *acyl.atoms}, idx, parent_idx, "trifluoroacetamido")
+    return _prefix_candidate("2,2,2-trifluoroacetamido", {idx, *acyl.atoms}, idx, parent_idx, "trifluoroacetamido")
 
 
 def _carbamyl_prefix(mol, idx: int, parent_idx: int) -> PrefixCandidate | None:

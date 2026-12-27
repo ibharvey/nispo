@@ -552,6 +552,9 @@ def principal_groups(mol, ring_atoms):
             return ()
         if any(group.kind == 'imine' for group in inventory.principal) and _cyanoimino(mol):
             return None             # P-66.1.6.2: an ylidenecyanamide
+        if len(inventory.groups) == len(inventory.principal) and all(
+                g.kind == 'sulfonamide' and g.ligand in ring_atoms for g in inventory.principal):
+            return ()               # P-65.3.2.2.2: 1-(benzenesulfonyl)piperidine has no amide suffix
         return inventory.principal
     if doubled and (plain := _without_hydroxy_on_heterone(mol, doubled)) is not None:
         return principal_groups(plain, ring_atoms)
@@ -787,12 +790,30 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
 _UNSETTLED_HYDROGEN = re.compile(r'[a-z]e-[0-9]+\([0-9]+H\)-one$')
 _RING_FORMO = re.compile(r'yl[)\]}]-?form(?:onitrile|ic acid)$')
 _RING_STEM = re.compile(r's-triazol$|(?:aza|oxa|thia)cyclo(?:pent|hex|hept)(?:an|ane|-[0-9]+-ene)$')
+# P-44.1.2.2: a ring is senior to a chain, and an aromatic fused ring has its own name (P-25.2.1).
+_RING_ON_METHANE = re.compile(r'(?:oxy|yl)[)\]}]methane$|bicyclo\[4\.[34]\.0\][a-z]+-[^ ]*(?:tetra|penta)ene$'
+                              r'|-sulfonyl\)(?:furan|thiophene)$')
 _CHAIN_SUFFIX = re.compile(r'(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec|cos)a?'
                            r'(?:n|-[0-9,]+-(?:di|tri|tetra|penta)?(?:en|yn))'
                            r'(?:-[0-9,]+-(?:di|tri)?yn)?-[0-9]+-(ol|amine)$')
 _ONE_AMINE = re.compile(r'amino.*(?:an|en|yn)(?:-[0-9]+-)?amine$|amino.*aniline$')
 _MORE_AMINES = re.compile(r'(?:di|tri|tetra)amine$')
 _GROUP_PREFIX = re.compile(r'ox[oy]|carb|amin|cyan|sulf')
+
+
+_CHAIN_ACID = re.compile(r'(?:(?<!di)oic|acetic) acid$')
+_CARBOXY = re.compile(r'carboxy')
+_RING_ACID = re.compile(r'(?:carboxylic|benzoic) acid$')
+_BENZENE_ACID = re.compile(r'phenyl(?!ene).*(?<!di)(?<!tri)benz(?:oic acid|amide|onitrile|aldehyde)$')
+_ASSEMBLY_ACID = re.compile(r'phenyl\]-[0-9,\u2032\']+-(?:di)?carb(?:oxylic acid|oxamide|onitrile|aldehyde)$')
+
+
+def _benzene_assembly(mol):
+    """Whether two benzene rings are joined directly by a single bond."""
+    rings = [atoms for atoms, _ in ring_components(mol) if len(atoms) == 6 and all(
+        mol.GetAtomWithIdx(i).GetIsAromatic() and mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in atoms)]
+    return any(not b.IsInRing() and any(b.GetBeginAtomIdx() in r for r in rings)
+               and any(b.GetEndAtomIdx() in r for r in rings) for b in mol.GetBonds())
 
 
 def _equal_groups_on_ring(mol):
@@ -803,6 +824,7 @@ def _equal_groups_on_ring(mol):
     if not inventory.supported or len(inventory.principal) < 2:
         return False
     on_ring = [g for g in inventory.principal if mol.GetAtomWithIdx(g.center).IsInRing()
+               or g.kind == 'acid' and g.owner >= 0 and mol.GetAtomWithIdx(g.owner).IsInRing()
                or g.kind == 'amine' and any(n.IsInRing() for n in mol.GetAtomWithIdx(g.center).GetNeighbors())]
     return bool(on_ring) and 2 * len(on_ring) >= len(inventory.principal)
 
@@ -828,8 +850,18 @@ def von_baeyer_suffix_name(mol, Chem, name):
         # P-44.1.2.2: with as many principal groups on a ring, the ring is senior to the chain.
         new = ring_parent_name(mol, Chem, None, last_resort=True)
         return new if new.endswith((chain[1], 'aniline' if chain[1] == 'amine' else chain[1])) else ''
+    if (_CHAIN_ACID.search(name) and _CARBOXY.search(name) and mol.GetRingInfo().NumRings()
+            and mol.GetNumHeavyAtoms() <= 100 and _equal_groups_on_ring(mol)):
+        # P-44.1.2.2: the ring acid is senior to a chain acid with as many acid groups.
+        new = ring_parent_name(mol, Chem, None, last_resort=True)
+        return new if _RING_ACID.search(new) else ''
+    if _BENZENE_ACID.search(name) and _benzene_assembly(mol):
+        # P-28.2.1 and P-44.2.1: two benzene rings joined by a single bond are one parent, biphenyl.
+        new = ring_parent_name(mol, Chem, None, last_resort=True)
+        return new if _ASSEMBLY_ACID.search(new) else ''
     # P-22.2.1 and P-22.2.2.1.1: a retained or Hantzsch-Widman name, not a stem or a small replacement name.
-    broken = _RING_STEM.search(name) is not None
+    broken = _RING_STEM.search(name) is not None or _RING_ON_METHANE.search(name) is not None and (
+        mol.GetRingInfo().NumRings() > 0)
     if not unsettled and not broken and (name_suffix_class(name) not in {None, (HYDRIDE, 0)}
                           or name.endswith((' acid', 'ate', 'ide', 'yl'))):
         return ''

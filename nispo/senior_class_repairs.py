@@ -163,6 +163,7 @@ def _exchanged_name(mol, Chem, cuts, ylidenes):
         atom.SetFormalCharge(0)
         atom.SetNumExplicitHs(0)
         atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+        atom.SetIsAromatic(False)
         removed |= branch - {root}
     for root, end, text in ylidenes:
         marker = next((row for row in free if words.get(row[1]) == (text, 2)), None) or next(
@@ -241,18 +242,23 @@ _PSEUDOHALOGEN = ('[C,c][NX2]=[CX2]=[O,S,Se;X1]', '[C,c][NX2+]#[CX1-]', '[C,c][O
 _RING_N_OXIDE = '[n+;R2,$([n+]1aaaaa1),$([n+]1aaaa1)][OX1-]'
 
 
+# P-61.8: an isocyanate as a functional class, or cut into an imine of a methanone.
+_CYANATE_CLASS = re.compile(r' iso(?:thio|seleno)?cyanate$|imino[)\]}]methane?-1-(?:one|thione|selone)$')
+
+
 def fused_ring_name(mol, Chem, name):
     """Name of a fused ring compound with isocyanato, cyanato ... or ring N-oxide groups.
 
-    The groups are prefixes only (P-61.8, P-65.2.1). With a halogen in the
+    The same holds for a chain whose isocyanate was cited as a class. The
+    groups are prefixes only (P-61.8, P-65.2.1). With a halogen in the
     place of each one the retained and preferred fusion names are found.
     """
     from .class_followups import _matches
     from .prefix_presentation import normalize_enclosing_marks
 
     rings = mol.GetRingInfo().BondRings()
-    if (len(rings) < 2 or not any(set(a) & set(b) for i, a in enumerate(rings) for b in rings[:i])
-            or mol.GetNumHeavyAtoms() > 70 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
+    if ((len(rings) < 2 or not any(set(a) & set(b) for i, a in enumerate(rings) for b in rings[:i]))
+            and not _CYANATE_CLASS.search(name) or mol.GetNumHeavyAtoms() > 70 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
             or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())):
         return ''
     cuts, owned = [], set()
@@ -279,6 +285,8 @@ def fused_ring_name(mol, Chem, name):
 
 def senior_class_name(mol, Chem, name):
     """A name whose suffix is the senior class that ``name`` cites as a prefix, or ''."""
+    from .branch.hetero_atoms import _hydride_ylidene
+    from .branch_rules import collect_subtree
     from .class_followups import _matches
     from .prefix_presentation import normalize_enclosing_marks
 
@@ -296,9 +304,10 @@ def senior_class_name(mol, Chem, name):
         if _matches(mol, '[P,S,As,Se,Te,Si]([O,S;H1])'):
             return ''
     if senior is None or senior[1] or cited not in {None, (HYDRIDE, 0)} and not (
-            cited[0] in {KETONE, ALDEHYDE} and cited[1] or cited[0] == AMIDE and senior[0] == ESTER) or senior[0] not in _SUFFIX or any(_matches(mol, q) for q in unranked):
+            cited[0] in {KETONE, ALDEHYDE} and (cited[1] or senior[0] == ACID and 'carboxy' in name and 'diazo' in name)
+            or cited[0] == AMIDE and senior[0] == ESTER) or senior[0] not in _SUFFIX or any(_matches(mol, q) for q in unranked):
         return ''
-    diazo = _matches(mol, '[#6;!R]=[NX2+]=[NX1-]')
+    diazo = _matches(mol, '[#6]=[NX2+]=[NX1-]')
     if {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - {i for row in diazo for i in row[1:]}:
         from .acid_class_seniority import _nitro_charges
         if {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - {
@@ -315,12 +324,63 @@ def senior_class_name(mol, Chem, name):
         ylidenes += [(root, (), {16: 'sulfanylidene', 34: 'selanylidene', 52: 'tellanylidene'}[
             mol.GetAtomWithIdx(root).GetAtomicNum()]) for carbon, root in _matches(
                 mol, '[CX3;$([CX3]([#6,#1])),$([CX3;H1])]=[SX1,Se;X1,Te;X1]') if all(carbon != row[1] for row in thioacyl)]
+    for host, root in _matches(mol, '[#6;!R]=[PX4;!R;$(P([#6])([#6])[#6])]'):
+        # P-68.3.2.3.2: a phosphorane is a phosphanylidene prefix beside a senior class.
+        text = _hydride_ylidene(mol, root, host)
+        if text.endswith('phosphanylidene') and not any(
+                i in collect_subtree(mol, root, host) for row in groups for i in row):
+            ylidenes.append((root, tuple(set(collect_subtree(mol, root, host)) - {root}), text))
     cuts = _detachable(mol, Chem, {i for row in groups for i in row[1:]} | {row[0] for row in ylidenes})
     cuts += [row for row in thioacyl if row not in cuts]
     if not groups or not cuts and not ylidenes or senior[0] == ESTER and not diazo:
         return ''
     new = _exchanged_name(mol, Chem, cuts, ylidenes)
     return normalize_enclosing_marks(new) if _SUFFIX[senior[0]].search(new) else ''
+
+
+def _cation_cut(mol, Chem, cation, acid):
+    """(host carbon, root) of the prefix that holds ``cation``, seen from the acid carbon atom, or None."""
+    path = Chem.GetShortestPath(mol, cation, acid)
+    for root, host in zip(path, path[1:]):
+        bond = mol.GetBondBetweenAtoms(root, host)
+        if bond.IsInRing() or bond.GetBondTypeAsDouble() != 1 or mol.GetAtomWithIdx(host).GetAtomicNum() != 6:
+            continue
+        return (host, root) if host != acid else None
+    return None
+
+
+def zwitterion_acid_name(mol, Chem, name):
+    """P-41, P-73.3 and P-74.1.3: an anion is senior to a cation, so -COO(-) is the suffix and the cation a prefix."""
+    from .acid_class_seniority import _nitro_charges
+    from .branch_rules import collect_subtree
+    from .class_followups import _matches
+    from .prefix_presentation import normalize_enclosing_marks
+
+    acids = _matches(mol, '[#6][CX3](=[OX1])[OX1-]')
+    if (len(acids) != 1 or ' ' in name or mol.GetNumHeavyAtoms() > 70 or mol.GetStereoGroups()
+            or len(Chem.GetMolFrags(mol)) != 1 or sum(a.GetFormalCharge() for a in mol.GetAtoms())
+            or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())
+            or _matches(mol, '[CX3;!$(C[OX1-])](=O)[OX2H1]')):
+        return ''
+    _owner, acid, _oxo, oxygen = acids[0]
+    charges = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - {oxygen} - _nitro_charges(mol)
+    if len(charges) != 1 or _AMINO_ACID_ANION.search(name):
+        return ''
+    cut = _cation_cut(mol, Chem, next(iter(charges)), acid)
+    if cut is None or acid in collect_subtree(mol, cut[1], cut[0]):
+        return ''
+    neutral = Chem.RWMol(mol)
+    neutral.GetAtomWithIdx(oxygen).SetFormalCharge(0)
+    neutral.GetAtomWithIdx(oxygen).SetNoImplicit(False)
+    neutral = neutral.GetMol()
+    if Chem.SanitizeMol(neutral, catchErrors=True):
+        return ''
+    text = normalize_enclosing_marks(_exchanged_name(neutral, Chem, [cut], []))
+    return re.sub('ic acid$', 'ate', text) if re.search('(?:oic|acetic|carboxylic) acid$', text) else ''
+
+
+# P-103.2: the anion of a retained amino acid name, with nothing cited as an acyl prefix ending in 'carbonyl'.
+_AMINO_ACID_ANION = re.compile(r'^(?!.*carbonyl[)\]}]).*(?:in|tophan)ate$')
 
 
 _ESTER = '[CX4,c;!$(C=[O,S,N])][OX2;!R][CX3;!R;$([CX3][#6])](=[OX1])'

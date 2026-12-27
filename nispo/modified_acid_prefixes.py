@@ -14,7 +14,9 @@ from functools import lru_cache
 from .constants import ROOTS
 from .formatting import _prefix_needs_parentheses, enclose_name_unit, format_prefixes
 from .modified_acid_names import (
+    _PLAIN_PREFIX,
     Site,
+    _enclosed_end,
     _nitrogen_ligand,
     _others,
     arm_text,
@@ -215,6 +217,15 @@ def _carbon_prefix(mol, Chem, atom, host, atoms):
                     and not _acid_like(mol, other, root)):
                 return _organic_acyl(mol, Chem, root, atoms)
             return ''
+        if (number == 8 and other.GetAtomicNum() == 7 and other.GetDegree() == 2 and not other.IsInRing()
+                and other.GetTotalNumHs() == 1 and not chain_host):
+            end = _others(mol, other, root)[0]
+            if end.GetAtomicNum() == 16 and end.GetTotalValence() == 6 and sum(
+                    n.GetAtomicNum() == 8 and n.GetDegree() == 1 for n in end.GetNeighbors()) == 2:
+                # P-66.1.1.4.1.1: (methanesulfonyl)carbamoyl is not cut at its nitrogen atom.
+                text = arm_text(mol, Chem, end.GetIdx(), other.GetIdx())
+                return enclose_name_unit(text) + 'carbamoyl' if text and ' ' not in text else ''
+            return ''
         if other.GetAtomicNum() == 8 and other.GetDegree() == 2 and not chain_host:
             end = _others(mol, other, root)[0]
             if end.GetAtomicNum() == 8 and end.GetDegree() == 1:
@@ -353,9 +364,18 @@ def _carbon_ylidene(mol, Chem, root, blocked):
     from .ylidene_components import carbon_ylidene
     atom = mol.GetAtomWithIdx(root)
     carbons = [n for n in _others(mol, atom, blocked) if n.GetAtomicNum() == 6 and not n.IsInRing()]
+    scope = frozenset(collect_subtree(mol, root, blocked))
+    if not carbons and atom.GetDegree() == 3 and blocked not in scope and len(scope) <= 60 and not _charged(
+            mol, scope) and not int(mol.GetBondBetweenAtoms(root, blocked).GetStereo()):
+        # P-29.6.2.3 and P-62.2.1.1.1: anilino(phenyl)methylidene
+        ends = _others(mol, atom, blocked)
+        if sorted(n.GetAtomicNum() for n in ends) == [6, 7] and all(order(mol, root, n.GetIdx()) == 1 for n in ends):
+            texts = [arm_text(mol, Chem, n.GetIdx(), root) for n in ends]
+            if all(texts) and any(text.endswith('anilino') for text in texts):
+                return format_prefixes([('', text) for text in texts], omit_locants=True, hierarchical_enclosures=True,
+                                       separate_unlocanted=True) + 'methylidene', scope
     if len(carbons) != atom.GetDegree() - 1 and len(carbons) != 1 or not carbons:
         return None
-    scope = frozenset(collect_subtree(mol, root, blocked))
     if blocked in scope or len(scope) < 3 or len(scope) > 60 or _charged(mol, scope):
         return None
     found = carbon_ylidene(mol, Chem, root, blocked, scope, terminal_contraction=True)
@@ -498,6 +518,215 @@ def _nitrogen_prefix(mol, Chem, atom, host, atoms):
     return merge_prefixes(name, rows) if name else ''
 
 
+def _acid_masks(mol, atoms, root):
+    """Carboxy groups that would compete with the acid at ``root``, as the halogen that stands for them.
+
+    Chlorine sorts next to 'carboxy' and is never a suffix or part of a chain,
+    so it holds the place and the citation order of a carboxy prefix (P-65.1.2.2.3).
+    """
+    acids = [i for i in atoms if i != root and _is_carboxy(mol, i)]
+    if not acids:
+        return [], 0, ''
+    present = {mol.GetAtomWithIdx(i).GetAtomicNum() for i in atoms}
+    number, word = next(((n, w) for n, w in ((17, 'chloro'), (35, 'bromo')) if n not in present), (0, ''))
+    return (acids, number, word) if number else None
+
+
+def _descriptors(Chem, mol):
+    """CIP descriptors of the atoms and, keyed by their two ends, of the double bonds."""
+    from .stereochemistry import _indexed_bond_stereochemistry, assigned_atom_stereochemistry
+    mol = Chem.Mol(mol)
+    rows = dict(assigned_atom_stereochemistry(mol, Chem, atom_order='idx', include_pseudo=True))
+    rows.update((frozenset((a, b)), text) for a, b, text in _indexed_bond_stereochemistry(mol, Chem))
+    return rows
+
+
+def _same_descriptors(Chem, copy, wanted):
+    """Turn the configurations of ``copy`` until every descriptor is the wanted one."""
+    stereo = Chem.BondStereo
+    other = {stereo.STEREOE: stereo.STEREOZ, stereo.STEREOZ: stereo.STEREOE,
+             stereo.STEREOCIS: stereo.STEREOTRANS, stereo.STEREOTRANS: stereo.STEREOCIS}
+    for _attempt in range(3):
+        found = _descriptors(Chem, copy)
+        wrong = [i for i, text in wanted.items() if found.get(i) != text]
+        if not wrong:
+            return found.keys() == wanted.keys()
+        if any({found.get(i), wanted[i]} not in ({'R', 'S'}, {'E', 'Z'}) for i in wrong):
+            return False
+        for i in wrong:
+            if isinstance(i, frozenset):
+                bond = copy.GetBondBetweenAtoms(*i)
+                if bond.GetStereo() not in other:
+                    return False
+                bond.SetStereo(other[bond.GetStereo()])
+            else:
+                copy.GetAtomWithIdx(i).InvertChirality()
+    return False
+
+
+def _acyl_acid_name(mol, atoms, root):
+    """The name of the acid R-COOH of an acyl branch, its own acid groups as carboxy prefixes."""
+    from rdkit import Chem as native
+
+    copy = _branch_molecule(mol, native, atoms, root, [(8, native.BondType.SINGLE)])
+    masks = _acid_masks(mol, atoms, root)
+    if copy is None or masks is None:
+        return ''
+    acids, number, word = masks
+    if acids and any(b.GetBeginAtomIdx() in atoms and b.GetEndAtomIdx() in atoms and int(b.GetStereo()) > 1
+                     and b.GetBeginAtom().GetAtomicNum() == b.GetEndAtom().GetAtomicNum() == 7 for b in mol.GetBonds()):
+        return ''  # P-44.1.2.2: the ring acid beyond a configured N=N bond is the parent, not this prefix
+    if acids:
+        order_ = sorted(atoms)
+        wanted = _descriptors(native, copy) if _configured(mol, atoms) else {}
+        rw, gone = native.RWMol(copy), []
+        for i in acids:
+            carbon = rw.GetAtomWithIdx(order_.index(i))
+            gone += [n.GetIdx() for n in carbon.GetNeighbors() if n.GetAtomicNum() == 8]
+            carbon.SetAtomicNum(number)
+        kept = [i for i in range(rw.GetNumAtoms()) if i not in gone]
+        for i in sorted(gone, reverse=True):
+            rw.RemoveAtom(i)
+        copy = rw.GetMol()
+        if native.SanitizeMol(copy, catchErrors=True) or not _same_descriptors(native, copy, {
+                frozenset(map(kept.index, i)) if isinstance(i, frozenset) else kept.index(i): text
+                for i, text in wanted.items()}):
+            return ''
+    name = _named(native.MolToSmiles(copy))
+    if acids:
+        if word not in name:
+            return ''
+        from .prefix_presentation import normalize_enclosing_marks
+        # P-16.5.1.1: (carboxymethoxy)imino
+        name = re.sub(r'carboxymethoxy(?=imino)', '(carboxymethoxy)', name.replace(word, 'carboxy'))
+        name = normalize_enclosing_marks(name)
+    return name
+
+
+def _acetic_rows(head):
+    """Prefixes of a substituted acetic acid, whose locant 2 the acid leaves out (P-31.1.4.2.4)."""
+    rows, at = [], 0
+    while at < len(head):
+        if head[at] in '([{':
+            end = _enclosed_end(head, at)
+            if end < 0:
+                return None
+            rows.append(('2', head[at + 1:end - 1]))
+            at = end
+            continue
+        word = re.match(r'[a-z]+', head[at:])
+        if word is None or rows:
+            return None
+        text = word.group(0)
+        times = next((n for w, n in (('di', 2), ('tri', 3)) if text.startswith(w)
+                      and text[len(w):] in _PLAIN_PREFIX), 1)
+        if times == 1 and text in {'bis', 'tris'}:
+            return None
+        rows += [('2', text[{1: 0, 2: 2, 3: 3}[times]:])] * times
+        at += len(text)
+    return rows
+
+
+def _anilino(mol, Chem, atoms, root, arms):
+    """P-62.2.1.1.1: -N(R)-C6H5 is N-R-anilino."""
+    if not any(n.GetIsAromatic() for n in arms):
+        return ''
+    name = _related(mol, Chem, atoms, root, [])
+    return name[:-len('aniline')] + 'anilino' if name.endswith('aniline') and ' ' not in name else ''
+
+
+def _diazenyl_descriptor(name):
+    """P-31.1.4.3.4: the descriptor of the one N=N bond stands with diazenyl, 4-[(E)-phenyldiazenyl]benzamido."""
+    from .prefix_presentation import normalize_enclosing_marks
+    found = re.match(r'\([EZ]\)-', name)
+    ends = [m.end() for m in re.finditer(r'diazenyl(?=[)\]}])', name)]
+    if found is None or len(ends) != 1 or name.count('diazen') != 1:
+        return name
+    depth, at = 0, ends[0] - 1
+    while at >= found.end() and (depth or name[at] not in '([{'):
+        depth += (name[at] in ')]}') - (name[at] in '([{')
+        at -= 1
+    if at < found.end():
+        return name
+    return normalize_enclosing_marks(name[found.end():at + 1] + found.group(0) + name[at + 1:])
+
+
+def acid_amido_prefix(mol, Chem, root, blocked, atoms):
+    """P-66.1.1.4.3: -N(R')-CO-R takes the name of the amide with 'amido' for 'amide'.
+
+    The acid R-COOH is senior to every amide, so its name keeps the numbering
+    of the acyl group whatever amide, ester or acid groups R carries.
+    """
+    from .branch_rules import collect_subtree
+    atom, host = mol.GetAtomWithIdx(root), mol.GetAtomWithIdx(blocked)
+    if (atom.GetAtomicNum() != 7 or atom.IsInRing() or atom.GetFormalCharge() or atom.GetTotalValence() != 3
+            or host.GetAtomicNum() != 6 or order(mol, root, blocked) != 1 or len(atoms) > 60
+            or not _simple_scope(mol, atoms, configured=True)):
+        return ''
+    arms = _others(mol, atom, blocked)
+    if not arms or any(n.GetAtomicNum() not in {6, 16} or order(mol, root, n.GetIdx()) != 1 for n in arms):
+        return ''
+    acyls = [n for n in arms if not n.IsInRing() and (n.GetAtomicNum() == 16 or _acyl_carbon(mol, n, root))]
+    if not acyls:
+        return _anilino(mol, Chem, atoms, root, arms)
+    if not host.IsInRing() and _acyl_carbon(mol, host, root):
+        return ''
+    if _charged(mol, atoms):
+        return ''
+    if len(acyls) == 2:
+        # P-66.1.2: N-acetylacetamido; a ring acid is senior to a chain acid.
+        on_ring = [any(m.IsInRing() for m in _others(mol, n, root)) for n in acyls]
+        texts = [arm_text(mol, Chem, n.GetIdx(), root) for n in acyls]
+        if any(n.GetAtomicNum() != 6 for n in acyls) or on_ring[0] == on_ring[1] and texts[0] != texts[1]:
+            return ''
+        acyls = [acyls[on_ring.index(max(on_ring))]]
+    acyl = acyls[0]
+    rows = []
+    for n in arms:
+        if n.GetIdx() != acyl.GetIdx():
+            text = arm_text(mol, Chem, n.GetIdx(), root)
+            if not text or ' ' in text:
+                return ''
+            rows.append(('N', text))
+    if acyl.GetAtomicNum() == 16:
+        if sorted((n.GetAtomicNum(), order(mol, acyl.GetIdx(), n.GetIdx()))
+                  for n in _others(mol, acyl, root)) not in ([(6, 1), (8, 2)], [(6, 1), (8, 2), (8, 2)]):
+            return ''
+        name = _related(mol, Chem, frozenset(collect_subtree(mol, acyl.GetIdx(), root)), acyl.GetIdx(),
+                        [(7, Chem.BondType.SINGLE)])
+        return merge_prefixes(name[:-1] + 'o', rows) if re.search(
+            r'(?<!di)sulf[oi]namide$', name) and ' ' not in name else ''
+    ends = [n for n in _others(mol, acyl, root) if order(mol, acyl.GetIdx(), n.GetIdx()) == 1]
+    if (len(ends) != 1 or acyl.GetDegree() != 3 or not (ends[0].GetAtomicNum() == 6 or ends[0].IsInRing()
+                                                        and ends[0].GetAtomicNum() == 7)
+            or not ends[0].IsInRing() and _acid_like(mol, ends[0], acyl.GetIdx())
+            and any(n.GetAtomicNum() in {7, 8} and order(mol, ends[0].GetIdx(), n.GetIdx()) == 1
+                    for n in _others(mol, ends[0], acyl.GetIdx()))):
+        return ''  # oxamoylamino and the prefixes of oxalic acid have their own rules
+    name = _acyl_acid_name(mol, frozenset(collect_subtree(mol, acyl.GetIdx(), root)), acyl.GetIdx())
+    if not name.endswith(' acid') or ' ' in name[:-5]:
+        return ''
+    name = _diazenyl_descriptor(name)
+    if name.endswith('acetic acid'):
+        stereo = re.match(r'\((?:\d*[RSEZrs],?)+\)-', name)
+        head = stereo.group(0) if stereo else ''
+        if name[len(head):len(head) + 1].isdigit():
+            return merge_prefixes(name[:-len('ic acid')] + 'amido', rows)
+        found = _acetic_rows(name[len(head):-len('acetic acid')])
+        if found is None:
+            return ''
+        return head + format_prefixes([*found, *rows], hierarchical_enclosures=True) + 'acetamido'
+    if name.endswith('carboxylic acid') and not re.search(r'di?carboxylic acid$', name):
+        name = name[:-len('ylic acid')] + 'amido'
+    elif name.endswith('benzoic acid'):
+        name = name[:-len('oic acid')] + 'amido'
+    elif re.search(r'(?:an|en|yn)oic acid$', name):
+        name = name[:-len('oic acid')] + 'amido'
+    else:
+        return ''
+    return merge_prefixes(name, rows)
+
+
 def _sulfur_imide(mol, atom, blocked):
     """(ligand, imide nitrogens, oxygens) of -S(=NH)R, -S(=O)(=NH)R and -S(=NH)2R, or None."""
     if (atom.GetAtomicNum() != 16 or atom.IsInRing() or atom.GetFormalCharge() or atom.GetTotalNumHs()
@@ -518,7 +747,7 @@ def _sulfur_imidoyl(mol, Chem, atom, blocked):
     """P-65.3.2.3: H2N-S(=NH)- is S-aminosulfinimidoyl."""
     row = _sulfur_imide(mol, atom, blocked)
     if row is None or row[0].GetAtomicNum() != 7:
-        return ''
+        return _organyl_sulfur_imidoyl(mol, Chem, atom, blocked)
     ligand, imides, oxygens = row
     if ligand.IsInRing() or ligand.GetFormalCharge() or ligand.GetTotalValence() != 3:
         return ''
@@ -531,6 +760,23 @@ def _sulfur_imidoyl(mol, Chem, atom, blocked):
         text = f'({text})'
     kind = 'sulfonodiimidoyl' if len(imides) == 2 else 'sulfonimidoyl' if oxygens else 'sulfinimidoyl'
     return f'S-{text}{kind}'
+
+
+def _organyl_sulfur_imidoyl(mol, Chem, atom, blocked):
+    """P-65.3.2.2.2: CH3-S(=O)(=NH)- is methanesulfonimidoyl, from methanesulfonimidic acid."""
+    from .branch_rules import collect_subtree
+    arms = _others(mol, atom, blocked)
+    single = [n for n in arms if order(mol, atom.GetIdx(), n.GetIdx()) == 1]
+    double = [n for n in arms if order(mol, atom.GetIdx(), n.GetIdx()) == 2]
+    atoms = frozenset(collect_subtree(mol, atom.GetIdx(), blocked))
+    if (atom.IsInRing() or atom.GetFormalCharge() or atom.GetTotalNumHs() or order(mol, atom.GetIdx(), blocked) != 1
+            or len(single) != 1 or single[0].GetAtomicNum() != 6 or not any(n.GetAtomicNum() == 7 for n in double)
+            or any(n.GetAtomicNum() not in {7, 8} for n in double) or len(double) not in {1, 2}
+            or blocked in atoms or len(atoms) > 60 or not _simple_scope(mol, atoms) or _charged(mol, atoms)):
+        return ''
+    name = _related(mol, Chem, atoms, atom.GetIdx(), [(8, Chem.BondType.SINGLE)])
+    return name[:-len('ic acid')] + 'oyl' if re.search(
+        r'sulf(?:on|in)(?:di)?imidic acid$', name) and ' ' not in name[:-5] else ''
 
 
 def _amide_like(mol, idx, root):
