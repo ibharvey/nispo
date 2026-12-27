@@ -46,21 +46,57 @@ def equal_units_name(mol, Chem, name):
     if not inventory.supported or len(groups) < 3 or any(g.kind not in _KINDS for g in groups):
         return ''
     systems = _ring_systems(mol)
+    found = []
+    for chosen, joints in _viable(mol, Chem, groups, systems, stem):
+        if found and len(joints) < len(found[0][1]):
+            break
+        text = _written(mol, Chem, groups, chosen, joints, systems, labels)
+        if text:
+            found.append((chosen, joints, text))
+            if len(systems) < 4 or 'phan' not in text:
+                break
+    if not found:
+        return ''
+    from .prefix_presentation import normalize_enclosing_marks
+
+    return normalize_enclosing_marks(_on_the_senior_phane(mol, systems, found))
+
+
+def _viable(mol, Chem, groups, systems, stem):
+    """(groups, joints) rows whose units have the parent of the substitutive name, most units first."""
     stems = {}
     for chosen in _choices(mol, Chem, groups, systems):
         part = SimpleNamespace(supported=True, principal=chosen)
         for writer in _writers(chosen[0].kind):
             joints = writer(mol, Chem, part, systems)
-            if not joints or len(joints) < 2 or not _alike(mol, Chem, joints, stem, stems) or not _on_one_link(
+            if joints and len(joints) > 1 and _alike(mol, Chem, joints, stem, stems) and _on_one_link(
                     mol, Chem, joints, systems):
-                continue
-            row = _assembled(mol, Chem, part, systems, joints, labels, partial=True)
-            text = row[-1] if row is not None else _beside_acids(mol, Chem, groups, chosen, joints, labels)
-            if text:
-                from .prefix_presentation import normalize_enclosing_marks
+                yield chosen, joints
 
-                return normalize_enclosing_marks(text)
-    return ''
+
+def _written(mol, Chem, groups, chosen, joints, systems, labels):
+    part = SimpleNamespace(supported=True, principal=chosen)
+    row = _assembled(mol, Chem, part, systems, joints, labels, partial=True)
+    return row[-1] if row is not None else _beside_acids(mol, Chem, groups, chosen, joints, labels)
+
+
+def _on_the_senior_phane(mol, systems, found):
+    """Among names with equally many units, the one whose link is the senior phane (P-44.2.2.2.6)."""
+    if len(found) == 1:
+        return found[0][2]
+    from .phane_frames import linear_phanes
+
+    held = [frozenset(connector for _root, connector in joints) for _chosen, joints, _text in found]
+    phanes = linear_phanes(mol, systems, lambda atoms: any(row <= atoms for row in held))
+    senior = [text for row, (_chosen, _joints, text) in zip(held, found, strict=True)
+              if any(row <= frozenset(phane.skeleton.atoms) for phane in phanes)]
+    # P-14.4 (c): then low locants of the free valences.
+    return min(senior or [row[2] for row in found], key=_valence_locants)
+
+
+def _valence_locants(text):
+    rows = re.findall(r'-([\d^,]+)-(?:di|tri|tetra|penta|hexa)yl', text)
+    return ([tuple(map(int, locant.split('^'))) for locant in rows[-1].split(',')] if rows else []), text
 
 
 def _beside_acids(mol, Chem, groups, chosen, joints, labels):
