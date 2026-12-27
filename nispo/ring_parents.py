@@ -16,7 +16,7 @@ import re
 from .functional_inventory import CharacteristicGroup
 from .large_ring_bonds import with_phane_bonds
 from .prefix_only_groups import hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
-from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site
+from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site, ylidene_ammonium
 from .shape_stereochemistry import has_shape
 from .ring_units import HETERO, RING_ION, RING_ONIUM, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
@@ -1368,6 +1368,7 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort
     if blocked in atoms or any(atom.GetFormalCharge() and not nitro_charge(atom) and not _oxido_atom(atom)
                                and not (atom.HasProp(RING_ION) or atom.HasProp(RING_ONIUM))
                                and not (last_resort and _phosphate_oxido_atom(atom))
+                               and not ylidene_ammonium(atom)
                                for atom in map(mol.GetAtomWithIdx, atoms)):
         return '', frozenset()
     components = tuple(row for row in ring_components(mol) if row[0] <= atoms)

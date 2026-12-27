@@ -276,8 +276,15 @@ def _peri_face_partition(adjacency, cycles, rank):
     """Select a unique simple-perimeter face partition, if graph-proved."""
     from math import comb
 
-    if not cycles or len(cycles) < rank or comb(len(cycles), rank) > _MAX_CYCLE_SEARCH_STEPS:
+    if not cycles or len(cycles) < rank:
         return None
+    if comb(len(cycles), rank) > _MAX_CYCLE_SEARCH_STEPS:
+        # Every ring round several others is larger than they are. The faces are the smallest
+        # rings, if exactly as many as needed are smaller than all the rest.
+        cycles = sorted(cycles, key=len)
+        if len(cycles[rank - 1]) == len(cycles[rank]):
+            return None
+        cycles = tuple(sorted(cycles[:rank]))
     # Precompute the edge set of each face. During a partial selection an
     # edge seen twice cannot be used again, and a missing edge that no
     # remaining face contains makes that branch impossible. These are the
