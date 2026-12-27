@@ -14,6 +14,7 @@ from itertools import islice, product
 import re
 
 from .functional_inventory import CharacteristicGroup
+from .large_ring_bonds import with_phane_bonds
 from .prefix_only_groups import hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
 from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site
 from .shape_stereochemistry import has_shape
@@ -955,6 +956,7 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False, onium_gro
     large = mol.GetNumAtoms() > _MAX_ATOMS
     if not components or large and len(components) < 4:
         return ''
+    mol = with_phane_bonds(mol, components)
     if accept is in_scope and has_shape(mol):
         accept = None
     if accept is in_scope and not _worth(mol, components):
@@ -979,7 +981,7 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False, onium_gro
     first = min(row[0] for row in counted)
     winners = [row for row in counted if row[0] == first]
     count = -first[0]
-    if large and winners[0][2] != 'linear-phane':
+    if large and winners[0][2] not in {'phane', 'linear-phane'}:
         return ''
     if winners[0][2] == 'linear-phane':
         if not groups and not ionic and _saturated_carbocycles(mol, winners[0][1].atoms & ring_atoms):
@@ -1287,9 +1289,12 @@ def ring_parent_decision(mol, Chem, accept=in_scope, *, last_resort=False):
     """The method record of `ring_parent_name`, or None."""
     if mol.NeedsUpdatePropertyCache() or not mol.GetRingInfo().NumRings():
         return None
+    from .phane_ring_ions import linear_phane_cation
+
     ionic = marked_ring_ions(mol)
-    name = ring_parent_name(ionic, Chem, None) if ionic is not None else ring_parent_name(
-        mol, Chem, accept, last_resort=last_resort)
+    name = linear_phane_cation(mol, Chem) or (
+        ring_parent_name(ionic, Chem, None) if ionic is not None else ring_parent_name(
+            mol, Chem, accept, last_resort=last_resort))
     if not name and last_resort and ionic is None:
         name = _ester_on_polycycle(mol, Chem)
     if not name:

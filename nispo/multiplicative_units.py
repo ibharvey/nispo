@@ -17,7 +17,7 @@ from .branch_rules import collect_subtree
 from .constants import MULT, ROOTS
 from .formatting import COMPLEX_MULT, enclose_name_unit, format_prefixes
 from .modified_acid_names import _enclosed_end, _nitro_only, _unmodelled, order, split_prefixes
-from .multiplicative_configuration import Linker, configured_fragment, joined_front, labels_of, split_front
+from .multiplicative_configuration import Labels, Linker, configured_fragment, joined_front, split_front
 from .naming_methods import MethodDecision
 from .output_typography import inside_naming
 
@@ -1164,12 +1164,12 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
     between = {i for (a, _c), (b, _d) in combinations(joints, 2) for i in Chem.GetShortestPath(mol, a, b)}
     hetero = [i for i in linker & between if mol.GetAtomWithIdx(i).GetAtomicNum() not in {1, 6, *_HALOGENS}
               and not mol.GetAtomWithIdx(i).IsInRing()]
-    if len(hetero) >= 4 and not any(joints[0][0] in s for s in systems):
-        return None  # P-51.4: a replacement chain is formed instead
     from .linear_phane_links import held_by_a_phane, phane_bridge
     # The nitrogen atom of an amine suffix is no node of a phane.
     phane = len(systems) >= 4 and _phane_chain(
         mol, Chem, systems, frozenset(g.center for g in inventory.principal if g.kind == 'amine'))
+    if not phane and len(hetero) >= 4 and not any(joints[0][0] in s for s in systems):
+        return None  # P-51.4: a replacement chain is formed instead
     if phane and not held_by_a_phane(mol, systems, inventory, linker):
         return None
     record = None
@@ -1179,7 +1179,7 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
                         {pair: d for pair, d in labels[1].items() if not any(pair <= atoms for atoms in units)})
     token = _LINKER.set(record)
     try:
-        bridge = phane_bridge(mol, Chem, joints) if phane else _linker_name(
+        bridge = phane_bridge(mol, Chem, joints, labels, record) if phane else _linker_name(
             mol, Chem, joints, linker, _paired(mol, Chem, linker, systems) if inventory.principal else systems,
             bool(inventory.principal))
     finally:
@@ -1253,7 +1253,7 @@ def multiplicative_decision(mol, Chem):
     labels = None
     if any(int(a.GetChiralTag()) for a in mol.GetAtoms()) or any(int(b.GetStereo()) > 1 for b in mol.GetBonds()):
         # Fast mode keeps the readable cis/trans form of its own writers.
-        labels = labels_of(mol, Chem) if inside_naming() else None
+        labels = Labels.of(mol, Chem) if inside_naming() else None
         if labels is None:
             return None
         mol = Chem.Mol(mol)

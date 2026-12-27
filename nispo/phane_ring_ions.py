@@ -1,0 +1,85 @@
+"""Cations of ring atoms in unbranched phanes (P-52.2.5.1 (2), P-73.1.2, P-73.3.1).
+
+A phane is a parent hydride (P-26.1.6). A cationic ring atom of one of its amplificants takes the
+suffix 'ium' for an added hydron, or 'ylium' on the hydride of the next bonding number.
+"""
+from __future__ import annotations
+
+from .prefix_only_groups import nitro_charge
+from .ring_units import HETERO, RING_ION, RING_ONIUM
+
+
+def _cationic_rings(mol):
+    """{atom: mark} of the ring cations when no other atom has a charge, else {}."""
+    info, marks = mol.GetRingInfo(), {}
+    for atom in mol.GetAtoms():
+        charge = atom.GetFormalCharge()
+        if not charge or nitro_charge(atom):
+            continue
+        number = atom.GetAtomicNum()
+        if charge != 1 or number not in HETERO or not info.NumAtomRings(atom.GetIdx()) or atom.GetNumRadicalElectrons():
+            return {}
+        # One more skeletal bond than in the neutral ring calls for 'ylium' (P-73.3.1).
+        inside = sum(bond.GetBondTypeAsDouble() for bond in atom.GetBonds() if info.NumBondRings(bond.GetIdx()))
+        marks[atom.GetIdx()] = RING_ION if inside > HETERO[number][1] else RING_ONIUM
+    return marks
+
+
+def linear_phane_cation(mol, Chem):
+    """The name of a ring cation whose senior parent is an unbranched phane, or ''."""
+    if mol.GetRingInfo().NumRings() < 4:
+        return ''
+    marks = _cationic_rings(mol)
+    if not marks or len(set(marks.values())) > 1 or len(Chem.GetMolFrags(mol)) != 1:
+        return ''
+    from .phane_frames import linear_phanes, narrowed_frames, phane_frames
+    from .ring_frames import ranked_name
+    from .ring_parents import _saturated_carbocycles, ring_components
+
+    components = [atoms for atoms, _ in ring_components(mol)]
+    if len(components) < 4:
+        return ''
+    rows = []
+    for ions in _forms(mol, marks):
+        copy = Chem.RWMol(mol)
+        for i, mark in marks.items():
+            copy.GetAtomWithIdx(i).SetFormalCharge(0)
+        for i, mark in ions.items():
+            copy.GetAtomWithIdx(i).SetFormalCharge(1)
+            copy.GetAtomWithIdx(i).SetBoolProp(mark, True)
+        copy = copy.GetMol()
+        copy.UpdatePropertyCache(strict=False)
+        # P-41, P-44.1.1: the phane holds all the cationic centres.
+        phanes = linear_phanes(copy, components, lambda atoms, ions=ions: len(ions.keys() & atoms))
+        if not phanes or any(not ions.keys() <= phane.skeleton.atoms for phane in phanes) or _saturated_carbocycles(
+                mol, phanes[0].skeleton.atoms & frozenset().union(*components)):
+            return ''
+        for phane in phanes:
+            def ranked(frames, copy=copy, phane=phane):
+                return ranked_name(copy, Chem, phane.skeleton, frames)
+
+            frames = phane_frames(phane) or narrowed_frames(phane, ranked)
+            if not frames:
+                return ''
+            rows.append((min(frame.fixed for frame in frames), ranked, frames))
+    lowest = min(row[0] for row in rows)
+    names = [ranked(frames) for fixed, ranked, frames in rows if fixed == lowest]
+    if not all(name for _, name in names):
+        return ''
+    return min(names, key=lambda row: (row[0], len(row[1]), row[1]))[1]
+
+
+def _forms(mol, marks):
+    """The Kekule forms that place 'ium' on either nitrogen atom of an azolium N-C-N unit."""
+    forms = [marks]
+    for i, mark in marks.items():
+        atom = mol.GetAtomWithIdx(i)
+        if mark != RING_ONIUM or atom.GetAtomicNum() != 7 or not atom.GetIsAromatic():
+            continue
+        for middle in atom.GetNeighbors():
+            for other in middle.GetNeighbors() if middle.GetIsAromatic() and middle.GetAtomicNum() == 6 else ():
+                k = other.GetIdx()
+                if (k != i and other.GetAtomicNum() == 7 and other.GetIsAromatic() and not other.GetFormalCharge()
+                        and other.GetDegree() + other.GetTotalNumHs() == 3 and len(forms) < 8):
+                    forms += [{**{j: m for j, m in form.items() if j != i}, k: mark} for form in forms if k not in form]
+    return forms

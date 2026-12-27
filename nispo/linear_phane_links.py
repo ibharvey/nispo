@@ -15,15 +15,20 @@ def held_by_a_phane(mol, systems, inventory, linker):
     return all(suffix_site(mol, group, linker) is None for group in inventory.principal)
 
 
-def phane_bridge(mol, Chem, joints):
+def phane_bridge(mol, Chem, joints, labels=None, record=None):
     """The multivalent phane as in ...phane-1^4,7^4-diyl, or ''.
 
     It has the locants that suffixes in the place of the units have, so it is read from that sulfonic acid.
+    With `labels` the labels of the linker, in its `record`, are in front.
     """
     from .analogue_configuration import mark_origins, with_original_descriptors
     from .branch_rules import collect_subtree
     from .ring_parents import ring_parent_name
 
+    source = getattr(labels, 'source', None)
+    if record is not None and source is None:
+        return ''
+    mol = mol if record is None else source
     copy, removed = Chem.RWMol(mol), set()
     mark_origins(copy)
     for root, connector in joints:
@@ -44,4 +49,11 @@ def phane_bridge(mol, Chem, joints):
         return ''
     many = MULT.get(len(joints), '?')
     match = re.fullmatch(rf'(.*phan(?:e|.*[ey]ne)-[0-9^,]+)-{many}sulfonic acid', ring_parent_name(acid, Chem))
-    return f'{match[1]}-{many}yl' if match else ''
+    if match is None:
+        return ''
+    if record is not None:
+        wanted = sorted([*record.atoms.values(), *record.bonds.values()])
+        if sorted(re.findall(r'(?<=\d)[RSEZrs](?=[,)])', match[1])) != wanted:
+            return ''
+        record.cited |= set(record.atoms) | set(record.bonds)
+    return f'{match[1]}-{many}yl'

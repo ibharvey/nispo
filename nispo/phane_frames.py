@@ -14,11 +14,13 @@ from itertools import product
 
 from .constants import MULT
 from .number_terms import basic_number_term
+from .phane_fused_units import enough_free_units
 from .ring_frames import Frame, Skeleton, hydrogen_states, locant_key
 from .ring_units import CoreGraph, HETERO, ORDER, core_graph, keeps_ring_pi, nonstandard, ring_unit
 from .spiro_frames import _monocyclic, component_text
 
 _MAX_FRAMES = 6000
+_MAX_LARGE = 6
 # P-26.2.3.2: 'dioxana' would be read as an amplificant from dioxane, so oxane takes 'bis'.
 _ONE_HETEROATOM = re.compile(r'(?:ox|thi|selen|tellur|az)(?:ir|et|ol|an|in|ep|oc|on|ec)')
 
@@ -194,7 +196,7 @@ def cyclic_phanes(mol, atoms):
         return None
     rings = sorted(_basis(core), key=len)
     found = []
-    for large in (1, 2):
+    for large in range(1, min(len(rings) - 1, _MAX_LARGE + 1)):
         kept, big = rings[:-large], rings[-large:]
         if len(kept) < 2 or len(big[0]) < 9:
             continue
@@ -210,17 +212,11 @@ def cyclic_phanes(mol, atoms):
         bonds = sum(map(len, near.values())) // 2
         if bonds - len(near) + 1 != large or any(len(row) < 2 for row in near.values()):
             continue
-        # A mancude unit held through neighbouring atoms belongs to a fused system.
-        settled = True
-        for k, group in enumerate(groups):
-            held = sorted(set(near['u', k].values()))
-            if len(held) != len(near['u', k]) or any(
-                    mol.GetBondBetweenAtoms(a, b) is not None for a in held for b in held if a < b):
-                settled = False
-        if not settled:
+        # A unit held twice at one atom is a spiro ring.
+        if any(len(set(near['u', k].values())) != len(near['u', k]) for k in range(len(groups))):
             continue
         phane = _phane(mol, near, groups, True, large)
-        if phane is not None and any(unit.mancude for unit, _ in phane.units):
+        if phane is not None and enough_free_units(phane):
             found.append(phane)
     # Most amplificants, then most mancude ones, then the simpler skeleton.
     return min(found, default=None, key=lambda phane: (

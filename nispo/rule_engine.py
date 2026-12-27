@@ -467,7 +467,10 @@ class NamingEngine:
         with outermost_name() as outermost:
             if outermost:
                 mol = with_shape(without_implied_nitrogen_marks(mol, self._Chem), self._Chem)
+            source = self._Chem.Mol(mol) if outermost else mol
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry))
+            if outermost:
+                name = self._equal_units(source, name)
         if outermost and not name:
             return self._annotated_component_name(mol)
         name = locanted_fused_component_presentation(mol, name)
@@ -492,6 +495,8 @@ class NamingEngine:
                 mol = with_shape(without_implied_nitrogen_marks(mol, self._Chem), self._Chem)
             source = self._Chem.Mol(mol)
             name = self._present(mol, self._name_or_general(mol, telemetry=telemetry, result_state=state))
+            if outermost:
+                name = self._equal_units(source, name, state)
         name = locanted_fused_component_presentation(mol, name)
         primed = primed_ring_assembly_presentation(name)
         if primed != name:
@@ -511,6 +516,20 @@ class NamingEngine:
             name = self._annotated_component_name(source)
         _retain_unproved_stereochemistry(state, source, self._Chem, name)
         return state.result(name)
+
+    def _equal_units(self, mol, name, result_state=None):
+        """P-45.1.1: the multiplicative name of equal senior parents beside further groups of their class."""
+        from .equal_units_beside_others import equal_units_name
+        try:
+            new = equal_units_name(mol, self._Chem, name)
+        except _CONSTRUCTION_ERRORS:
+            return name
+        if not new:
+            return name
+        _record_general_construction(
+            result_state, 'general:equal-senior-parents', 'multiplicative', 'P-45.1.1/P-51.3.1',
+            'Equal senior parents are multiplied and the other groups of the class are prefixes of their link.')
+        return self._present(mol, new)
 
     def name_mapped_result(self, mol):
         """Opt-in partial mapping from the committed route, for typed joins."""
