@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from .configuration_census import configuration_cited
 from .formatting import format_prefixes
 from .modified_acid_names import arm_text, order, split_prefixes
 from .naming_methods import MethodDecision
@@ -79,10 +80,11 @@ def _suffix(stem, infixes, kind):
     return text
 
 
+@configuration_cited
 def sulfonic_derivative_decision(mol, Chem):
     if (mol.GetNumHeavyAtoms() > 60 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
-            or any(a.GetFormalCharge() or a.GetIsotope() or a.GetNumRadicalElectrons() or int(a.GetChiralTag())
-                   for a in mol.GetAtoms()) or any(int(b.GetStereo()) > 1 for b in mol.GetBonds())):
+            or any(a.GetFormalCharge() or a.GetIsotope() or a.GetNumRadicalElectrons()
+                   for a in mol.GetAtoms())):
         return None
     centers = []
     for atom in mol.GetAtoms():

@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from .bluebook_ionic_acid_methods import _out, _plain
+from .configuration_census import configuration_cited
 from .constants import MULT
 from .formatting import _is_composite_substituent_name, enclose_name_unit
 from .heteroatom_hydrides import ACID, SULFINIC, _ALLOWED, _all_groups, _order
@@ -20,8 +21,9 @@ RULE = 'P-65.6.3.3'
 _LINKS = {8: 'O', 16: 'S', 34: 'Se'}
 
 
+@configuration_cited
 def ester_decision(mol, Chem):
-    if not _plain(mol, Chem, _ALLOWED):
+    if not _plain(mol, Chem, _ALLOWED, configured=True):
         return None
     links = _ester_links(mol)
     if not links:
@@ -99,14 +101,19 @@ def _free_acid(mol):
 
 def _acid_name(mol, Chem, atoms, chalcogens):
     from .centre_operations import _engine_name
+    from .analogue_configuration import mark_origins, with_original_descriptors
     keep = atoms | chalcogens
     part = Chem.RWMol(mol)
+    mark_origins(part)
     for i in chalcogens:
         part.GetAtomWithIdx(i).SetNoImplicit(False)
     for i in sorted((a.GetIdx() for a in mol.GetAtoms() if a.GetIdx() not in keep), reverse=True):
         part.RemoveAtom(i)
     unit = part.GetMol()
     if Chem.SanitizeMol(unit, catchErrors=True):
+        raise Declined
+    unit = with_original_descriptors(mol, unit, Chem)
+    if unit is None:
         raise Declined
     name = _engine_name(unit)
     match = re.fullmatch(r'(.*)ic (?:([A-Z][a-z]?)-)?acid', name)

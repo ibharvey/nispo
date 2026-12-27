@@ -17,8 +17,10 @@ import re
 from dataclasses import dataclass
 from itertools import combinations
 
+from .analogue_configuration import mark_origins, with_original_descriptors
 from .branch_rules import collect_subtree
 from .component_mapping import mapped_general_branch
+from .configuration_census import cites_configuration, configured
 from .constants import MULT
 from .formatting import (COMPLEX_MULT, _is_composite_substituent_name, enclose_name_unit,
                          format_prefixes, multiply_component, prefix_alphabetization_key)
@@ -315,6 +317,7 @@ def _multivalent_prefix(mol, Chem, cuts):
 
     carbons = {carbon for _, carbon in cuts}
     copy, removed = Chem.RWMol(mol), set()
+    mark_origins(copy)
     for link, carbon in cuts:
         branch = collect_subtree(mol, link, carbon)
         if carbons & set(branch):
@@ -328,6 +331,9 @@ def _multivalent_prefix(mol, Chem, cuts):
         copy.RemoveAtom(idx)
     unit = copy.GetMol()
     if Chem.SanitizeMol(unit, catchErrors=True):
+        return ''
+    unit = with_original_descriptors(mol, unit, Chem)
+    if unit is None:
         return ''
     name, count = _engine_name(unit), len(cuts)
     ending = MULT.get(count, '') + 'sulfonic acid'
@@ -350,9 +356,7 @@ def _multiplied_name(mol, Chem, sites):
     """One senior acid present several times on the same carbon unit."""
     first = sites[0]
     if (any((s.acid, s.ester, s.hydroxyls) != (first.acid, first.ester, first.hydroxyls)
-            or len(s.organyls) + len(s.substituents) != 1 for s in sites)
-            or any(a.GetChiralTag() for a in mol.GetAtoms())
-            or any(int(b.GetStereo()) > 1 for b in mol.GetBonds())):
+            or len(s.organyls) + len(s.substituents) != 1 for s in sites)):
         return ''
     cuts = [(s.organyls or s.substituents)[0] for s in sites]
     # P-44.1.1: the joining unit carries as many of the acids as one parent
@@ -440,7 +444,7 @@ def acid_class_decision(mol, Chem):
         return None  # multiplied substituted acids already have a full writer
     name = (_single_name(mol, Chem, senior[0]) if len(senior) == 1
             else _multiplied_name(mol, Chem, senior))
-    if not name:
+    if not name or len(senior) > 1 and configured(mol) and not cites_configuration(mol, Chem, name):
         return None
     heavy = frozenset(a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1)
     return MethodDecision(name, 'functional-class' if ' acid' not in name else 'substitutive',

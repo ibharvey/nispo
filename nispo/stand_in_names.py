@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from .configuration_census import cites_configuration, configured
 from .modified_acid_names import split_prefixes
 from .naming_methods import MethodDecision
 
@@ -246,18 +247,14 @@ _ROUTES = (
 def stand_in_decision(mol, Chem, numbers):
     routes = [row for row in _ROUTES if row[0](numbers)]
     if (not routes or mol.GetNumHeavyAtoms() > 70 or mol.GetStereoGroups()
-            or any(a.GetNumRadicalElectrons() or a.GetIsotope() or int(a.GetChiralTag()) for a in mol.GetAtoms())
+            or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())
             or len(Chem.GetMolFrags(mol)) != 1):
         return None
-    if any(int(b.GetStereo()) > 1 for b in mol.GetBonds()):
-        # A halogen and a hydroxy group both rank above the lone pair of the imine.
-        routes = [] if any(a.GetFormalCharge() for a in mol.GetAtoms()) else [
-            row for row in routes if row[1] is _halogen_imine]
     if any(a.GetFormalCharge() for a in mol.GetAtoms()):
         routes = [row for row in routes if row[1] in (_pseudohalide, _halogen_imine)]
     for _gate, route, rule in routes:
         name = route(mol, Chem, numbers)
-        if name:
+        if name and (not configured(mol) or cites_configuration(mol, Chem, name)):
             heavy = frozenset(a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1)
             return MethodDecision(name, 'substitutive', frozenset(), heavy, rule,
                                   component_roles=(('source-functional-graph', heavy, ()),))

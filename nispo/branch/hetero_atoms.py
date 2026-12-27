@@ -170,7 +170,10 @@ def _oxygen_prefix(mol, idx: int, parent_idx: int) -> str:
                 return phosphorus
             phosphorus = _phosphorus_prefix(mol, heavy[0], idx)
             if phosphorus:
-                return phosphorus + "oxy"
+                # P-16.5.1.3: a compound prefix is enclosed in front of oxy.
+                from ..formatting import enclose_name_unit
+                compound = phosphorus[:1] in "([" and phosphorus.endswith("yl")
+                return (enclose_name_unit(phosphorus) if compound else phosphorus) + "oxy"
         chalcogen_acid = _chalcogen_acid_prefix(mol, heavy[0], idx)
         if chalcogen_acid:
             return chalcogen_acid + "oxy"

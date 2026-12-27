@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+from .configuration_census import configuration_cited
 from .formatting import _is_composite_substituent_name, enclose_name_unit, format_prefixes, prefix_alphabetization_key
 from .modified_acid_names import _others, arm_text, order, split_prefixes
 from .naming_methods import MethodDecision
@@ -53,10 +54,10 @@ def _run(texts):
     return ''.join(parts)
 
 
+@configuration_cited
 def amine_oxide_decision(mol, Chem):
     if (mol.GetNumHeavyAtoms() > 80 or len(Chem.GetMolFrags(mol)) != 1 or mol.GetStereoGroups()
-            or any(int(a.GetChiralTag()) or a.GetIsotope() or a.GetNumRadicalElectrons() for a in mol.GetAtoms())
-            or any(int(b.GetStereo()) > 1 for b in mol.GetBonds())):
+            or any(a.GetIsotope() or a.GetNumRadicalElectrons() for a in mol.GetAtoms())):
         return None
     oxides = {a.GetIdx(): o for a in mol.GetAtoms() for o in (_oxide(mol, a),) if o is not None}
     if not oxides:

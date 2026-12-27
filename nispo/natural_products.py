@@ -214,6 +214,14 @@ def mapped_steroid_yl(mol, Chem, root, host, scope):
             or mol.GetStereoGroups()):
         return "", frozenset()
     from .mapped_ring_parents import ring_systems
+    from .output_typography import inside_naming
+    if inside_naming():
+        # P-52.2.4 and P-91.3: the fusion name, as for a steroid that is the parent.
+        from .ring_parents import ring_branch_prefix
+        name, owned = ring_branch_prefix(mol, Chem, root, host, None)
+        if name and owned == scope:
+            _record_steroid_rings(mol, Chem, root, host, name, scope)
+            return name, scope
 
     ring = next((core for core in ring_systems(mol) if root in core), frozenset())
     if (len(ring) != 17 or host in ring or not ring <= scope
@@ -231,8 +239,7 @@ def mapped_steroid_yl(mol, Chem, root, host, scope):
            for b in mol.GetBonds()):
         return "", frozenset()
     from .branch_rules import collect_subtree
-    from .component_mapping import (MappedComponent, decorate_component, mapped_general_branch,
-                                    _record_branch_ring_atoms)
+    from .component_mapping import (MappedComponent, decorate_component, mapped_general_branch)
     from .formatting import attach_suffix
     from .template_match_utils import match_has_extra_core_bonds
 
@@ -299,9 +306,14 @@ def mapped_steroid_yl(mol, Chem, root, host, scope):
     if len(options) != 1:
         return "", frozenset()
     name = options.pop()
+    _record_steroid_rings(mol, Chem, root, host, name, scope)
+    return name, scope
+
+
+def _record_steroid_rings(mol, Chem, root, host, name, scope):
+    from .component_mapping import _record_branch_ring_atoms
     _record_branch_ring_atoms(mol, Chem, root, host, name, scope,
                               (i for i in scope if mol.GetAtomWithIdx(i).IsInRing()))
-    return name, scope
 
 
 def _mapped_steroid_ring_branch(mol, Chem, root, host, scope):

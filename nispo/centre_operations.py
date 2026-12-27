@@ -1086,6 +1086,10 @@ def centre_operation_name(mol, Chem):
         return None
     if _configured(mol):
         return _configured_ion(mol, Chem)
+    return _unconfigured_name(mol, Chem)
+
+
+def _unconfigured_name(mol, Chem):
     if any(a.GetFormalCharge() for a in mol.GetAtoms()):
         if all(a.GetFormalCharge() <= 0 for a in mol.GetAtoms()):
             found = _anion(mol, Chem)
@@ -1110,10 +1114,21 @@ def _configured_ion(mol, Chem):
         return None
     cumulative = _cumulative(flat, Chem)
     if cumulative is None:
-        return _configured_zwitterion(mol, Chem, plain)
-    if cumulative.name != plain.name:
+        found = _configured_zwitterion(mol, Chem, plain)
+    else:
+        found = _cumulative(mol, Chem) if cumulative.name == plain.name else None
+    if found is not None:
+        return found
+    # The other operations name related neutral structures. Their result counts
+    # when it is the name of the constitution with every descriptor added.
+    from .configuration_census import cites_configuration
+    from .configured_parent_choice import without_configuration
+    from .ylidene_configuration import _bare_enclosures
+    found = _unconfigured_name(mol, Chem)
+    if (found is None or not cites_configuration(mol, Chem, found.name)
+            or _bare_enclosures(without_configuration(found.name)) != _bare_enclosures(plain.name)):
         return None
-    return _cumulative(mol, Chem)
+    return found
 
 
 _DESCRIPTORS = re.compile(r'\((?:\d+[a-z]?(?:\^\d+)?\'*[RSEZrs],?)+\)-?')

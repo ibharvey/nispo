@@ -868,6 +868,11 @@ def _indexed_bond_stereochemistry(mol, Chem) -> list[tuple[int, int, str]]:
             continue
         descriptor = terminal_haloalkene_descriptor(mol, Chem, bond, descriptor)
         records.append((bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), descriptor))
+    from .output_typography import inside_naming
+    if records and inside_naming():
+        # The older ranks of the bond record can differ from P-92 in conjugated rings.
+        modern = {frozenset((a, b)): label for a, b, label in assigned_bond_stereochemistry(mol, Chem)}
+        records = [(a, b, modern.get(frozenset((a, b)), label)) for a, b, label in records]
     if has_shape(mol):
         shaped = shape_bonds(mol, Chem)
         read = {frozenset(row[:2]) for row in shaped}

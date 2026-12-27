@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from .bluebook_ionic_acid_methods import _out, _plain
 from .branch_rules import collect_subtree
 from .constants import MULT
+from .configuration_census import configuration_cited
 from .formatting import format_prefixes, prefix_alphabetization_key
 from .heteroatom_prefixes import branch_prefix, is_nitro
 
@@ -574,12 +575,13 @@ def _spell(mol, Chem, path, locants, word, enes, groups):
              [_locant_key(p[0]) for p in first], text + name), text + name)
 
 
+@configuration_cited
 def hydride_decision(mol, Chem):
     """P-44.1.2: a hydride without suffixes that is senior to every ring and
     carbon chain. It covers one centre, a diazene and an unbranched borane."""
     from .acyclic_parent_scope import may_hold_replacement_chain
 
-    if (not _plain(mol, Chem, _ALLOWED) or _all_groups(mol) or _carbonyls(mol, ())
+    if (not _plain(mol, Chem, _ALLOWED, configured=True) or _all_groups(mol) or _carbonyls(mol, ())
             or may_hold_replacement_chain(mol)):
         return None
     centres = {}
@@ -645,6 +647,10 @@ def hydride_decision(mol, Chem):
     text = format_prefixes(prefixes, omit_locants=omit, separate_unlocanted=omit,
                            hierarchical_enclosures=True) if prefixes else ''
     joint = '-' if text and parent.startswith('lambda') else ''
+    if senior == 7 and int(mol.GetBondBetweenAtoms(*path).GetStereo()) > 1:
+        from .stereochemistry import assigned_bond_stereochemistry
+        text = ''.join(f'({label})-' for a, b, label in assigned_bond_stereochemistry(mol, Chem)
+                       if {a, b} == set(path)) + text
     return _out(mol, text + joint + parent, path[:1], 'P-44.1.2/P-68')
 
 

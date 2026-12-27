@@ -506,7 +506,7 @@ _TRIVIAL_FUSED_ARM = re.compile(
     r"(?:(?:iso)?flavon|anthraquinon|(?:^|[^H]-|[])}a-z])(?:fluoren|thioxanthen|xanthen))-[0-9]+-yl(?:idene)?$")
 _TRIVIAL_BRIDGED_ARM = re.compile(r"(?:quinuclidin|norborn(?:an|en))(?:-|\(|yl)[^a-z]*yl(?:idene)?$")
 _VON_BAEYER_OR_TRIVIAL = re.compile(
-    r"cyclo\[\d|decalin|tetralin|indan|\((?=[a-z]*(?:azano|sulfano|selano|tellano))[a-z]+ano\)")
+    r"cyclo\[\d|androstan|cholestan|estran|gonan|decalin|tetralin|indan|\((?=[a-z]*(?:azano|sulfano|selano|tellano))[a-z]+ano\)")
 
 
 def _generic_polycyclic_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:

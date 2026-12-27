@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from .configuration_census import configuration_cited
 from .constants import MULT
 from .formatting import format_prefixes
 from .modified_acid_names import arm_text
@@ -41,10 +42,11 @@ def _bare(mol, Chem, atoms):
     return bare, sources
 
 
+@configuration_cited
 def assembly_suffix_decision(mol, Chem):
     if (mol.GetNumHeavyAtoms() > 70 or len(Chem.GetMolFrags(mol)) != 1 or mol.GetStereoGroups()
-            or any(a.GetFormalCharge() or a.GetIsotope() or a.GetNumRadicalElectrons() or int(a.GetChiralTag())
-                   for a in mol.GetAtoms()) or any(int(b.GetStereo()) > 1 for b in mol.GetBonds())):
+            or any(a.GetFormalCharge() or a.GetIsotope() or a.GetNumRadicalElectrons()
+                   for a in mol.GetAtoms())):
         return None
     joints = [b for b in mol.GetBonds() if not b.IsInRing() and b.GetBeginAtom().GetIsAromatic()
               and b.GetEndAtom().GetIsAromatic()]

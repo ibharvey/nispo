@@ -727,13 +727,13 @@ def _halide(number, centre, word, lower, prefix, replaced):
 
 
 def _plain(mol):
-    """No annotation but configured carbon atoms and C=C bonds, which the branches cite."""
+    """No annotation but configured carbon atoms and double bonds, which the branches cite."""
     return (mol.GetNumHeavyAtoms() <= 80 and not mol.GetStereoGroups()
             and not any(a.GetIsotope() or a.GetNumRadicalElectrons()
                         or int(a.GetChiralTag()) and a.GetAtomicNum() != 6
                         or a.HasQuery() for a in mol.GetAtoms())
-            and not any(int(b.GetStereo()) > 1 and not b.GetBeginAtom().GetAtomicNum()
-                        == b.GetEndAtom().GetAtomicNum() == 6 for b in mol.GetBonds()))
+            and not any(int(b.GetStereo()) > 1 and not {
+                            b.GetBeginAtom().GetAtomicNum(), b.GetEndAtom().GetAtomicNum()} <= {6, 7} for b in mol.GetBonds()))
 
 
 def _cites_configuration(mol, Chem, name):

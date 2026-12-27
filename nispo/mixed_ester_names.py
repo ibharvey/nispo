@@ -67,8 +67,8 @@ def group_locants(mol, Chem, atoms, oxygens):
     return found
 
 
-def _configured_elsewhere(mol, Chem, atoms):
-    """A stereogenic unit of the acid that exists only by its unlike ester groups."""
+def _configured_by_esters(mol, Chem, atoms):
+    """[(atom, label)] of the acid centres that exist only by the unlike ester groups, or None."""
     from .stereochemistry import assigned_atom_stereochemistry
     unit = Chem.RWMol(mol)
     mark_origins(unit)
@@ -76,11 +76,40 @@ def _configured_elsewhere(mol, Chem, atoms):
         unit.RemoveAtom(i)
     part = unit.GetMol()
     if Chem.SanitizeMol(part, catchErrors=True):
-        return True
+        return None
     Chem.AssignStereochemistry(part, cleanIt=True, force=True)
     kept = {a.GetIntProp(_ORIGIN) for a in part.GetAtoms() if int(a.GetChiralTag())}
-    return any(i in atoms and i not in kept
-               for i, _ in assigned_atom_stereochemistry(mol, Chem, include_pseudo=True))
+    return [(i, label) for i, label in assigned_atom_stereochemistry(mol, Chem, include_pseudo=True)
+            if i in atoms and i not in kept]
+
+
+def _with_centres(unit, name, centres):
+    """``name`` with the descriptors of centres that ``unit`` does not have as such (P-91.3).
+
+    The locant is that of a carbon-13 label. A centre with an equivalent atom
+    would need a choice between two locants, so it is declined.
+    """
+    from rdkit import Chem
+
+    from .centre_operations import _engine_name
+    from .multiplicative_configuration import split_front, _locant_order
+    ranks = list(Chem.CanonicalRankAtoms(unit, breakTies=False))
+    index = {a.GetIntProp(_ORIGIN): a.GetIdx() for a in unit.GetAtoms()}
+    plain, rows = _engine_name(unit), []
+    for origin, label in centres:
+        at = index[origin]
+        if ranks.count(ranks[at]) != 1 or unit.GetAtomWithIdx(at).GetAtomicNum() != 6:
+            return ''
+        labelled = Chem.Mol(unit)
+        labelled.GetAtomWithIdx(at).SetIsotope(13)
+        marked = _engine_name(labelled)
+        found = _LABEL.findall(marked)
+        if len(found) != 1 or _LABEL.sub('', marked).replace('--', '-') != plain:
+            return ''
+        rows.append((found[0], label))
+    front, rest = split_front(name)
+    rows = sorted([*front, *rows], key=lambda row: _locant_order(row[0]))
+    return f'({",".join(loc + label for loc, label in rows)})-{rest}' if rows else name
 
 
 def mixed_ring_ester_decision(mol, Chem):
@@ -116,7 +145,8 @@ def mixed_ring_ester_decision(mol, Chem):
     if not texts or len(set(texts)) < 2:
         return None
     atoms = set(parts[owner[sites[0].acyl]]) - {s.oxygen for s in sites}
-    if _configured_elsewhere(mol, Chem, atoms):
+    centres = _configured_by_esters(mol, Chem, atoms)
+    if centres is None:
         return None
     locants = group_locants(mol, Chem, atoms, [s.oxygen for s in sites])
     if locants is None:
@@ -131,6 +161,8 @@ def mixed_ring_ester_decision(mol, Chem):
         return None
     unit = with_original_descriptors(mol, unit, Chem)
     anion = _anion(_engine_name(unit)) if unit is not None else ''
+    if anion and centres:
+        anion = _with_centres(unit, anion, centres)
     if not anion or ' ' in anion:
         return None
     try:

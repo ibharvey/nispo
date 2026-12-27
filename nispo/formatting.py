@@ -134,6 +134,12 @@ def alkyl_to_alkoxy(name: str) -> str:
     name=preferred_component(name)
     if not name:
         return ""
+    configured = re.match(r"\((?:\d+[RSrsEZ],?)+\)-(?=\d)", name)
+    if configured:
+        from .output_typography import inside_naming
+        contracted = alkyl_to_alkoxy(name[configured.end():]) if inside_naming() else ""
+        if re.search(r"(?:meth|eth|prop|but)oxy$", contracted):
+            return configured[0] + contracted  # P-63.2.2.2, with the descriptors of the chain
     isotope = _ISOTOPE_DESCRIPTOR.match(name)
     if isotope and re.fullmatch(r"[a-z]+yl", name[isotope.end():]):
         # Retained methoxy/ethoxy contractions survive isotope substitution;

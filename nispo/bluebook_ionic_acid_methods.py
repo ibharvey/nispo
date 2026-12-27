@@ -9,13 +9,13 @@ from dataclasses import dataclass
 from .naming_methods import MethodDecision
 
 
-def _plain(mol, Chem, allowed, charges=(0,)):
+def _plain(mol, Chem, allowed, charges=(0,), *, configured=False):
     return (mol.GetNumHeavyAtoms() <= 64 and len(Chem.GetMolFrags(mol)) == 1
             and not mol.GetStereoGroups()
             and all(a.GetAtomicNum() in allowed and a.GetFormalCharge() in charges
                     and not (a.GetIsotope() or a.GetNumRadicalElectrons()
-                             or int(a.GetChiralTag()) or a.HasQuery()) for a in mol.GetAtoms())
-            and all(not (int(b.GetStereo()) or int(b.GetBondDir()) or b.HasQuery())
+                             or not configured and int(a.GetChiralTag()) or a.HasQuery()) for a in mol.GetAtoms())
+            and all(not (not configured and (int(b.GetStereo()) or int(b.GetBondDir())) or b.HasQuery())
                     for b in mol.GetBonds()))
 
 

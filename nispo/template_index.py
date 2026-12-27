@@ -7,6 +7,7 @@ from functools import lru_cache
 
 from .graph_model import graph_view, _ring_systems_from_atom_rings
 from .molecule_cache import mol_cache_dict, mol_cache_get, mol_cache_set
+from .stereoparents import is_named_by_fusion
 
 
 _TemplateIndex = tuple[
@@ -119,7 +120,8 @@ def candidate_templates(
                 continue
             candidates.append((_atom_count, template))
     candidates.sort(key=lambda item: item[0], reverse=True)
-    result = tuple(template for _atom_count, template in candidates)
+    result = tuple(template for _atom_count, template in candidates
+                   if not (template.get("stereochemical") and is_named_by_fusion(template)))
     cache[cache_key] = result
     return result
 

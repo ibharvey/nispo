@@ -1,7 +1,7 @@
 """Original-graph ylidene components for C=N substitutive nomenclature."""
 
 
-def carbon_ylidene(mol, Chem, carbon, nitrogen, scope, *, terminal_contraction=False):
+def carbon_ylidene(mol, Chem, carbon, nitrogen, scope, *, terminal_contraction=True):
     """Name the carbon side of one C=N cut and return its skeletal locants.
 
     External geometry belongs to the consumer. The local component keeps
