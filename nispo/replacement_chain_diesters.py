@@ -155,8 +155,9 @@ def _named(mol, Chem, path, acid, ends):
         words = _organyl_words(mol, Chem, order_arms, size)
         if words is None:
             return
-        parent = (join_replacements(groups) + ROOTS[size]
-                  + (f'ane-1,{size}-dioic acid' if acid else f'ane-1,{size}-dioate'))
+        ending = (f"an-{place[ends[0][0]]}-{'oic acid' if acid else 'oate'}" if len(ends) == 1 else
+                  f'ane-1,{size}-dioic acid' if acid else f'ane-1,{size}-dioate')
+        parent = join_replacements(groups) + ROOTS[size] + ending
         mapping = tuple((i, str(place[i])) for i in order)
         text = decorate_component(mol, Chem, MappedComponent(
             parent, mapping, frozenset(path), tuple((str(place[host]), text) for host, text in prefixes),
@@ -183,4 +184,6 @@ def _organyl_words(mol, Chem, arms, size):
 
     if not arms:
         return ''
+    if len(arms) == 1:
+        return ester_organyl_words(mol, Chem, tuple(arms), ('1',)) or None
     return ester_organyl_words(mol, Chem, tuple(arms), ('1', str(size))) or None

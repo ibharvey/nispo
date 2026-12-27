@@ -17,7 +17,7 @@ from rdkit import Chem
 _VALENCE = {"C": 4, "N": 3, "O": 2, "S": 2, "Se": 2, "Te": 2, "P": 3, "As": 3, "Si": 4, "B": 3, "Ge": 4, "Sb": 3, "Sn": 4}
 _TIMES = {"": 1, "di": 2, "tri": 3, "tetra": 4, "bis": 2, "tris": 3, "tetrakis": 4}
 _ALKANO = {"methano": 1, "ethano": 2, "propano": 3, "butano": 4, "pentano": 5, "hexano": 6, "heptano": 7, "octano": 8}
-_ROOTS = {"eth": 2, "prop": 3, "but": 4, "pent": 5, "hex": 6}
+_ROOTS = {"eth": 2, "prop": 3, "but": 4, "pent": 5, "hex": 6, "oct": 8, "non": 9, "dec": 10, "hept": 7}
 _ONE = {"azano": "N", "sulfano": "S", "selano": "Se", "tellano": "Te", "epoxy": "O", "epithio": "S", "episeleno": "Se", "epitelluro": "Te", "epimino": "N", "phosphano": "P",
         "arsano": "As", "silano": "Si", "germano": "Ge", "borano": "B", "stibano": "Sb", "stannano": "Sn"}
 _TWO = {"diazano": "N", "disulfano": "S", "diselano": "Se", "epidioxy": "O", "epidithio": "S", "diazeno": "N", "biimino": "N"}
@@ -169,7 +169,7 @@ def _simple(text, later):
         return ("ring", _RINGS[match[3]], (int(match[1]), int(match[2])), 1, 1), match.end()
     if later and text.startswith("epietheno"):
         return ("chain", "CC", (1,), 1, 1), 9
-    if match := re.match(r"(prop|but|pent|hex)(a)?\[([\d,]+)\](?:di|tri)?eno", text):
+    if match := re.match(r"(prop|but|pent|hex|hept|oct|non|dec)(a)?\[([\d,]+)\](?:di|tri)?eno", text):
         return ("chain", "C" * _ROOTS[match[1]], tuple(map(int, match[3].split(","))), 1, 1), match.end()
     if text.startswith("etheno"):
         return ("chain", "CC", (1,), 1, 1), 6

@@ -30,8 +30,10 @@ def numberings(numbers, edges, faces):
         return ()
     groups = (_three_rings(rim, faces, owners) if len(faces) == 3
               else (straight_row(rim, faces) or _around_heptagon(rim, faces, numbers)
+                    or _roomy(edges, faces, len(numbers))
                     or len(rim) == len(numbers) and _crowded(edges, faces, len(numbers))
-                    or _drawn(edges, faces, len(numbers)) or _roomy(edges, faces, len(numbers)),))
+                    or _drawn(edges, faces, len(numbers))
+                    or _wide_octagon(edges, faces, len(numbers)) or _between_two_indoles(rim, faces),))
     if not groups or not all(groups):
         return ()
     mol = _skeleton(numbers, edges, Chem)
@@ -279,13 +281,14 @@ def _crowded_orders(edges, rings, count):
 def _roomy(edges, faces, count):
     """Orders for a system with atoms of four ring bonds that the permitted ring shapes draw as they are.
 
-    A smaller ring has room between two hexagons, so P-25.3.2.3.2 calls for no distorted ring and
-    the shapes of P-25.3.2.3.1 decide. They count when their row is as long as any could be; the
-    shape of a ring of more than six members must not matter at all.
+    P-25.3.2.3.2 calls for no distorted ring here, and rings that share only such an atom may lie side by
+    side. The shapes of P-25.3.2.3.1 therefore come before the length of the row: in the first example of
+    P-25.3.2.3.2 a row of two rings is right although a distorted ring would permit three. Where they do
+    not suffice, a leaning five-membered ring is the smallest distortion.
     """
     from rdkit import Chem
     from .fused_orientation import fused_orientation_frontier
-    from .fused_system_parents import _skeleton, settled_drawing
+    from .fused_system_parents import _skeleton, equal_rows
 
     degree = Counter(i for edge in edges for i in edge)
     if max(degree.values()) != 4 or max(map(len, faces)) >= _LARGEST_DRAWN or len(faces) > 6:
@@ -294,14 +297,64 @@ def _roomy(edges, faces, count):
     query.UpdatePropertyCache(strict=False)
     drawing = fused_orientation_frontier(
         query, allow_three_face_n_junction=True, allow_multi_face_n_junction=True,
-        allow_larger_system=True, allow_peri_fused=True, allow_shared_carbon_junctions=True)
-    if (not drawing.admitted or not settled_drawing(drawing)
-            or any(variant.startswith(('distorted_', 'free_')) for candidate in drawing.candidates
-                   for _, variant in candidate.face_shapes)
-            or any(candidate.horizontal_row_count != _longest_row(edges, faces) for candidate in drawing.candidates)
-            or max(map(len, faces)) > 6 and not best_possible(drawing, edges, faces)):
+        allow_larger_system=True, allow_peri_fused=True, allow_shared_carbon_junctions=True, parted=True)
+    if not _permitted_shapes(drawing, ('distorted_', 'free_')) or equal_rows(drawing.graph_frontier.ring_faces):
         return ()
     return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
+
+
+def _permitted_shapes(drawing, others=('distorted_', 'free_', 'pentagon_side_')):
+    """Whether the best drawings have only the ring shapes of P-25.3.2.3.1."""
+    return drawing.admitted and not any(
+        variant.startswith(others) for candidate in drawing.candidates
+        for _, variant in candidate.face_shapes)
+
+
+def _wide_octagon(edges, faces, count):
+    """Orders for a system of hexagons and one octagon that the outlines of P-25.3.2.3.1 draw as they are.
+
+    The octagon of that rule is a hexagon with two more horizontal bonds. Between two hexagons it fits
+    on its vertical bonds only, which decides the row before the number of rings in it (P-25.3.2.3.2).
+    """
+    from rdkit import Chem
+    from .fused_orientation import fused_orientation_frontier
+    from .fused_system_parents import _longest_shared_run, _skeleton
+
+    if sorted(map(len, faces)) != [6] * (len(faces) - 1) + [8] or not 4 <= len(faces) <= 6:
+        return ()
+    query = _skeleton((6,) * count, edges, Chem)
+    query.UpdatePropertyCache(strict=False)
+    drawing = fused_orientation_frontier(
+        query, allow_three_face_n_junction=True, allow_multi_face_n_junction=True,
+        allow_larger_system=True, allow_peri_fused=True, stretched_octagon='wide')
+    if not _permitted_shapes(drawing) or _longest_shared_run(drawing.graph_frontier.ring_faces) != 3:
+        return ()
+    return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
+
+
+def _between_two_indoles(rim, faces):
+    """Starting orders for a ring of eight or nine members between two indoles with one benzene ring, or ().
+
+    This is the ring system of K-252a and staurosporine, with a third five-membered ring on the
+    benzene ring. It needs distorted five-membered rings, whose shape P-25.3.2.3.2 leaves open; the
+    drawing with that third ring uppermost is the one behind the published numbering,
+    9,12-epoxy-1H-diindolo[1,2,3-fg:3',2',1'-kl]pyrrolo[3,4-i][1,6]benzodiazocine.
+    """
+    if sorted(map(len, faces)) not in ([5, 5, 5, 6, 6, 6, 8], [5, 5, 5, 6, 6, 6, 9]):
+        return ()
+    near = {face: {other for other in faces if len(face & other) == 2} for face in faces}
+    large = max(faces, key=len)
+    middle = [face for face in near[large] if len(face) == 6]
+    if len(middle) != 1 or len(near[large]) != 3 or len(near[middle[0]]) != 4:
+        return ()
+    middle, = middle
+    pairs = near[large] & near[middle]
+    top, = near[middle] - pairs - {large} if len(pairs) == 2 else (None,)
+    if (top is None or len(top) != 5 or near[top] != {middle} or any(
+            len(face) != 5 or len(near[face]) != 3 or sorted(map(len, near[face])) != [6, 6, len(large)] for face in pairs)):
+        return ()
+    fused = {i for i in rim if sum(i in face for face in faces) > 1}
+    return tuple(_starts(rim, fused, top))
 
 
 def best_possible(drawing, edges, faces):

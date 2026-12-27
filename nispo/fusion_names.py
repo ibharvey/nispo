@@ -565,7 +565,7 @@ def _trees(system, parts, count):
                  tuple(above[i] for i in range(len(parts))), center), near, paths
 
 
-def _whole_units(system, parts, parents, chain=frozenset(), whole=False):
+def _whole_units(system, parts, parents, chain=frozenset(), whole=False, held=False):
     """Components are as large as their names allow (P-25.3.4.1.1, P-25.3.5).
 
     The mirrored chain between two parent components (P-25.3.7.3) keeps a benzo
@@ -573,6 +573,8 @@ def _whole_units(system, parts, parents, chain=frozenset(), whole=False):
     """
     attached = frozenset().union(*(p for p in parts if p not in parents))
     for part in parts:
+        if held and part in parents:
+            continue
         if part in system.owners and any(
                 owner <= (attached if part not in parents else part | attached)
                 and not (whole and _held(system, owner, part, parts))
@@ -593,6 +595,8 @@ def _whole_units(system, parts, parents, chain=frozenset(), whole=False):
                 continue
             if any(p in parents for p in inside) and system.owners[subset]:
                 continue
+        elif held and any(p in parents for p in inside):
+            continue
         elif any(p not in parents and sum(q in parents for q in inside) == 1
                  and _parents_on_benzene(system, p, parents) for p in inside):
             continue
@@ -967,7 +971,7 @@ def _breaks_component(system, parts, parents):
     return False
 
 
-def _constructions(system, bases, whole=False):
+def _constructions(system, bases, whole=False, held=False):
     """Trees for each choice of parent component(s), with their selection key."""
     rows = []
     for base in bases:
@@ -977,7 +981,7 @@ def _constructions(system, bases, whole=False):
                 continue
             tree, near, paths = made
             chain = _chain(tree, near) if tree.center == -2 else None
-            if not _whole_units(system, parts, base, frozenset(parts[i] for i in chain or ()), whole):
+            if not _whole_units(system, parts, base, frozenset(parts[i] for i in chain or ()), whole, held):
                 continue
             depth = max(tree.order)
             named = [system.components[p] for p in parts]
@@ -1026,8 +1030,11 @@ def _multiplicity(tree, near, named):
     return total
 
 
-def _parents(system):
-    """Groups of candidate parent sets, most senior component first."""
+def _parents(system, held=False):
+    """Groups of candidate parent sets, most senior component first.
+
+    With ``held``, only the benzo heterocycles whose benzene ring also belongs to a retained name.
+    """
     by = defaultdict(list)
     for subset, component in system.components.items():
         if component.name.startswith('cyclo') and component.name.endswith('a'):
@@ -1037,8 +1044,11 @@ def _parents(system):
     # P-25.3.5.3: several heteromonocycles precede one benzo heterocycle.
     out = []
     for key, name in ranked:
-        subsets = [subset for subset in by[key, name] if not system.owners.get(subset)]
+        subsets = [subset for subset in by[key, name] if bool(system.owners.get(subset)) == held]
         if not subsets:
+            continue
+        if held:
+            out.append((subsets, 1))
             continue
         benzo = system.components[subsets[0]].benzo
         if benzo:
@@ -1101,7 +1111,10 @@ def _fusion_name(numbers, edges, faces, whole):
     if not _ortho_fused(system) or any(frozenset({f}) not in system.components for f in range(len(faces))):
         return ''
     hetero = whole and set(numbers) != {6}
-    for subsets, least in _parents(system):
+    # P-52.2.4.4.1.2: a benzo heterocycle is one component, which permits names that its rings and
+    # the retained components apart do not. It gives way to any parent with a name (P-25.3.5.4).
+    held = [(*row, True) for row in _parents(system, held=True)] if whole else []
+    for subsets, least, late in [(*row, False) for row in _parents(system)] + held:
         if hetero and all(system.carbocyclic(face) for face in subsets[0]):
             continue  # The parent component holds a heteroatom (P-25.3.1.3).
         bases = []
@@ -1110,7 +1123,7 @@ def _fusion_name(numbers, edges, faces, whole):
                 if count > 1 and any(len(system.region(a) & system.region(b)) > 1 for a, b in combinations(chosen, 2)):
                     continue
                 bases.append(chosen)
-        rows = _constructions(system, bases, whole)
+        rows = _constructions(system, bases, whole, late)
         if not rows:
             continue
         best = min(row[0] for row in rows)

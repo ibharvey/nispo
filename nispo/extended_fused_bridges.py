@@ -25,9 +25,28 @@ def _bridge_atom(atom):
     return sorted(b.GetBondTypeAsDouble() for b in atom.GetBonds()) == [1.0, 2.0]
 
 
+def _unsaturated_word(count, positions):
+    """P-25.4.2.1.1: etheno, prop[1]eno, buta[1,3]dieno; '' for cumulated or unnamed chains."""
+    from .constants import MULT, ROOTS
+
+    if any(b == a + 1 for a, b in zip(positions, positions[1:])) or count not in ROOTS:
+        return ''
+    if count == 2:
+        return 'etheno'
+    if len(positions) == 1:
+        return f'{ROOTS[count]}[{positions[0]}]eno'
+    return f"{ROOTS[count]}a[{','.join(map(str, positions))}]{MULT[len(positions)]}eno" if len(positions) in MULT else ''
+
+
+def _carbon_word(mol, group):
+    """The prefix of a carbon segment, numbered in the direction of the composite name (P-25.4.2.3.2)."""
+    orders = [mol.GetBondBetweenAtoms(a.GetIdx(), b.GetIdx()).GetBondTypeAsDouble() for a, b in zip(group, group[1:])]
+    positions = tuple(k + 1 for k, order in enumerate(orders) if order == 2.0)
+    return _unsaturated_word(len(group), positions) if positions else _bridge_prefix(group)
+
+
 def _bridge_specs(mol, path):
     """Return source-ranked name and orientations of a divalent path."""
-    from .constants import MULT, ROOTS
     records = []
     for ordered in (tuple(path), tuple(reversed(path))):
         atoms = [mol.GetAtomWithIdx(i) for i in ordered]
@@ -38,20 +57,13 @@ def _bridge_specs(mol, path):
             continue
         if len(set(elements)) == 1 and elements[0] == 6 and 2.0 in bonds:
             positions = tuple(i + 1 for i, order in enumerate(bonds) if order == 2.0)
-            if any(b == a + 1 for a, b in zip(positions, positions[1:])):
+            word = _unsaturated_word(len(atoms), positions)
+            if not word:
                 continue
-            root = ROOTS.get(len(atoms))
-            if not root or len(positions) not in MULT and len(positions) != 1:
-                continue
-            if len(atoms) == 2 and positions == (1,):
-                word = 'etheno'
-            elif len(positions) == 1:
-                word = root + '[' + str(positions[0]) + ']eno'
-            else:
-                word = root + 'a[' + ','.join(map(str, positions)) + ']' + MULT[len(positions)] + 'eno'
             records.append(((0, positions), word, ordered))
             continue
-        if len(set(elements)) < 2 or any(order != 1.0 for order in bonds):
+        if len(set(elements)) < 2 or any(
+                order != 1.0 and set(pair) != {6} for order, pair in zip(bonds, zip(elements, elements[1:]))):
             continue
         segments = []
         for atom in atoms:
@@ -59,7 +71,7 @@ def _bridge_specs(mol, path):
                 segments.append((atom.GetAtomicNum(), [atom]))
             else:
                 segments[-1][1].append(atom)
-        words = [_bridge_prefix(group) for _, group in segments]
+        words = [_carbon_word(mol, group) if number == 6 else _bridge_prefix(group) for number, group in segments]
         if any(not word for word in words):
             continue
         # P-25.4.2.3.1 ranks terminal simple segments by heteroatom,

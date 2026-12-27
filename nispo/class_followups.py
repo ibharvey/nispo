@@ -21,6 +21,7 @@ from .ion_followups import CHARGED, LABELLED
 from .modified_acid_names import arm_text, merge_prefixes, order, split_prefixes
 from .molecule_iteration import iter_atoms
 from .naming_methods import MethodDecision
+from .configuration_census import configured
 from .replacement_chain_suffixes import terminal_chain_name
 
 _MARKERS = ((35, 'bromo'), (53, 'iodo'), (17, 'chloro'), (9, 'fluoro'))
@@ -718,6 +719,10 @@ def followup_decision(mol, Chem):
     elif any(a.GetFormalCharge() for a in mol.GetAtoms()):
         rows = CHARGED + more.CHARGED + rows
     routes = [row for row in rows if row[0](numbers)]
+    if configured(mol):
+        name = (terminal_chain_name(mol, Chem, numbers)
+                if not labelled and terminal_chain_name in {row[1] for row in routes} else '')
+        return _decision(mol, name, 'P-51.4.1/P-65.1.2.1/P-65.6.3.3.1/P-93.5.1') if name else None
     if (not routes or mol.GetNumHeavyAtoms() > 70 or mol.GetStereoGroups()
             or any(a.GetNumRadicalElectrons() and not (a.GetAtomicNum() == 7 and a.GetFormalCharge() > 0)
                    or int(a.GetChiralTag()) for a in mol.GetAtoms())

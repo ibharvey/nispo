@@ -8,6 +8,7 @@ part of it. Groups that no chain end can hold are left to other writers.
 from __future__ import annotations
 
 from .bluebook_ionic_acid_methods import _plain
+from .configuration_census import configured
 from .constants import MULT
 from .heteroatom_hydrides import Group
 from .heterochain_parents import _render, _units
@@ -19,7 +20,7 @@ _CHAIN = (6, 7, 8, 16)
 
 
 def terminal_chain_name(mol, Chem, _numbers):
-    if not _plain(mol, Chem, {1, *_CHAIN, *_HALIDE}) or any(
+    if not _plain(mol, Chem, {1, *_CHAIN, *_HALIDE}, configured=True) or any(
             a.GetAtomicNum() == 16 and a.GetTotalValence() != 2 or a.GetAtomicNum() == 7 and a.GetTotalValence() != 3
             for a in mol.GetAtoms()):
         return ''
@@ -28,6 +29,11 @@ def terminal_chain_name(mol, Chem, _numbers):
         found = _terminal(mol, atom)
         if found:
             ends.setdefault(found[0], []).append((atom.GetIdx(), *found[1:]))
+    marked = configured(mol)
+    if 0 not in ends and (ester := _ester_name(mol, Chem)):
+        return ester
+    if marked and len(ends.get(0, ())) != 1:
+        return ''
     if 0 not in ends:
         name = _substituted_diamide(mol, Chem, 8) or 2 not in ends and _substituted_diamide(mol, Chem, 7)
         if name:
@@ -35,7 +41,9 @@ def terminal_chain_name(mol, Chem, _numbers):
     if not ends or polycarbonic_decision(mol, Chem) is not None:
         return ''
     rank = min(ends)
-    if len(ends[rank]) > 2 or len({word for _c, word, _atoms in ends[rank]}) != 1 or _senior_elsewhere(mol, rank):
+    if len(ends[rank]) > 2 or len({word for _c, word, _atoms in ends[rank]}) != 1:
+        return ''
+    if _senior_elsewhere(mol, rank) and (rank or any(_acylated_amino_acid(mol, row[0]) for row in ends[0])):
         return ''
     word, sites = ends[rank][0][1], ends[rank]
     if len(sites) == 2:
@@ -57,11 +65,13 @@ def terminal_chain_name(mol, Chem, _numbers):
                                               if n.GetIdx() in path), frozenset(own | {c})) for c, _w, own in sites]
         for way in (path, path[::-1]):
             row = _render(mol, Chem, way, groups, [])
-            if row is not None and (best is None or (key, row) < best):
-                best = key, row
+            if row is not None and (best is None or (key, row) < best[:2]):
+                best = key, row, way
     if best is None:
         return ''
     name = best[1][1]
+    if marked:
+        return _configured_acid(mol, Chem, best[2], sites[0])
     if rank == 1:
         halide = _HALIDE[mol.GetAtomWithIdx(min(i for i in sites[0][2] if mol.GetAtomWithIdx(
             i).GetAtomicNum() in _HALIDE)).GetAtomicNum()]
@@ -72,6 +82,54 @@ def terminal_chain_name(mol, Chem, _numbers):
         head, _dash, tail = name.rpartition('-' + ending)
         name = head.rpartition('-')[0] + ending + tail
     return name
+
+
+def _ester_name(mol, Chem):
+    """P-51.4.1.3/P-65.6.3.3.1: the only ester group, at the end of the chain that its acid would have."""
+    from .replacement_chain_diesters import _end_groups, _named
+
+    sites = [row for row in _end_groups(mol) if mol.GetAtomWithIdx(row[2]).GetTotalNumHs() == 0]
+    if len(sites) != 1 or any(
+            a.GetAtomicNum() == 6 and a.GetIdx() != sites[0][0]
+            and any(b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(a).GetAtomicNum() in (8, 16) for b in a.GetBonds())
+            and any(n.GetAtomicNum() in (8, 16) and mol.GetBondBetweenAtoms(
+                a.GetIdx(), n.GetIdx()).GetBondTypeAsDouble() == 1 for n in a.GetNeighbors()) for a in mol.GetAtoms()):
+        return ''
+    (carbon, oxo, link), = sites
+    inner = [n for n in mol.GetAtomWithIdx(carbon).GetNeighbors() if n.GetIdx() not in (oxo, link)]
+    if inner[0].GetAtomicNum() != 6 or _acylated_amino_acid(mol, carbon):
+        return ''
+    best = None
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() != 6 or atom.GetIdx() == carbon:
+            continue
+        path = Chem.GetShortestPath(mol, carbon, atom.GetIdx())
+        atoms = [mol.GetAtomWithIdx(i) for i in path]
+        if link in path or any(a.IsInRing() or a.GetAtomicNum() not in _CHAIN for a in atoms) or _units(
+                mol, path) < 4 or any(mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() != 1
+                                      for a, b in zip(path, path[1:])):
+            continue
+        hetero = [a.GetAtomicNum() for a in atoms if a.GetAtomicNum() != 6]
+        key = (-len(hetero), -len(path), [-hetero.count(z) for z in (8, 16, 7)])
+        if best is None or key < best[0]:
+            best = key, [path]
+        elif key == best[0]:
+            best[1].append(path)
+    rows = [row for path in best[1] for row in _named(mol, Chem, tuple(path), False, sites)] if best else []
+    return min(rows)[1] if rows else ''
+
+
+def _configured_acid(mol, Chem, path, site):
+    """The acid on the chosen chain with the configuration of the chain and its prefixes."""
+    from .replacement_chain_diesters import _named
+
+    if any(mol.GetBondBetweenAtoms(a, b).GetBondTypeAsDouble() != 1 for a, b in zip(path, path[1:])):
+        return ''
+    acid, _word, own = site
+    oxo = next(i for i in own if mol.GetBondBetweenAtoms(acid, i).GetBondTypeAsDouble() == 2)
+    link, = own - {oxo}
+    rows = list(_named(mol, Chem, tuple(path), True, ((acid, oxo, link),)))
+    return min(rows)[1] if rows else ''
 
 
 def _substituted_diamide(mol, Chem, element):
@@ -151,6 +209,18 @@ def _terminal(mol, atom):
     if kinds == [(7, 3.0, 0)]:
         return 4, 'carbonitrile', own
     return None
+
+
+def _acylated_amino_acid(mol, acid):
+    """Whether the acid group ends a peptide, which keeps its amino acid names (P-103)."""
+    for host in mol.GetAtomWithIdx(acid).GetNeighbors():
+        for nitrogen in host.GetNeighbors() if host.GetAtomicNum() == 6 else ():
+            if nitrogen.GetAtomicNum() == 7 and any(
+                    n.GetIdx() != host.GetIdx() and any(
+                        b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(n).GetAtomicNum() in (8, 16) for b in n.GetBonds())
+                    for n in nitrogen.GetNeighbors()):
+                return True
+    return False
 
 
 def _senior_elsewhere(mol, rank):

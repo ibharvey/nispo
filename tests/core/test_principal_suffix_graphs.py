@@ -346,6 +346,23 @@ FAMILIES = {
         "CC(C)(C)[C@]1(O)C[C@@H]2OC(=O)C[C@@]23C(=O)O[C@@H]2OC(=O)[C@H](O)[C@]213",
         "OC1C=CC(=O)C2C13OC3CC1C3CCCC3CCC12",
     ),
+    # P-25.3.2.3: no regular drawing gives these systems, and the book leaves them a permitted one.
+    "fused-systems-around-small-or-wide-rings": (
+        "C1CCC23CCCC2CC2CCCC123", "OC1CCC23CCCC2CC2CCCC123", "CC12CCCC1CC1CCCC12C", "C1CCC23CCCCC2CC2CCCC123",
+        "CC(=CCC[C@H](C)C1=CC[C@]2(C)C[C@@H]3C(C)=CC(=O)[C@@]34C(CO)=CC[C@@]124)CO",
+        "[H][C@]12CCC3=C4C(=C(C(=O)OC)C[C@@]45C4=NC[C@@H](C)[C@@]4(CC[C@]51COC(C)=O)[C@@H]2O)CC3"),
+    # P-52.2.4.4.1.2: a benzo heterocycle holds the ring between the two indoles.
+    "large-rings-between-two-indoles": (
+        "c1ccc2c(c1)c1c3c(c4c5ccccc5n5c4c1n2CC=C5)C(=O)NC3=O", "c1ccc2c(c1)c1c3c(c4c5ccccc5n5c4c1n2CCCC5)C(=O)NC3=O",
+        "OC1CC2OC1n1c3ccccc3c3c4c(c5c6ccccc6n2c5c31)CNC4",
+        "CCOC(=O)[C@]1(O)C[C@H]2O[C@]1(C)n1c3ccc(O)cc3c3c4c(c5c6ccccc6n2c5c31)C(=O)NC4=O",
+        "C[C@@]12[C@](C[C@@H](O1)N3C4=CC=CC=C4C5=C6C(=C7C8=CC=CC=C8N2C7=C53)CNC6=O)(C(=O)OC)O"),
+    # P-51.4.1: four or more heterounits between carbon atoms, with branches, make the chain the parent.
+    "branched-heterochain-acids": (
+        "NCCCCNCCCNC(=O)CNC(=O)C(CS)NC(=O)CCC(N)C(=O)O", "NCCCCNCCCNC(=O)CNC(=O)[C@H](CS)NC(=O)CC[C@H](N)C(=O)O",
+        "CNCCCNC(=O)CCNC(=O)CCNC(=O)CC(C)C(=O)O", "CC(C)CC(NC(=O)C(N)CC(C)C)C(=O)NCCNCCNC(C)CC(=O)O",
+        "CCOC(=O)C[C@H](C)C(=O)NCCNCCNCCNC",
+        "COC(=O)CC(NC(C)=O)CCCNC(=O)CC(NC(C)=O)CCCNC(=O)CC(NC(C)=O)CCCNC(=O)CC(NC(C)=O)CCCNC(C)=O"),
     "configured-ring-carbanions": (
         "C[C-]1c2ccccc2N2CCC[C@]12O", "[CH-]1CC[C@H]2CCCC[C@@H]2C1", "[CH2-][C@H]1CCCCO1",
         "CN1[C@H]2[C@@H]1CN1C3=C(C(=O)C(OC)=C(C)C3=O)[C-](C)[C@]12O",
@@ -415,6 +432,7 @@ def test_senior_group_round_trips(naming, assert_graphs, structures):
 @pytest.mark.full_only
 @pytest.mark.parametrize("family", ("groups-on-fused-systems", "three-rings-at-one-atom", "rings-around-a-heptagon",
                                     "fused-systems-with-four-ring-bonds-at-an-atom",
+                                    "fused-systems-around-small-or-wide-rings", "large-rings-between-two-indoles",
                                     "sulfonyl-between-rings"))
 def test_fusion_name_precedes_von_baeyer_name(naming, family):
     assert not [name for name in naming.names(FAMILIES[family]) if not name or "cyclo[" in name]
@@ -587,6 +605,10 @@ def test_equal_amplificants_take_the_multiplier_that_cannot_be_misread():
     "CC1CCC2C(C)C(O)CCC23CC13",
     "CC(=O)N1CCC23CCN(C)C(Cc4ccc(O)cc42)C3(O)CC1",
     "O=C(C)N2CC[C@]34CCN(C)[C@H](Cc5ccc(O)cc53)[C@]4(O)CC2",
+    # P-25.3.2.3 and P-25.4.2.3.2; OPSIN has other locants, or no word, for these.
+    "COc1c2c3c4c5c(c(=O)cc(OC)c5c5c(OC)cc(=O)c(c1O)c35)=C(O)[C@@H](OC)[C@@]41C[C@H](C)O[C@]2(O)[C@]1(C)O",
+    "CO[C@H]1/C=C/O[C@@]2(C)Oc3c(C)c(O)c4c(O)c(cc(OCC(=O)O)c4c3C2=O)NC(=O)/C(C)=C\\C=C\\[C@H](C)[C@H](O)[C@@H](C)[C@@H](O)[C@@H](C)[C@H](OC(C)=O)[C@@H]1C",
+    "C[C@@]12[C@@H]([C@@H](C[C@@H](O1)N3C4=CC=CC=C4C5=C6C(=C7C8=CC=CC=C8N2C7=C53)CNC6=O)NC)OC",
 ))
 def test_unreadable_fusion_name_precedes_von_baeyer_name(naming, structure):
     name, = naming.names((structure,))
@@ -630,3 +652,22 @@ def test_spiro_name_with_a_misplaced_double_bond_reads_as_another_graph(naming, 
     assert wrong != name
     with pytest.raises(AssertionError):
         assert_graphs((structure,), (wrong,))
+
+
+@pytest.mark.full_only
+def test_unfused_rings_at_an_atom_may_lie_side_by_side(naming):
+    """P-25.3.2.3.2, second example. The names are the published ones of strychnine and of the diterpene conidiogenone."""
+    strychnine, terpene = naming.names((
+        "O=C1CC2OCC=C3CN4CCC56C4CC3C2C6N1c1ccccc15", "CC1(C)CCC2(C)C1C1CCC3(C)C(=O)CC(O)C(C)C31C2"))
+    assert "-4,6-methanoindolo[3,2,1-ij]oxepino[2,3,4-de]pyrrolo[2,3-h]quinolin-14-one" in strychnine
+    assert terpene.startswith("2-hydroxy-1,4a,7,7,9a-pentamethyl") and "pentaleno[1,2-c]inden-4(1H)-one" in terpene
+
+
+@pytest.mark.full_only
+def test_branched_heterochain_is_the_parent_acid(naming):
+    """P-51.4.1.1: 'a' prefixes are required from four heterounits on; P-103 keeps the names of peptides."""
+    for name in naming.names(FAMILIES["branched-heterochain-acids"]):
+        assert re.search(r"(?:aza|oxa)[a-z]+an-\d+-o(?:ic acid|ate)$", name), name
+    for name in naming.names(("NCC(=O)NCC(=O)NCC(=O)NCC(=O)NCC(=O)O", "CCOC(=O)CNC(=O)CNC(=O)CNC(=O)CNC(C)=O",
+                              "CC(=O)NC(CCCCNC(=O)CCCCNC(=O)CCCNC(=O)CCNC(C)=O)C(=O)O")):
+        assert name and "aza" not in name

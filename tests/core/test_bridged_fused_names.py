@@ -30,6 +30,9 @@ CASES = {
         "c1cc2cc(c1)-c1cccc3c(c4sccc4cc13)C2", "C1=Cc2ccccc2Cc2ccc3c(c2)C=C2C=C1CC=C2O3",
         "c1cc2cc(c1)C1OC3C4CCC1C3CCC4C2", "c1ccc2c3c4nccc(c4cc2c1)CCOC3",
         "FC1CC2CCC3CSC1CCCC2C3", "Clc1cccc2c1C1C3CC(C2SC1)c1ccccc13"),
+    "composite-bridges-with-double-bonds": (
+        "C1=CCCCCCCCCNc2cc3ccc4OC(O1)Cc4c3cc2", "C1C=CCCCCCCNc2ccc3c4CC(O1)Oc4ccc3c2",
+        "C1C=CC=CCCCCNc2ccc3c4CC(O1)Oc4ccc3c2", "C1=CCCCCCCNc2cc3cc4OC(O1)Cc4cc3cc2"),
     "polyvalent-bridges": (
         "C1=CC=c2cc3c(cccc3c3sccc23)=C1", "C1=CC2C3=CC4=CC(SCC1C3)C1C=C4C2c2ccccc21",
         "C1=CC2=C3C=CC(=Cc4ccc(cc42)NC3)C1", "c1cc2c3cc4c(c5ccc4c(c3n1)S5)CC2"),

@@ -98,7 +98,7 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
                                allow_larger_system=False,
                                allow_shared_carbon_junctions=False,
                                allow_peri_fused=False, polynaphthylene_core=False,
-                               stretched_octagon=False, crowded=False):
+                               stretched_octagon=False, crowded=False, parted=False):
     """Enumerate best embeddings for a bounded 2–6-face catacondensed tree.
 
     Supported face shapes are restricted to finite schematic templates in
@@ -113,8 +113,11 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
     connected horizontal row and source-supported numbering starts on the
     selected uppermost faces. A recognized polynaphthylene may also use the
     FR-5.1 stretched octagon or decagon and hexagons fused outside the row.
+    With ``stretched_octagon='wide'`` the only octagon is that of P-25.3.2.3.1.
     With ``crowded``, one ring at each atom of three rings may be distorted
     (P-25.3.2.3.2): it does not fit beside two hexagonal outlines.
+    With ``parted``, two rings that share only an atom of four ring bonds may lie side
+    by side: showing that they are not fused is no distortion (P-25.3.2.3.2, second example).
     """
     graph = peripheral_numbering_frontier(
         mol, core_atoms=core_atoms,
@@ -149,7 +152,7 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
         ordinary_shapes = shape_provider
         def shape_provider(size):
             if size == 8 and stretched_octagon:
-                return _stretched_octagons()
+                return _stretched_octagons()[:1] if stretched_octagon == 'wide' else _stretched_octagons()
             return _nonrow_pentagon_shapes() if size == 5 else ordinary_shapes(size)
     if polynaphthylene_core:
         shape_provider = _polynaphthylene_shapes
@@ -219,9 +222,11 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
                     _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                                 root, placed, coords, raw, work, shape_provider,
                                 allow_shared_carbon_junctions or allow_peri_fused, face_shapes, free,
-                                junctions)
+                                junctions, sides)
     distorted = False
     owners = Counter(i for face in faces for i in face)
+    sides = {i: frozenset(n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors())
+             for i in owners if parted and mol.GetAtomWithIdx(i).GetDegree() == 4}
     junctions = frozenset(i for i, count in owners.items()
                           if crowded and count == 3 and mol.GetAtomWithIdx(i).GetDegree() == 4)
     try:
@@ -269,6 +274,12 @@ def fused_orientation_frontier(mol, *, core_atoms=None, _traversal_root=None,
         key = tuple(sorted((atom, round(x, 7), round(y, 7))
                            for atom, (x, y) in item["coords"].items()))
         unique.setdefault(key, item)
+
+    if parted:
+        # P-25.3.2.3.1 has two pentagons, both with vertical sides. Drawings with a leaning one come after them.
+        listed = {key: item for key, item in unique.items() if not any(
+            shape.variant.startswith('pentagon_side_') for shape, _x, _y in item['placed'].values())}
+        unique = listed or unique
 
     if crowded:
         # P-25.3.2.3.2: the distorted ring is as small as possible.
@@ -689,9 +700,9 @@ def _face_adjacent(face_i, face_j, face_edges):
 
 def _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                 root, placed, coords, raw, work, shape_provider,
-                allow_shared_carbon_junctions=False, face_shapes=None, free=None, junctions=frozenset()):
+                allow_shared_carbon_junctions=False, face_shapes=None, free=None, junctions=frozenset(), sides=None):
     if len(placed) == len(faces):
-        if not _all_faces_nonoverlapping(faces, coords, face_edges, allow_shared_carbon_junctions):
+        if not _all_faces_nonoverlapping(faces, coords, face_edges, allow_shared_carbon_junctions, sides):
             return False
         if len(raw) >= _MAX_EMBEDDINGS:
             raise _EmbeddingSearchLimit
@@ -740,7 +751,7 @@ def _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                 point = (shape.vertices[vertex][0] + tx, shape.vertices[vertex][1] + ty)
                 if atom in trial and not _close_point(trial[atom], point):
                     break
-                if _vertex_collision(trial, atom, point):
+                if _vertex_collision(trial, atom, point) and not (sides and _beside_junction(trial, atom, point, sides)):
                     break
                 trial[atom] = point
             else:
@@ -753,14 +764,14 @@ def _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                 # new face can introduce an overlap now.
                 if any(not _all_faces_nonoverlapping(
                         (faces[i], faces[child]), trial, face_edges,
-                        allow_shared_carbon_junctions) for i in placed):
+                        allow_shared_carbon_junctions, sides) for i in placed):
                     continue
                 left = free
                 if free is not None and shape.variant.startswith('free_') and leaning[1]:
                     left -= 1
                 _place_tree(mol, faces, face_cycles, face_adjacency, face_edges,
                             root, next_placed, trial, raw, work, shape_provider,
-                            allow_shared_carbon_junctions, face_shapes, left, junctions)
+                            allow_shared_carbon_junctions, face_shapes, left, junctions, sides)
     return bool(raw)
 
 
@@ -867,7 +878,23 @@ def _circle(a, b, c):
             (square[0] * (c[0] - b[0]) + square[1] * (a[0] - c[0]) + square[2] * (b[0] - a[0])) / twice)
 
 
-def _all_faces_nonoverlapping(faces, coords, face_edges, allow_shared_carbon_junctions=False):
+def _beside_junction(coords, atom, point, sides):
+    """Whether every atom at this place is, like ``atom``, bonded to the same atom of four ring bonds."""
+    here = [other for other, place in coords.items() if other != atom and _close_point(place, point)]
+    return all(any(atom in near and other in near for near in sides.values()) for other in here)
+
+
+def _lie_side_by_side(polygon, other):
+    """Whether a bond line of one convex outline keeps the two apart; they may touch along it."""
+    for one, two in ((polygon, other), (other, polygon)):
+        for ax, ay, dx, dy in _polygon_edge_vectors(one):
+            if (all(dx * (y - ay) - dy * (x - ax) <= _EPS for x, y in two)
+                    and all(dx * (y - ay) - dy * (x - ax) >= -_EPS for x, y in one)):
+                return True
+    return False
+
+
+def _all_faces_nonoverlapping(faces, coords, face_edges, allow_shared_carbon_junctions=False, sides=None):
     if any(atom not in coords for face in faces for atom in face):
         return False
     polygons = [None] * len(faces)
@@ -892,6 +919,10 @@ def _all_faces_nonoverlapping(faces, coords, face_edges, allow_shared_carbon_jun
                 polygons[i] = _order_face_polygon(tuple(coords[atom] for atom in face))
             if polygons[j] is None:
                 polygons[j] = _order_face_polygon(tuple(coords[atom] for atom in faces[j]))
+            if sides and shared and next(iter(shared)) in sides:
+                if not _lie_side_by_side(polygons[i], polygons[j]):
+                    return False
+                continue
             touch = coords[next(iter(shared))] if shared else None
             if not _polygons_nonoverlapping(polygons[i], polygons[j], touch):
                 return False
