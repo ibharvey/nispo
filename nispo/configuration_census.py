@@ -11,9 +11,9 @@ from collections import Counter
 from functools import wraps
 
 _OPEN, _CLOSE = '([{', ')]}'
-_MULTIPLIER = re.compile(r'(di|tri|tetra|penta|hexa|bis|tris|tetrakis|pentakis|hexakis)$')
+_MULTIPLIER = re.compile(r'(di|tri|(?:tetra|penta|hexa|hepta|octa)(?:kis)?|bis|tris)$')
 _COUNT = {'di': 2, 'bis': 2, 'tri': 3, 'tris': 3, 'tetra': 4, 'tetrakis': 4, 'penta': 5,
-          'pentakis': 5, 'hexa': 6, 'hexakis': 6}
+          'pentakis': 5, 'hexa': 6, 'hexakis': 6, 'hepta': 7, 'heptakis': 7, 'octa': 8, 'octakis': 8}
 _GROUP = re.compile(r"(?:(?:N|\d+[a-z]?)?['\u2032]*(?:\([^()]*\))?[RSrsEZ],)*(?:N|\d+[a-z]?)?['\u2032]*(?:\([^()]*\))?[RSrsEZ]")
 _LABEL = re.compile(r"[RSrsEZ](?=,|$)")
 # P-103.1.3: D and L stand for one centre, or for two in isoleucine and threonine.

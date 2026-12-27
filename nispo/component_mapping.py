@@ -225,7 +225,8 @@ def _locant_key(loc):
     if site:
         return (999, site[1], int(site[3]), len(site[4]), len(site[2]))
     m = re.fullmatch(r"(\d+)(.*)", loc)
-    return (int(m[1]), m[2]) if m else (999, loc)
+    # The superscript of a composite locant counts as a number (P-91.3): 7^3, 7^10.
+    return (int(m[1]), re.sub(r"\d+", lambda digits: digits[0].zfill(4), m[2])) if m else (999, loc)
 
 
 def hydrogen_bindings(mol, mapping):

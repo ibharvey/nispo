@@ -46,6 +46,16 @@ def phosphorus_acyl_prefix(mol, Chem, idx, blocked):
     if len(oxo) != 1 or len(neighbors) != 3:
         return None
     terminal = oxo[0]
+    if any(second.GetAtomicNum() == 15 and second.GetIdx() != idx for n in neighbors
+           if n.GetAtomicNum() == 8 for second in n.GetNeighbors()):
+        # P-67.2.6 (2): the chain of phosphorus atoms is the parent of the prefix.
+        from .branch.functional_groups import _phosphoxanyl
+        name = _phosphoxanyl(mol, atom, blocked) if not int(atom.GetChiralTag()) else ''
+        if name:
+            arms = tuple(frozenset(collect_subtree(mol, n.GetIdx(), idx))
+                         for n in neighbors if n.GetIdx() != terminal.GetIdx())
+            return PhosphorusAcylPrefix(name, idx, terminal.GetIdx(), arms,
+                                        frozenset({idx, terminal.GetIdx()}).union(*arms))
     if terminal.GetIsotope() or terminal.GetFormalCharge() or terminal.GetNumRadicalElectrons():
         return None
     units, roles, owned = [], [], {idx,terminal.GetIdx()}

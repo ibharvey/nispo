@@ -475,3 +475,46 @@ def test_acyl_group_on_an_imino_nitrogen_is_no_chain(naming, structure):
     name, = naming.names((structure,))
     assert "phospha" not in name and "thiameth" not in name
     assert "benzimidazole" not in name or "1H-1,3-benzimidazole" in name
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize("structure, present, absent", (
+    # P-65.6.3.2.3 and P-16.5.1.1: a simple acyl prefix of any length joins oxy without marks.
+    ("CCCCCCCCCCCCCCCCCCCCCC(=O)OCC(COP(=O)(O)OCCN)OC(=O)CCCCCCCCCCC", "anoyloxy", "anoyl)oxy"),
+    # P-66.1.1.4.3: the same holds for the amido prefix of a simple acid.
+    ("CC(=O)NCC(=O)O", "amidoacetic", "amido)"), ("CCCC(=O)NCC(=O)[O-]", "amidoacetate", "amido)"),
+    # P-66.1.2.1 keeps 'diacetamido' from naming two separate groups.
+    ("CC(=O)NC(NC(C)=O)C(=O)O", "bis(", "diacet"),
+    # P-22.2.2.1.2: heteroatom locants after any other prefix.
+    ("Nc1nc(Cl)nc(Nc2ccccc2N=Nc2cccc(S(=O)(=O)O)c2)n1", "-1,3,5-triazin", "s-triazin"),
+    # P-67.2.6: the diphosphoxane prefix also beside a branched chain.
+    ("CC(O)(CCOP(=O)(O)OP(=O)(O)O)CC(=O)O", "diphosphoxan-1-yl", "phosphonooxy"),
+    # P-46.1.2: the carbonyl carbon belongs to the longest chain of a large residue.
+    ("NC(CCC(=O)O)C(=O)NC(CCCCN)C(=O)NC(CCCN=C(N)N)C(=O)O", "-1-oxohexan-2-yl", "carbamoyl"),
+))
+def test_prefix_spelling_follows_the_unit(naming, assert_graphs, structure, present, absent):
+    name, = naming.names((structure,))
+    assert present in name and absent not in name
+    assert_graphs((structure,), (name,))
+
+
+@pytest.mark.parametrize("locant", ("4′a", "4'a", "1^2", "3^10"))
+def test_configured_locant_leaves_no_letters_in_the_alphabetical_order(locant):
+    # P-14.5.2 and P-14.5.4: descriptors play no part in the alphabetical order.
+    from nispo.formatting import prefix_alphabetization_key as key
+    assert key(f"4-[({locant}R,8S)-8-hydroxynonyl]phenyl")[0] == key("4-[8-hydroxynonyl]phenyl")[0]
+
+
+def test_composite_locants_are_compared_as_numbers():
+    # P-91.3: the order of the locants, not of their characters.
+    from nispo.component_mapping import _locant_key as key
+    locants = ["7^3", "7^10", "7^10a", "8", "10"]
+    assert sorted(reversed(locants), key=key) == locants
+
+
+def test_equal_amplificants_take_the_multiplier_that_cannot_be_misread():
+    # P-26.2.3.2: 'dioxana' is the amplificant from dioxane.
+    from nispo.phane_frames import _multiplied
+    assert not _multiplied("oxana", 3).startswith("tri(") and _multiplied("oxana", 3).startswith("tris(")
+    assert _multiplied("[1,3]oxazola", 8).startswith("octakis(")
+    assert _multiplied("benzena", 2).startswith("diben")

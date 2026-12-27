@@ -40,7 +40,8 @@ _CARET_ENCLOSED = re.compile(r"\^[({]([0-9a-z′,]+)[)}]")
 
 _ALKYL_ROOTS = ("meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec",
                 "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec",
-                "octadec", "nonadec", "icos")
+                "octadec", "nonadec", "icos", "henicos", "docos", "tricos", "tetracos", "pentacos",
+                "hexacos", "heptacos", "octacos", "nonacos", "triacont")
 # Single-unit (simple) substituent prefixes, P-29.1. Kept deliberately short:
 # a prefix outside this list keeps whatever marks the engine gave it.
 _SIMPLE = frozenset(

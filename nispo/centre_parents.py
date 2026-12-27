@@ -2125,12 +2125,12 @@ def _balanced(text):
 
 
 _STEMS = (r'(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec|undec|dodec|tridec|tetradec|pentadec|'
-          r'hexadec|heptadec|octadec|nonadec|icos)')
+          r'hexadec|heptadec|octadec|nonadec|(?:(?:hen|do|tri|tetra|penta|hexa|hepta|octa|nona)?(?:cos|triacont|tetracont))|icos|henicos)')
 _SIMPLE = re.compile(
     r'ylo|oxo|oxido|sulfido|selenido|tellurido|hydroxy|amino|imino|cyano|isocyano|nitro|azido|'
     r'fluoro|chloro|bromo|iodo|carboxy|sulfo|carboxylato|sulfonato|phenyl|benzyl|acetyl|benzoyl|'
-    r'formyl|carbamoyl|carbamimidoyl|acetamido|benzamido|phosphono|borono|tert-butyl|tert-butoxy|(?:meth|eth|prop|but|phen|pentyl|hexyl)oxy|'
-    + _STEMS + r'(?:yl|ylidene|ylidyne|enyl|ynyl|anoyl)|cyclo' + _STEMS + r'(?:yl|ylidene)|'
+    r'formyl|carbamoyl|carbamimidoyl|acetamido|formamido|benzamido|phosphono|borono|tert-butyl|tert-butoxy|(?:meth|eth|prop|but|phen|pentyl|hexyl)oxy|'
+    + _STEMS + r'(?:yl|ylidene|ylidyne|enyl|ynyl|anoyl|anamido)|cyclo' + _STEMS + r'(?:yl|ylidene)|'
     r'(?:az|phosph|ars|stib|sil|bor|sulf|sel|germ|methan)an(?:id|uid|ium)yl|methanidyl|'
     r'oxidaniumyl|(?:phosph|sil|bor|sulf|sel|tell)anyl|(?:sil|germ|stann)yl(?:idene)?|'
     r'(?:sulf|sel|sil)anylidene|hydrazinyl|'

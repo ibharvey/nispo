@@ -7,6 +7,7 @@ terminal.
 """
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 from itertools import product
@@ -18,6 +19,8 @@ from .ring_units import CoreGraph, HETERO, ORDER, core_graph, keeps_ring_pi, non
 from .spiro_frames import _monocyclic, component_text
 
 _MAX_FRAMES = 6000
+# P-26.2.3.2: 'dioxana' would be read as an amplificant from dioxane, so oxane takes 'bis'.
+_ONE_HETEROATOM = re.compile(r'(?:ox|thi|selen|tellur|az)(?:ir|et|ol|an|in|ep|oc|on|ec)')
 
 
 @dataclass(frozen=True, slots=True)
@@ -401,6 +404,7 @@ def phane_frames(phane):
 def _multiplied(text, count):
     if count == 1:
         return text
-    if text[0] in '[0123456789' or '[' in text:
-        return {2: 'bis', 3: 'tris', 4: 'tetrakis', 5: 'pentakis', 6: 'hexakis'}.get(count, '?') + f'({text})'
+    if text[0] in '[0123456789' or '[' in text or _ONE_HETEROATOM.match(text):
+        from .formatting import COMPLEX_MULT
+        return (COMPLEX_MULT.get(count) or MULT[count] + 'kis') + f'({text})'
     return MULT[count] + text

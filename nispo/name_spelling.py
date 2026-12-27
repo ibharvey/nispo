@@ -4,7 +4,7 @@ import re
 
 
 _TRIAZINE_LOCANTS = {"s": "1,3,5", "as": "1,2,4", "v": "1,2,3"}
-_TRIAZINE = re.compile(r"(?<![a-z])(?P<alias>as|s|v)-(?=triazin(?:e\b|[-)\]} ]|$))")
+_TRIAZINE = re.compile(r"(?P<alias>as|s|v)-(?=triazin(?:e\b|[-)\]} ]|$))")
 _FURYL_THIENYL = re.compile(
     r"(?<![\w^'])\b([23])-(furyl|thienyl)(?=$|[^a-z]|carbonyl|methyl|oxy|sulfanyl)"
 )
@@ -76,7 +76,7 @@ def _systematic_triazine(match):
         before = match.string[:match.start()]
         if re.search(r"[a-z]+\[[0-9,]+-[a-z]\]$", before):
             return f"[{locants}]"
-    return ("-" if preceding in ")]}" and preceding else "") + locants + "-"
+    return ("-" if preceding and (preceding in ")]}" or preceding.islower()) else "") + locants + "-"
 
 
 def retained_indole_spelling(name: str) -> str:

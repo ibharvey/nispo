@@ -592,7 +592,8 @@ def _locanted_acyclic_substituent_chain_prefix(mol, idx: int, parent_idx: int) -
                 or len(arms) < 2):
             return ""
     elif len(atoms) > 18 and any(
-        mol.GetAtomWithIdx(i).GetAtomicNum() not in {1, 6}
+        # P-46.1.2 holds for a long peptide residue as for a short one.
+        len(atoms) > 96 and mol.GetAtomWithIdx(i).GetAtomicNum() not in {1, 6}
         or mol.GetAtomWithIdx(i).GetFormalCharge()
         or mol.GetAtomWithIdx(i).GetNumRadicalElectrons()
         for i in atoms

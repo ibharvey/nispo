@@ -8,6 +8,8 @@ component; it does not infer it from the rendered parent text alone.
 import re
 from dataclasses import dataclass, replace
 
+from .constants import ROOTS
+
 
 @dataclass(frozen=True, slots=True)
 class RetainedAcidLocantEvidence:
@@ -178,6 +180,9 @@ def retained_acid_prefix_sequence(mol, Chem, evidence, atom_locants, prefixes):
         typed.append((component_name or text, nature))
     if used_roots != set(branch_roots):
         return None
+    # Two acetamido groups are bis(acetamido): diacetamido is a rejected name of (CH3-CO)2N- (P-66.1.2.1).
+    typed = [(name, 'compound' if name.endswith('amido') and typed.count((name, nature)) > 1 else nature)
+             for name, nature in typed]
     if (len(typed) == 1 and typed[0][1] == 'compound'
             and any(mark in typed[0][0] for mark in '([]{}')):
         # The ordinary sequence API deliberately declines nested component
@@ -281,7 +286,9 @@ def _retained_prefix_nature(mol, Chem, root, atoms, text, host, inventory,
     if atoms and root in atoms and mol.GetAtomWithIdx(root).GetAtomicNum() == 7:
         from .branch.amido_components import mapped_amido_prefix
         if mapped_amido_prefix(mol, Chem, root, host, atoms, chain_only=True) == (text, atoms):
-            return 'compound', ('P-66.1.1.4.3', 'P-16.5.1.3.2'), text
+            # P-66.1.1.4.3: acetamido and butanamido are simple prefixes, like formamido.
+            simple = text == 'acetamido' or text.endswith('anamido') and text.removesuffix('anamido') in ROOTS.values()
+            return 'simple' if simple else 'compound', ('P-66.1.1.4.3', 'P-16.5.1.3.2'), text
     if (not atoms or root not in atoms or any(
             mol.GetAtomWithIdx(i).GetIsotope()
             or int(mol.GetAtomWithIdx(i).GetChiralTag())

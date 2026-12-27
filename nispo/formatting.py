@@ -37,6 +37,12 @@ COMPLEX_MULT = {
     4: "tetrakis",
     5: "pentakis",
     6: "hexakis",
+    7: "heptakis",
+    8: "octakis",
+    9: "nonakis",
+    10: "decakis",
+    11: "undecakis",
+    12: "dodecakis",
 }
 
 
@@ -488,8 +494,8 @@ def prefix_alphabetization_key(name: str) -> tuple:
 
 
 _STEREO_DESCRIPTORS = re.compile(
-    r"\((?:(?:\d+[a-z]?)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))"
-    r"(?:,(?:\d+[a-z]?)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))*\)-?")
+    r"\((?:(?:\d+(?:\^\d+)?['′]*[a-z]?['′]*)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))"
+    r"(?:,(?:\d+(?:\^\d+)?['′]*[a-z]?['′]*)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))*\)-?")
 _CONFIGURATION_ORDER = str.maketrans("ZE", "EZ")
 
 
