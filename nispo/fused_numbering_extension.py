@@ -20,6 +20,7 @@ def numberings(numbers, edges, faces):
     from rdkit import Chem
     from .catacondensed_numbering import PeripheralOrientationSeed, _number_seed
     from .fused_system_parents import _skeleton
+    from .large_ring_orientation import reading_groups
 
     owners = Counter(frozenset(edge) for edge in edges for face in faces if set(edge) <= face)
     if set(owners.values()) - {1, 2} or len(owners) != len(edges):
@@ -34,6 +35,8 @@ def numberings(numbers, edges, faces):
                     or len(rim) == len(numbers) and _crowded(edges, faces, len(numbers))
                     or _drawn(edges, faces, len(numbers))
                     or _wide_octagon(edges, faces, len(numbers)) or _between_two_indoles(rim, faces),))
+    if len(faces) > 3 and not all(groups):
+        groups = reading_groups(rim, edges, faces)
     if not groups or not all(groups):
         return ()
     mol = _skeleton(numbers, edges, Chem)
@@ -148,8 +151,9 @@ def _three_rings(rim, faces, owners):
     outward = tuple(order for order in either if first[order] == long)
     if size <= 7 and 6 * steps > size or size == 8 and steps == 3:
         return (outward,)
-    if 5 * steps >= 2 * size:
-        # Nearly a row, where only the side of the shorter path is open.
+    if 5 * steps >= 2 * size or size > _LARGEST_DRAWN and steps > 1:
+        # Nearly a row, where only the side of the shorter path is open. The axis of the row
+        # halves a larger ring too (P-25.3.2.3.1): a ring above it closes the shorter path there.
         return outward, either
     # Larger rings may be drawn in several ways, which leave that angle open:
     # every reading must give the same numbering.

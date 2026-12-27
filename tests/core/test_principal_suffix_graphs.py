@@ -27,6 +27,18 @@ AZOLES = ("n1cccc1", "n1cncn1", "n1nccn1", "n1cnnn1", "n1ncnn1", "n1c(C)ncc1", "
           "c1c(C)nc[nH]1", "c1ccn[nH]1", "c1nnn(C)n1", "c1cc(C)nn1C")
 AZOLE_CHAINS = ("CC(=O)NC{}", "OC(=O)CC{}", "CNCC{}", "OCC{}")
 FAMILIES = {
+    "large-rings-in-fused-systems": (
+        "CCN1CC(=O)Nc2ccccc2C(=O)Nc2ccccc2C(=O)O[C@H](Cc2ccccc2)C1=O", "CCC1CCCC(O)C(C)C(=O)C2=CC3C(C=CC4CC(O)CC43)C2CC(=O)O1",
+        "C[C@@H]1CC(=O)O[C@H](C)Cc2cc(O)cc(O)c2C(=O)O[C@H](C)CC(=O)O[C@H](C)Cc2cc(O)cc(O)c2C(=O)O1",
+        "C[C@@H]1CC(=O)O[C@@H](C)CC(=O)O[C@H](C)Cc2cc(O)cc(O)c2C(=O)O[C@H](C)CC(=O)O[C@H](C)Cc2cc(O)cc(O)c2C(=O)O[C@@H](C)CC(=O)O1",
+        "CC1/C=C(\\C)C2C=CC3C(O)C(C)CC(C)C3C2(C)C(O)=C2C(=O)OC3(CC(CC)C=CC3/C=C(\\C)C1O)C2=O"),
+    "senior-parent-components-of-fused-systems": (
+        "CC1(C)CCc2c(O)cc3c(c2O1)CN(c1ccccc1)C3=O", "CC(C)=CCC[C@]1(C)Oc2c(c(O)cc3c2CN(c2ccccc2)C3=O)C[C@@H]1O",
+        "COc1cc2c(cc1O)C1Cc3ccc(OC)c(O)c3C[N+]1(C)CC2", "C1CN2Cc3ccccc3CC2c2ccccc21", "O=C1c2ccccc2CC2c3ccccc3CCN12",
+        "C[N+]12CCCCC1Cc1ccccc1C2", "C[n+]1cc2c3c(ccc2c2ccc4cc5c(cc4c21)OCO5)OCO3"),
+    "one-indicated-hydrogen-beside-several-suffixes": (
+        "OC12CCCCC1(O)C(O)CC1(O)CCCC12", "OC12CCCCC1=CCC1CCCC21O", "OC1CCC2(O)C(CCC3(O)CCCCC32)C1", "O=C1CCC2(O)CCCCC2(O)C1",
+        "CC(C)C1CCC2C3=CC(O)C4(O)CC(O)CCC4(C)C3(O)CCC21C"),
     "hydrogen-in-ring-arms": (
         "OCCN1CCN(CCCN2c3ccccc3Sc3ccc(Cl)cc32)CC1", "OCCN1CCN(CCn2c3ccccc3c3ccc(Cl)cc32)CC1",
         "COC(=O)NCCc1cccc(=O)o1", "O=c1ccc(C2CCCCC2C=O)co1", "CCOC(=O)COCc1cc(=O)c(O)co1",
@@ -380,7 +392,6 @@ FAMILIES = {
         "CC(=O)OCC1OC2OC3C(O)C(O)C(OC4C(O)C(O)C(OC5C(O)C(O)C(OC6C(O)C(O)C(OC7C(O)C(O)C(OC1C(O)C2O)OC7CO)OC6CO)"
         "OC5CO)OC4CO)OC3CO",
         "[H][C@@]12C[C@@](c3ccc(O)c(O)c3)(Oc3cc(O[C@@H]4O[C@H](CO)[C@@H](O)[C@H](O)[C@H]4O)cc(O)c31)Oc1cc(O)c3c(c12)O[C@@]([H])(c1ccc(O)cc1)CC3=O",
-        "CCC1C=CC2/C=C(\\C)C(OC3CC(C)(O)C(NC(C)=O)C(C)O3)C(C)/C=C(\\C)C3C=CC4C(OC5CC(O)C(OC6CC(OC7CCC(O)C(C)O7)C(OC7CC(O)C(O)C(C)O7)C(C)O6)C(C)O5)C(C)CC(C)C4C3(C)C(O)=C3C(=O)OC2(C1)C3=O",
         "Cc1c(Cl)ccc(O)c1C(=O)O[C@H]1[C@H](O)C[C@H](O[C@H]2[C@H](O)C(O)[C@H](O[C@H]3CCC[C@@H]4[C@@H]3C=C[C@H]3CCCC/C=C\\[C@@H]5C=C(C(=O)O)[C@H](C)CC56OC(=O)C(=C6O)OC(=O)[C@@]43C)O[C@@H]2C)O[C@@H]1C",
         "CC(=O)OC[C@H]1OC2O[C@H]3[C@H](O)[C@@H](O)C(O[C@H]4[C@H](O)[C@@H](O)C(O[C@H]5[C@H](O)[C@@H](O)C(O[C@H]6[C@H](O)[C@@H](O)C(O[C@H]7[C@H](O)[C@@H](O)C(O[C@H]8[C@H](O)[C@@H](O)C(O[C@H]1[C@H](O)[C@H]2O)O[C@@H]8CO)O[C@@H]7COC(C)=O)O[C@@H]6COC(C)=O)O[C@@H]5CO)O[C@@H]4CO)O[C@@H]3CO"),
     # P-28.2.1, P-44.1.1: the assembly of two like rings bears the groups of both.
@@ -482,7 +493,8 @@ FULL_ONLY = {"multiplied-noncarbon-esters", "branched-ylidene-chains", "linked-a
              "alcohols-on-both-rings-of-an-assembly", "esters-beside-cyclic-phosphates",
              "ring-cations-on-configured-glycosyl-groups", "acyl-lactams-with-a-chain-ketone", "equal-aminium-units",
              "equal-lactones-on-one-ether", "oximes-beside-a-ring-assembly", "longest-acid-chain-beside-a-ring-arm",
-             "configured-esters-with-the-fullest-chain", "configured-branched-arms-with-a-ring"}
+             "configured-esters-with-the-fullest-chain", "configured-branched-arms-with-a-ring",
+             "large-rings-in-fused-systems", "senior-parent-components-of-fused-systems"}
 
 
 @pytest.mark.parametrize("structures", [
@@ -793,3 +805,54 @@ def test_porphyrin_ions_take_the_name_and_numbering_of_the_table(naming):
     for name in naming.names(("Cc1cc2cc3ccc(cc4ccc(cc5ccc(cc1n2)[n-]5)n4)[n-]3", "Clc1c2ccc([n-]2)cc2ccc(n2)cc2ccc([n-]2)cc2ccc1n2",
                               "Cc1c(CC)c2cc3nc(cc4[n-]c(cc5nc(cc1[n-]2)C(C)=C5CC)c(CC)c4C)C(C)=C3CC")):
         assert name.endswith("porphyrin-21,23-diide"), name
+
+
+@pytest.mark.full_only
+def test_large_ring_in_a_fused_system_needs_no_von_baeyer_name(naming):
+    """P-52.2.4.1: a fusion name is preferred when two rings have five or more members."""
+    names = naming.names(FAMILIES["large-rings-in-fused-systems"])
+    assert all(name and "cyclo[" not in name for name in names), names
+
+
+@pytest.mark.full_only
+def test_fused_system_takes_its_senior_components(naming):
+    """P-25.3.2.4 (b) and (h) with the order of Table 2.8: neither the smaller nor the junior nitrogen component."""
+    names = naming.names(FAMILIES["senior-parent-components-of-fused-systems"])
+    assert not any(re.search(r"\]pyrrol|quinolizin|chromeno", name) for name in names), names
+
+
+@pytest.mark.full_only
+def test_one_indicated_hydrogen_is_lowest_beside_added_hydrogen(naming):
+    """P-58.2.3.1.3 (1): 1H-cyclopenta[a]naphthalene-1,2(3H)-dione."""
+    names = naming.names(FAMILIES["one-indicated-hydrogen-beside-several-suffixes"])
+    assert all("1H-cyclopenta" in name for name in names if "cyclopenta" in name), names
+
+
+@pytest.mark.full_only
+@pytest.mark.parametrize("structure, word", (
+    ("C12c3ccccc3C(c3ccccc13)C1OC12", "-epoxireno"), ("OC12c3ccccc3C(c3ccccc13)C1OC12C", "-epoxireno"),
+    ("C12c3ccccc3C(C3OC13)c1cnccc12", "-epoxireno"), ("C12c3ccccc3C(c3ccccc13)C1SC12", "-epithiireno"),
+))
+def test_three_membered_heterocycle_is_one_bridge(naming, structure, word):
+    """P-25.4.3.4.2 (f) and P-25.4.2.1.5: no dependent bridge on an ethano bridge. OPSIN has no such word."""
+    name, = naming.names((structure,))
+    assert word in name and "ethano" not in name
+
+
+@pytest.mark.full_only
+def test_second_order_fusion_descriptor_keeps_its_brackets(naming, assert_graphs):
+    """P-25.3.4.1.1: fusion locants with letters are no nested name."""
+    structure = "C=C1C(=O)[C@H]2O[C@@]23[C@@H]1C[C@]12CC[C@H](C(C)C)[C@@]1(C)[C@@H](O)C(=O)[C@]32C"
+    name, = naming.names((structure,))
+    assert re.search(r"pentaleno\[\d+a\W,\d+\W:", name), name
+    assert_graphs((structure,), (name,), raw_only=True)
+
+
+@pytest.mark.full_only
+def test_glycoside_of_a_bridged_large_ring_is_a_phane(naming):
+    """P-52.2.5.1: five ring systems and four ether oxygens. OPSIN reads the ring system alone, not as an amplificant."""
+    structure = ("CCC1C=CC2/C=C(\\C)C(OC3CC(C)(O)C(NC(C)=O)C(C)O3)C(C)/C=C(\\C)C3C=CC4C(OC5CC(O)C(OC6CC("
+                 "OC7CCC(O)C(C)O7)C(OC7CC(O)C(O)C(C)O7)C(C)O6)C(C)O5)C(C)CC(C)C4C3(C)C(O)=C3C(=O)OC2(C1)C3=O")
+    glycoside, aglycone = naming.names((structure, FAMILIES["large-rings-in-fused-systems"][-1]))
+    ring = re.search(r"16a,19-methano\S+?cyclotetradecin", aglycone).group()
+    assert f"3(10,4)-{ring}a-1,9(2)" in glycoside and "nonaphan" in glycoside

@@ -53,6 +53,9 @@ _PHENYLALKYL = re.compile(r"(?<![\w,'])(?:2-\(phenyl\)ethyl|3-\(phenyl\)propyl)\
 _FIXED_HYDROGEN = re.compile(r"[0-9]+[a-z]?(?:,[0-9]+[a-z]?)*H")
 _FUSION_SIDE = r"(?:[a-z]{1,4}'*|[a-z][1-9][0-9]*)"
 _PERIPHERAL_FUSION = re.compile(r"[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*(?::[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*)*")
+# P-25.3.4.1.1: a second-order descriptor with fusion locants, as in [6a',1':5,6].
+_FUSION_LOCANTS = r"[0-9]+[a-z]?'*(?:,[0-9]+[a-z]?'*)*"
+_HIGHER_FUSION = re.compile(rf"{_FUSION_LOCANTS}:{_FUSION_LOCANTS}(?:;{_FUSION_LOCANTS}:{_FUSION_LOCANTS})*")
 _FUSION_SIDES = re.compile(rf"{_FUSION_SIDE}(?:,{_FUSION_SIDE})*")
 _STEREODESCRIPTOR = re.compile(
     r"(?:(?:[0-9]+[a-z']*)?[RSZErs](?:\*)?)"
@@ -331,6 +334,8 @@ def _structural_bracket(raw, before):
     if (re.search(r"[a-z]$", before)
             and re.fullmatch(r"[0-9,.'^:;\-]+(?:[a-z]{1,4}'*(?:[0-9,.'^:;\-]+[a-z]{1,4}'*)*)?",
                              raw)):
+        return True
+    if re.search(r"[a-z]$", before) and _HIGHER_FUSION.fullmatch(raw):
         return True
     if re.fullmatch(r"[0-9',:;]+-(?:biphenyl|bipyridin|binaphthalen|terphenyl)", raw):
         return True

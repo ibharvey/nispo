@@ -770,12 +770,17 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
                  if site in skeleton.mancude and chemistry.demand[site] >= skeleton.bonding[site] - skeleton.degree[site]}
         # A bridgehead that is no fusion atom takes it like any other: 1H-1,4-ethanothioxanthene (P-14.7.1).
         bridged = Counter(i for a, b in skeleton.edges for i, other in ((a, b), (b, a)) if other in skeleton.bridge)
+        fused = {i for i in skeleton.mancude if skeleton.degree[i] - bridged[i] > 2 and i not in skeleton.bridge}
         crowded = {}
         for state in states:
-            count = sum(skeleton.degree[i] - bridged[i] > 2 and i not in skeleton.bridge
-                        for i in (*state.indicated, *state.added) if i not in sites)
+            count = sum(i in fused and i not in sites for i in (*state.indicated, *state.added))
             crowded[state.indicated] = min(count, crowded.get(state.indicated, count))
-        full = keep(full, lambda r: (not sites <= set(r[3].indicated), crowded[r[3].indicated]))
+        full = keep(full, lambda r: not sites <= set(r[3].indicated))
+        lowest = min(((r[2][i], i in fused) for r in full if len(r[3].indicated) == 1 for i in r[3].indicated),
+                    default=((), True))
+        if lowest[1]:
+            full = keep(full, lambda r: crowded[r[3].indicated])
+        # P-58.2.3.1.3 (1): else a single one takes that nonfusion atom, whatever hydrogen has to be added.
     full = keep(full, lambda r: _low(r[2][i] for i in r[3].indicated))
     full = keep(full, lambda r: _low(r[2][site] for site, _ in chemistry.charges))
     full = keep(full, lambda r: _low(r[2][site] for _, site in chemistry.suffix))
