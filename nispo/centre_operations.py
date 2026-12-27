@@ -941,10 +941,45 @@ def _removable_alkyl(mol, atom):
     return None
 
 
+def _alkyl_count(atom, size):
+    """The number of unbranched alkyl groups with ``size`` carbon atoms on ``atom``."""
+    count = 0
+    for start in atom.GetNeighbors():
+        length, previous, current = 0, atom, start
+        while (current.GetAtomicNum() == 6 and not current.IsInRing() and current.GetDegree() < 3
+               and all(b.GetBondTypeAsDouble() == 1 for b in current.GetBonds())):
+            length += 1
+            following = [n for n in current.GetNeighbors() if n.GetIdx() != previous.GetIdx()]
+            if not following:
+                count += length == size
+                break
+            previous, current = current, following[0]
+    return count
+
+
+def _ranks_without(mol, neutral, removed, Chem):
+    """Symmetry classes of the atoms of ``mol`` that are left in ``neutral``."""
+    left = [i for i in range(mol.GetNumAtoms()) if i not in set(removed)]
+    return dict(zip(left, Chem.CanonicalRankAtoms(neutral, breakTies=False)))
+
+
+def _kept_groups(mol, atom, size, sizes, rank, charged):
+    """How many alkyl groups of ``size`` the neutral name leaves on ``atom``, or None when that is ambiguous."""
+    def kept(other):
+        return _alkyl_count(other, size) - (sizes.get(other.GetIdx()) == size)
+    count = kept(atom)
+    rivals = [a for a in charged if a.GetIdx() != atom.GetIdx() and sizes.get(a.GetIdx()) != size and kept(a) == count]
+    return count if all(rank[a.GetIdx()] == rank[atom.GetIdx()] for a in rivals) else None
+
+
 def _add_n_locants(name, alkyl, labels):
-    """Add one more N-locant per label to the ``alkyl`` prefix of ``name``."""
-    pattern = re.compile(r'(?:(?<=^)|(?<=[-(\[]))((?:N[\^\d′]*,)*N[\^\d′]*|'
-                         r'(?:[\w\^′]+,)*[\w\^′]+)-(di|tri|tetra|penta|hexa|hepta|octa)?'
+    """Add one more N-locant to the ``alkyl`` prefix of ``name`` for each label.
+
+    ``labels`` holds, per quaternary centre, the count of these groups it keeps in
+    ``name``, and ``None`` when another centre with as many cannot be told from it.
+    """
+    pattern = re.compile(r'(?:(?<=^)|(?<=[-(\[]))((?:N[\^\d′\']*,)*N[\^\d′\']*|'
+                         r'(?:[\w\^′\']+,)*[\w\^′\']+)-(di|tri|tetra|penta|hexa|hepta|octa)?'
                          + alkyl + r'(?!idene|idyne|ene)')
     found = [m for m in pattern.finditer(name)
              if any(loc.startswith('N') for loc in m.group(1).split(','))]
@@ -956,9 +991,15 @@ def _add_n_locants(name, alkyl, labels):
     if expected is None or (match.group(2) or '') != expected:
         return None
     present = sorted({loc for loc in locants if loc.startswith('N')})
-    if len(present) != len(labels):
+    if None in labels:
         return None
-    for label in present:
+    chosen = []
+    for kept in sorted(labels, reverse=True):
+        label = next((loc for loc in present if loc not in chosen and locants.count(loc) == kept), None)
+        if label is None:
+            return None
+        chosen.append(label)
+    for label in chosen:
         last = max(i for i, loc in enumerate(locants) if loc == label)
         locants.insert(last + 1, label)
     mult = _MULTIPLIER.get(len(locants))
@@ -1041,15 +1082,13 @@ def _onium_suffix(mol, Chem):
             return None
     working = Chem.RWMol(mol)
     removed = []
-    alkyl = None
+    sizes = {}
     for atom in quaternary:
         found = _removable_alkyl(mol, atom)
         if found is None:
             return None
         start, size, chain = found
-        if alkyl not in (None, size):
-            return None
-        alkyl = size
+        sizes[atom.GetIdx()] = size
         removed.extend(chain)
     for atom in charged:
         a = working.GetAtomWithIdx(atom.GetIdx())
@@ -1071,9 +1110,13 @@ def _onium_suffix(mol, Chem):
         return None
     name = re.sub(r'\^\((\d+)\)', r'^\1', name)
     if quaternary:
-        name = _add_n_locants(name, _ALKYL[alkyl], quaternary)
-        if name is None:
-            return None
+        rank = _ranks_without(mol, neutral, removed, Chem)
+        for size in sorted(set(sizes.values())):
+            labels = [_kept_groups(mol, atom, size, sizes, rank, charged) for atom in quaternary
+                      if sizes[atom.GetIdx()] == size]
+            name = _add_n_locants(name, _ALKYL[size], labels)
+            if name is None:
+                return None
     out = _onium_suffix_name(name, kinds)
     if out is None:
         return None

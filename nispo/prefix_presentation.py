@@ -320,6 +320,26 @@ def _parse_groups(name):
     return stack[0][0]
 
 
+_ASSEMBLY_OF_FUSED_UNITS = re.compile(
+    r"[\da-z^{}()']+(?:[,:][\da-z^{}()']+)+-(?:bi(?!s[(\[{])|ter|quater|quinque|sexi|septi|octi)(?P<unit>.*)")
+
+
+def _fused_ring_assembly(raw):
+    """P-16.5.2.1: the assembly of units whose own names hold brackets, 2,2'-bidibenzo[b,d]furan."""
+    match = _ASSEMBLY_OF_FUSED_UNITS.fullmatch(raw) if "[" in raw else None
+    if match is None:
+        return False
+    unit = match["unit"]
+    if unit[:1] == "(" and _balanced_end(unit, 0) == len(unit):
+        unit = unit[1:-1]
+        if unit.endswith("ylidene"):
+            unit = unit[:-7]
+    while (bare := re.sub(r"\[[^\[\]]*\]", "", unit)) != unit:
+        unit = bare
+    return re.fullmatch(r"-?[\da-zA-Z,'\-]*[a-z]", unit) is not None and not unit.endswith(
+        ("yl", "ylidene", "ylidyne", "oxy", "o"))
+
+
 def _structural_bracket(raw, before):
     if re.search(r"(?:cyclo|spiro(?:bi|ter|quater|quinque|sexi)?|fulleren)$", before):
         return True
@@ -350,7 +370,7 @@ def _structural_bracket(raw, before):
                 r"|(?:bi|ter|quater|quinque|sexi)-\d[\dA-Za-z,'\-]*[a-z]")
     if re.fullmatch(rf"{assembly_locant}(?:[,:]{assembly_locant})*-(?:{assembly})", raw):
         return True
-    return re.fullmatch(r"\d+[A-Z][a-z]?\d*", raw) is not None
+    return re.fullmatch(r"\d+[A-Z][a-z]?\d*", raw) is not None or _fused_ring_assembly(raw)
 
 
 def _raw(nodes):

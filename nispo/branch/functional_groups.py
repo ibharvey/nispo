@@ -892,10 +892,30 @@ def _mapped_phosphorus_prefix(mol, idx: int, parent_idx: int) -> str:
     return '(' + text.text + parent + ')' if text is not None else ''
 
 
+def _anionic_phosphonoyl(mol, atom, parent_idx) -> str:
+    """P-67.1.4.1.1.5 and P-72.6.2: -PH(=O)(O-) is oxidophosphonoyl, as -PH(O)(SeH) is selanylphosphonoyl."""
+    if atom.GetTotalNumHs() != 1 or atom.GetDegree() != 3 or atom.GetTotalValence() != 5:
+        return ""
+    ends = {}
+    for ligand in atom.GetNeighbors():
+        if ligand.GetIdx() != parent_idx:
+            if ligand.GetDegree() != 1 or ligand.GetIsotope() or ligand.GetTotalNumHs():
+                return ""
+            order = mol.GetBondBetweenAtoms(atom.GetIdx(), ligand.GetIdx()).GetBondTypeAsDouble()
+            ends[order, ligand.GetFormalCharge()] = ligand.GetAtomicNum()
+    ion = {8: "oxido", 16: "sulfido", 34: "selenido", 52: "tellurido"}.get(ends.get((1, -1)))
+    stem = {8: "", 16: "othi", 34: "oselen", 52: "otellur"}.get(ends.get((2, 0)))
+    return f"({ion}phosphon{stem}oyl)" if ion and stem is not None else ""
+
+
 def _anionic_phosphorus_ligand_prefix(mol, idx: int, parent_idx: int) -> str:
     """Keep anionic O ligands and the actual P bonding number explicit."""
     atom = mol.GetAtomWithIdx(idx)
     parent_bond = mol.GetBondBetweenAtoms(idx, parent_idx)
+    if (atom.GetSymbol() == "P" and not atom.GetFormalCharge() and not atom.GetIsotope() and not atom.IsInRing()
+            and parent_bond is not None and parent_bond.GetBondType() == Chem.BondType.SINGLE
+            and (acyl := _anionic_phosphonoyl(mol, atom, parent_idx))):
+        return acyl
     if (
         atom.GetSymbol() != "P" or atom.GetFormalCharge() or atom.GetIsotope() or atom.IsInRing()
         or parent_bond is None or parent_bond.GetBondType() != Chem.BondType.SINGLE

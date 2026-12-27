@@ -230,6 +230,11 @@ def _locant_key(loc):
     return (int(m[1]), re.sub(r"\d+", lambda digits: digits[0].zfill(4), m[2])) if m else (999, loc)
 
 
+def _nuclide_locant_key(loc):
+    """P-14.3.5: a capital letter locant is lower than every numeral, as in (O,2,2-2H3)."""
+    return (not loc[:1].isupper(), _locant_key(loc))
+
+
 def hydrogen_bindings(mol, mapping):
     """Hydrogen isotope locants belong to their explicitly mapped host atom."""
     result = dict(mapping)
@@ -421,7 +426,7 @@ def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_a
             return None
         citation_positions = (_hydrogen_citation_positions(mol, component, locants, entries)
                               if symbol == "H" else positions)
-        ordered = sorted(citation_positions, key=_locant_key)
+        ordered = sorted(citation_positions, key=_nuclide_locant_key)
         if component.nitrogen_site_locants:
             ordered = [nitrogen_locant(loc) for loc in ordered]
         locator = ",".join(ordered) + "-" if any(ordered) else ""
@@ -474,7 +479,7 @@ def _mapped_isotope_descriptor_plan(mol, Chem, component, locants, *, skeletal_a
                            for i in component.atoms if view.atomic_nums[i]>1)
                        if symbol=='H' else
                        sum(view.atomic_nums[i]==number for i in component.atoms))
-            unique=sorted(set(citation_positions),key=_locant_key)
+            unique=sorted(set(citation_positions),key=_nuclide_locant_key)
             if component.nitrogen_site_locants:
                 unique=[nitrogen_locant(loc) for loc in unique]
             if labelling=='specific':

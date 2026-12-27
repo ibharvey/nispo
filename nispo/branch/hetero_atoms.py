@@ -918,7 +918,7 @@ def _nitrogen_prefix(mol, idx: int, parent_idx: int) -> str:
     if _is_isocyano_nitrogen(mol, idx):
         return "isocyano"
     if _is_diazonio_attachment(mol, idx, parent_idx):
-        return "diazonio"
+        return "diazyn-1-ium-1-yl"          # P-73.6
     azoxy = _azoxy_prefix(mol, idx, parent_idx)
     if azoxy:
         return azoxy

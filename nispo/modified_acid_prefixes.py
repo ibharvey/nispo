@@ -866,6 +866,9 @@ def modified_acid_prefix(mol, Chem, root, blocked):
         return None
     from .branch_rules import collect_subtree
     atoms = frozenset(collect_subtree(mol, root, blocked))
+    if blocked not in atoms and number == 7 and len(atoms) <= 60 and not _acyl_configuration(mol, root, atoms):
+        text = _configured_imidamido(mol, Chem, atom, host, atoms)
+        return (text, atoms) if text else None
     if blocked in atoms or len(atoms) > 60 or not _simple_scope(
             mol, atoms, configured=_acyl_configuration(mol, root, atoms)):
         return None
@@ -876,6 +879,30 @@ def modified_acid_prefix(mol, Chem, root, blocked):
     writer = _carbon_prefix if number == 6 else _nitrogen_prefix
     text = writer(mol, Chem, atom, host, atoms)
     return (text, atoms) if text else None
+
+
+def _configured_imidamido(mol, Chem, atom, host, atoms):
+    """P-66.4.1.3.3: -NH-C(=NR)R' with the descriptor of its C=N bond before the name, (E)-N'-methylethanimidamido."""
+    from .molecule_cache import mol_cache_dict
+    from .ring_frames import _without_junction
+    from .stereochemistry import assigned_bond_stereochemistry
+
+    ends = [(n.GetIdx(), b.GetOtherAtomIdx(n.GetIdx())) for n in atom.GetNeighbors() if n.GetAtomicNum() == 6
+            and n.GetIdx() != host.GetIdx() for b in n.GetBonds() if b.GetStereo()
+            and b.GetOtherAtom(n).GetAtomicNum() == 7]
+    if len(ends) != 1 or _charged(mol, atoms):
+        return ''
+    label = next((d for a, b, d in assigned_bond_stereochemistry(mol, Chem) if {a, b} == set(ends[0])), '')
+    plain = _without_junction(mol, Chem, *ends[0]) if label else None
+    root = atom.GetIdx()
+    if plain is None or not _simple_scope(plain, atoms, configured=_acyl_configuration(plain, root, atoms)):
+        return ''
+    text = _nitrogen_prefix(plain, Chem, plain.GetAtomWithIdx(root), plain.GetAtomWithIdx(host.GetIdx()), atoms)
+    if not text.endswith('imidamido') or text.startswith('('):
+        return ''
+    text = f'({label})-{text}'
+    mol_cache_dict(mol, 'rendered_mapped_branch_bond_stereo')[(*ends[0], text, frozenset(atoms))] = label
+    return text
 
 
 _ALKYL_PARENT = re.compile(r"(?P<root>[a-z]+?)(?P<ene>(?:a?-[\d,]+-(?:di|tri|tetra)?(?:en|yn))*)(?:-1-)?yl")
