@@ -67,7 +67,7 @@ def _through(mol, root, blocked):
     from .replacement_chain_amides import chain_rank
 
     best, found = None, []
-    for path in chains_through(mol, root, frozenset((blocked,))):
+    for path in chains_through(mol, root, carboxy_carbons(mol) | {blocked}):
         if len(path) not in ROOTS or _units(mol, path) < 4:
             continue
         rank = chain_rank(mol, path)
@@ -76,6 +76,14 @@ def _through(mol, root, blocked):
         if rank == best:
             found.append(path)
     return found if len(found) <= 12 else []
+
+
+def carboxy_carbons(mol):
+    """P-65.1.2.2.3: the carbon atom of -COOH is that of the prefix 'carboxy', never a chain atom."""
+    return frozenset(atom.GetIdx() for atom in mol.GetAtoms() if atom.GetAtomicNum() == 6 and sorted(
+        (mol.GetBondBetweenAtoms(atom.GetIdx(), n.GetIdx()).GetBondTypeAsDouble(), n.GetFormalCharge() < 0)
+        for n in atom.GetNeighbors() if n.GetAtomicNum() == 8 and n.GetDegree() == 1) in (
+            [(1, False), (2, False)], [(1, True), (2, False)]))
 
 
 def chains_through(mol, root, barred):
@@ -93,8 +101,10 @@ def chains_through(mol, root, barred):
                     yield (*one[:0:-1], *two)
 
 
-def _row(mol, Chem, path, root, atoms, ending):
-    """(P-46.1.6 to P-46.1.13, prefix, chain) for one direction of one chain."""
+def _row(mol, Chem, path, root, atoms, ending, extra=()):
+    """(P-46.1.6 to P-46.1.13, prefix, chain) for one direction of one chain.
+
+    ``extra`` holds the prefixes on the nitrogen atom of an amido ending."""
     from .branch_rules import branch_prefix
     from .component_mapping import mapped_general_branch
     from .formatting import format_prefixes, prefix_alphabetization_key
@@ -119,7 +129,8 @@ def _row(mol, Chem, path, root, atoms, ending):
                 prefixes.append((str(place[i]), text))
     double, triple = multiple_bonds(mol, path)
     cited = sorted((prefix_alphabetization_key(text), text, int(where)) for where, text in prefixes)
-    text = (format_prefixes(prefixes, hierarchical_enclosures=True) + '-' if prefixes else '') + (
+    cited_prefixes = [*extra, *prefixes]
+    text = (format_prefixes(cited_prefixes, hierarchical_enclosures=True) + '-' if cited_prefixes else '') + (
         f'{join_replacements(hetero)}{stem(len(path), double, triple)}-{place[root]}-{ending}')
     return ((sorted(row[0] for rows in hetero.values() for row in rows),
              [sorted(row[0] for row in hetero.get(z, ())) for z in _RANK], place[root], sorted(double + triple), double,

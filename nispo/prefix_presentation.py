@@ -50,7 +50,7 @@ _BIPHENYL = re.compile(
 )
 _PLAIN_BIPHENYL_LIGAND = re.compile(r"\(([2-6]-phenylphenyl)\)(?=amino\b)")
 _PHENYLALKYL = re.compile(r"(?<![\w,'])(?:2-\(phenyl\)ethyl|3-\(phenyl\)propyl)\b")
-_FIXED_HYDROGEN = re.compile(r"[0-9]+'*[a-z]?(?:,[0-9]+'*[a-z]?)*H")
+_FIXED_HYDROGEN = re.compile(r"[0-9]+'*[a-z]?H?(?:,[0-9]+'*[a-z]?H?)*(?<=H)")
 # Fused sides of one component; more than four are successive letters, as in [1,10,9,8-opqra] (P-25.3.1.3).
 _LONG_RUN = "|".join("abcdefghijklmnopqrstuvwxyz"[k:k + size] + "(?:ab?)?" for size in range(9, 3, -1) for k in range(27 - size))
 _FUSION_LETTERS = rf"(?:(?:[a-z]'+)+|{_LONG_RUN}|[a-z]{{1,4}})'*"

@@ -1195,6 +1195,10 @@ def mapped_branch(mol, Chem, root, blocked):
             from .replacement_substituent_chains import replacement_chain_branch
 
             text, atoms = replacement_chain_branch(mol, Chem, root, blocked)
+        if not text and mol.GetAtomWithIdx(root).GetAtomicNum() in (6, 7, 8):
+            from .replacement_acyl_prefixes import acyl_chain_branch
+
+            text, atoms = acyl_chain_branch(mol, Chem, root, blocked)
         if not text and mol.GetAtomWithIdx(root).GetIsotope():
             text, atoms = labelled_chalcogen_branch(mol, Chem, root, blocked)
         if not text and mol.GetAtomWithIdx(root).GetAtomicNum() in (8, 15, 16, 34, 52):
@@ -1222,7 +1226,8 @@ def mapped_branch(mol, Chem, root, blocked):
             text = enclosed_single_ligand(mol, root, blocked, text)
         else:
             from .modified_acid_prefixes import acyl_from_oxoalkyl
-            text = acyl_from_oxoalkyl(mol, root, blocked, text)
+            from .replacement_acyl_prefixes import acyl_chain_spelling
+            text = acyl_chain_spelling(mol, Chem, root, blocked, acyl_from_oxoalkyl(mol, root, blocked, text))
             if 'spiro[' in text:
                 from .spiro_component_spelling import spiro_branch
                 text, atoms = spiro_branch(mol, Chem, root, blocked, text, atoms)
@@ -1310,7 +1315,8 @@ def _part_branch(part, Chem, root, blocked, general):
 
     if LOCATED.get() is not None:
         return write()
-    key = part.ToBinary(), root, blocked, general, inside_naming()
+    from .replacement_acyl_prefixes import in_peptide_acid
+    key = part.ToBinary(), root, blocked, general, inside_naming(), in_peptide_acid(part, Chem)
     if key not in _PART_BRANCHES:
         row = write()
         if len(_PART_BRANCHES) >= 1024:
@@ -1377,7 +1383,10 @@ def mapped_general_branch(mol, Chem, root, blocked):
     cache = mol_cache_dict(mol, "mapped_general_branch")
     if key not in cache:
         from .modified_acid_prefixes import acyl_from_oxoalkyl
-        text, atoms = _configured_ring_acyl(mol, root, blocked)
+        from .replacement_acyl_prefixes import acyl_chain_branch, acyl_chain_spelling
+        text, atoms = acyl_chain_branch(mol, Chem, root, blocked)
+        if not text:
+            text, atoms = _configured_ring_acyl(mol, root, blocked)
         if not text and not mapped_branch(mol, Chem, root, blocked)[0]:
             text, atoms = _isolated_configured_branch(mol, Chem, root, blocked, general=True)
         if not text:
@@ -1395,7 +1404,8 @@ def mapped_general_branch(mol, Chem, root, blocked):
         if text and ('onia' in text or 'ium' in text) and 'cyclo[' in text:
             from .ring_onium_names import fused_ring_with_cation
             text, atoms = fused_ring_with_cation(mol, Chem, root, blocked, text, atoms)
-        cache[key] = (acyl_from_oxoalkyl(mol, root, blocked, text) if text else text), atoms
+        cache[key] = (acyl_chain_spelling(mol, Chem, root, blocked, acyl_from_oxoalkyl(
+            mol, root, blocked, text)) if text else text), atoms
     return cache[key]
 
 

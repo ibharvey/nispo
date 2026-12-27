@@ -15,7 +15,7 @@ import re
 
 from .functional_inventory import CharacteristicGroup
 from .large_ring_bonds import with_phane_bonds
-from .prefix_only_groups import hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
+from .prefix_only_groups import azide_atom, hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
 from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site, ylidene_ammonium
 from .shape_stereochemistry import has_shape
 from .ring_units import HETERO, RING_IDE, RING_ION, RING_ONIUM, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
@@ -404,27 +404,13 @@ def _oxido_atom(atom):
             and atom.GetNeighbors()[0].GetAtomicNum() == 6)
 
 
-def _azide_atom(atom):
-    """An atom of an azido group on carbon, which is always a prefix (P-61.7)."""
-    if atom.GetAtomicNum() != 7 or atom.IsInRing():
-        return False
-    row = [atom, *atom.GetNeighbors()]
-    centre = next((a for a in row if a.GetAtomicNum() == 7 and a.GetFormalCharge() == 1 and a.GetDegree() == 2), None)
-    if centre is None:
-        return False
-    outer = next((n for n in centre.GetNeighbors() if n.GetFormalCharge() == -1 and n.GetDegree() == 1), None)
-    inner = next((n for n in centre.GetNeighbors() if not n.GetFormalCharge() and n.GetDegree() == 2), None)
-    return (outer is not None and inner is not None and outer.GetAtomicNum() == inner.GetAtomicNum() == 7
-            and all(n.GetAtomicNum() == 6 for n in inner.GetNeighbors() if n.GetIdx() != centre.GetIdx()))
-
-
 PREFIX_ION = '_prefix_ion'                         # atoms whose charge a prefix of the ring states
 
 
 def _supported(mol):
     for atom in mol.GetAtoms():
         if (atom.GetFormalCharge() and not any(map(atom.HasProp, _RING_CHARGES))
-                and not atom.HasProp(PREFIX_ION) and not nitro_charge(atom) and not _azide_atom(atom)
+                and not atom.HasProp(PREFIX_ION) and not nitro_charge(atom) and not azide_atom(atom)
                 or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}):
             return False
     return mol.GetNumAtoms() <= _MAX_PHANE_ATOMS
@@ -494,6 +480,7 @@ def _as_carbon(mol, places):
     for i in places:
         atom = copy.GetAtomWithIdx(i)
         atom.SetAtomicNum(6)
+        atom.SetFormalCharge(0)
         atom.SetNoImplicit(False)
         atom.SetNumExplicitHs(0)
         atom.SetIsAromatic(False)
@@ -677,6 +664,9 @@ def _principal_groups(mol, ring_atoms):
                 g.kind == 'sulfonamide' and g.ligand in ring_atoms for g in inventory.principal):
             return ()               # P-65.3.2.2.2: 1-(benzenesulfonyl)piperidine has no amide suffix
         return inventory.principal
+    azido = [atom.GetIdx() for atom in mol.GetAtoms() if azide_atom(atom)]
+    if azido and (plain := _as_carbon(mol, azido)) is not None:
+        return principal_groups(plain, ring_atoms)      # P-61.7: always a prefix
     if doubled and (plain := _with_fluorinated_heterones(mol, doubled)) is not None:
         inventory = selection_inventory(_with_ring_ketones(plain, ring_atoms))
         rank = CharacteristicGroup('ketone', -1, ()).seniority
@@ -710,7 +700,7 @@ def _principal_groups(mol, ring_atoms):
         i, number = atom.GetIdx(), atom.GetAtomicNum()
         if i in ring_atoms or i in outer or number in {1, 6, 9, 17, 35, 53}:
             continue
-        if number == 7 and _azide_atom(atom) or number in {7, 8} and nitro_charge(atom):
+        if number == 7 and azide_atom(atom) or number in {7, 8} and nitro_charge(atom):
             continue
         if number in _HYDRIDE_ATOMS and all(b.GetBondTypeAsDouble() == 1 for b in atom.GetBonds()):
             continue
@@ -837,7 +827,7 @@ def _chain_is_senior(mol, ring_atoms, skeleton, groups, kind=''):
     for atom in mol.GetAtoms():
         i, number = atom.GetIdx(), atom.GetAtomicNum()
         if (i in ring_atoms or i in skeleton.atoms or i in grouped or number in {1, 6, 9, 17, 35, 53}
-                or number == 7 and _azide_atom(atom) or number in {7, 8} and nitro_charge(atom)):
+                or number == 7 and azide_atom(atom) or number in {7, 8} and nitro_charge(atom)):
             continue
         hetero.add(i)
         if number in _HYDRIDE_ATOMS and _SENIOR[number] < best and not groups:
@@ -1370,6 +1360,9 @@ def linear_phane_prefix(mol, Chem, root, blocked):
     """(prefix, atoms) of a ring substituent that qualifies as an unbranched phane (P-52.2.5.3)."""
     if mol.GetRingInfo().NumRings() < 4 or not mol.GetAtomWithIdx(root).IsInRing():
         return '', frozenset()
+    if any(atom.GetFormalCharge() > 0 for atom in mol.GetAtoms()):
+        from .phane_ring_ions import with_chain_marks
+        mol = with_chain_marks(mol, Chem, root, blocked)
     return ring_branch_prefix(mol, Chem, root, blocked, lambda skeleton, kind: kind == 'linear-phane')
 
 
@@ -1382,6 +1375,7 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort
                                and not any(map(atom.HasProp, _RING_CHARGES))
                                and not (last_resort and (_phosphate_oxido_atom(atom) or _acyclic_onium(atom)))
                                and not ylidene_ammonium(atom)
+                               and not azide_atom(atom)
                                for atom in map(mol.GetAtomWithIdx, atoms)):
         return '', frozenset()
     components = tuple(row for row in ring_components(mol) if row[0] <= atoms)

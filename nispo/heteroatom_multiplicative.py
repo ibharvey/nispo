@@ -410,7 +410,16 @@ def _join(mol, Chem, cores, acid='', site=''):
     linker = everything - inside
     if any(j not in linker for _, j in links):
         raise _Declined
-    text, plain = _linker(mol, Chem, linker, links, not site and not cores[0][1])
+    try:
+        text, plain = _linker(mol, Chem, linker, links, not site and not cores[0][1])
+    except _Declined:
+        if len(links) != 2 or not (acid or cores[0][1]) or not all(_unusual_atom(mol, i) for i, _ in links):
+            raise
+        from .multiplicative_units import joining_unit
+
+        text, plain = joining_unit(mol, Chem, links), False     # P-15.3.1.2: rings in the arms
+        if not text:
+            raise
     count = len(rows)
     multiplier = MULT[count] if basic and not substituted else _BIS[count]
     if multiplier in _BIS.values():

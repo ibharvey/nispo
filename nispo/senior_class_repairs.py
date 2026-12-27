@@ -381,7 +381,9 @@ def zwitterion_acid_name(mol, Chem, name):
         return ''                           # the anion is the parent and the ring of the cation has its hydrogen
     if re.search(r'carb(?:oxamido|onyl)[)\]}]', name) and name.endswith('ate'):
         return ''
-    cut = _cation_cut(mol, Chem, next(iter(charges)), acid)
+    from .phane_ring_ions import cationic_phane_arm
+    phane = cationic_phane_arm(mol, Chem, acid)
+    cut = phane[:2] if phane and phane[0] != acid else _cation_cut(mol, Chem, next(iter(charges)), acid)
     if cut is None or acid in collect_subtree(mol, cut[1], cut[0]):
         return ''
     neutral = Chem.RWMol(mol)

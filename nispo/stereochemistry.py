@@ -19,7 +19,8 @@ _STEREO_MULTIPLIERS = {
     "hexakis": 6,
 }
 _ENCLOSED_STEREO_MULTIPLIER_RE = re.compile(
-    r"\b(di|tri|tetra|penta|hexa|bis|tris|tetrakis|pentakis|hexakis)(?=[([{])"
+    r"(?:\b|(?<=yl)(?=bis|t[a-z]+kis|tris|[ph]e[a-z]+kis)|(?<=ylene)(?=bis|t[a-z]+kis|tris|[ph]e[a-z]+kis))"
+    r"(di|tri|tetra|penta|hexa|bis|tris|tetrakis|pentakis|hexakis)(?=[([{])"
 )
 
 

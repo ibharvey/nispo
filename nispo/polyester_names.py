@@ -227,7 +227,8 @@ def _unit_with_locants(mol, Chem, cuts, *, every=False):
     _result, mapping = _engine().name_mapped_result(Chem.Mol(acid.ToBinary()))
     if not set(hosts) <= {i for i, _loc in mapping}:
         from .labelled_locants import ring_locants
-        mapping = tuple(ring_locants(acid, hosts).items())
+        from .ring_frame_locants import frame_locants
+        mapping = tuple((frame_locants(acid, Chem, unit, len(cuts), hosts) or ring_locants(acid, hosts)).items())
     located = {hosts[i]: loc for i, loc in mapping if i in hosts}
     if len(located) != len(set(hosts.values())):
         return unit, []
