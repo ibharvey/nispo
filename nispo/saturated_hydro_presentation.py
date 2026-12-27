@@ -11,6 +11,8 @@ import re
 _LOCANT = r"\d+[a-z]?'*(?:\^\d+)?"
 _HYDRO = re.compile(rf"(?P<before>^|[a-z)\]}}]-|[ (\[{{]){_LOCANT}(?:,{_LOCANT})+-(?P<word>(?:di|(?:do|tetra|hexa|octa)?(?:tetra|hexa|octa|deca|icosa|cosa))hydro)(?!xy)(?=[-a-z\[(])")
 _STEREO_END = re.compile(r"\([0-9a-z,'^]*[RSEZrsa-z]\)-$|\((?:\d*[a-z]?'*[RSEZrs],?)+\)-$")
+# A compound prefix in parentheses, such as (hydroxyacetyl), is no descriptor.
+_PREFIX_END = re.compile(r'\([a-z]+yl\)-$')
 # P-58.2.3.1.2: indicated hydrogen, and the positions of a suffix that takes two valences.
 _INDICATED = re.compile(rf"hydro-({_LOCANT}H(?:,{_LOCANT}H)+)-")
 _DOUBLE = re.compile(rf"-({_LOCANT}(?:,{_LOCANT})*)-(?:di|tri|tetr)?(?:one|imine|thione|selone|tellone|ylidene)$")
@@ -58,6 +60,6 @@ def saturated_hydro_presentation(mol, name):
         return name
     match = matches[0]
     head, tail = name[:match.start('before')] + match['before'], name[match.start('word'):]
-    if head.endswith('-') and not _STEREO_END.search(head):
+    if head.endswith('-') and (not _STEREO_END.search(head) or _PREFIX_END.search(head)):
         head = head[:-1]
     return head + tail

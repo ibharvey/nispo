@@ -15,7 +15,7 @@ from .component_mapping import MappedComponent, decorate_component, mapped_branc
 from .extended_inventory import selection_inventory
 from .formatting import enclose_name_unit
 from .heterohost_sulfur import _host_is_mapped_ring_nitrogen
-from .mapped_ring_parents import parent_facts, records, ring_systems, skeletons
+from .mapped_ring_parents import fused_branch_name, parent_facts, records, ring_systems, skeletons
 from .molecule_iteration import iter_atoms, iter_bonds
 from .naming_methods import MethodDecision
 from .neutral_charge_components import (
@@ -83,7 +83,7 @@ def _proved_ring_branch(mol, Chem, root, blocked):
             or construction is None or construction.atoms & construction.embedded_atoms
             or construction.atoms | construction.embedded_atoms != scope):
         return '', frozenset()
-    return candidate.name, scope
+    return fused_branch_name(mol, Chem, root, blocked, scope, candidate.name), scope
 
 
 def _parent_branch(mol, Chem, root, host):

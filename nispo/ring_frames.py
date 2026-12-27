@@ -10,6 +10,7 @@ principal suffix and the substituent prefixes.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -728,9 +729,11 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
         # where neither kind is forced onto fusion atoms.
         sites = {site for _, site in chemistry.suffix
                  if site in skeleton.mancude and chemistry.demand[site] >= skeleton.bonding[site] - skeleton.degree[site]}
+        # A bridgehead that is no fusion atom takes it like any other: 1H-1,4-ethanothioxanthene (P-31.1.4.2.4).
+        bridged = Counter(i for a, b in skeleton.edges for i, other in ((a, b), (b, a)) if other in skeleton.bridge)
         crowded = {}
         for state in states:
-            count = sum(skeleton.degree[i] > 2 and i not in skeleton.bridge
+            count = sum(skeleton.degree[i] - bridged[i] > 2 and i not in skeleton.bridge
                         for i in (*state.indicated, *state.added) if i not in sites)
             crowded[state.indicated] = min(count, crowded.get(state.indicated, count))
         full = keep(full, lambda r: (not sites <= set(r[3].indicated), crowded[r[3].indicated]))
@@ -891,7 +894,7 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=fr
             text += '-'
         text += piece
     if text:
-        joined = '' if pieces[-1].endswith('hydro') and name[0] not in '0123456789' else '-'
+        joined = '' if pieces[-1].endswith('hydro') and not re.match(r'\d|a?s-', name) else '-'
         text += joined
     return text + name
 

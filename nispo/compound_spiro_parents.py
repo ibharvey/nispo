@@ -98,7 +98,7 @@ def _skeletons(graph, Chem, *, allow_unsaturated):
                 parts.append(','.join(locations)+'-'+(MULT[count] if count > 1 else '')+term)
         if any(term not in {'oxa', 'thia', 'aza'} for _, term in replacements):
             continue
-        parent = ('-'.join(parts)+'-' if parts else '') + (
+        parent = '-'.join(parts) + (
             f"spiro[{first.parent_name}-{first.spiro_locant},"
             f"{_prime_locant(second.spiro_locant)}-{second.parent_name}]")
         sequence = tuple(sorted(mapping, key=lambda i: locant_key(mapping[i])))

@@ -851,6 +851,16 @@ def parent_facts(mol,record,principal_class):
         unsaturation_locants=multiple_locations(), double_locants=multiple_locations(2))
 
 
+def fused_branch_name(mol, Chem, root, blocked, atoms, name):
+    """The fusion name of a ring branch that has a von Baeyer name, or that name (P-52.2.4.1)."""
+    if 'cyclo[' not in name:
+        return name
+    from .ring_parents import ring_branch_prefix
+
+    text, named = ring_branch_prefix(mol, Chem, root, blocked, None)
+    return text if text and 'cyclo[' not in text and named == frozenset(atoms) else name
+
+
 def rooted_prefix(mol, Chem, root, blocked, atoms, *, shared_bond_cited=False):
     order = mol.GetBondBetweenAtoms(root,blocked).GetBondTypeAsDouble()
     if order not in {1, 2}:return '',frozenset()
@@ -873,7 +883,7 @@ def rooted_prefix(mol, Chem, root, blocked, atoms, *, shared_bond_cited=False):
                                 'skeletal-replacement-explicit-bicyclic',
                                 'skeletal-replacement-localized-tricyclic'}:
         return '',frozenset()
-    return candidates[0].name,frozenset(atoms)
+    return fused_branch_name(mol,Chem,root,blocked,atoms,candidates[0].name),frozenset(atoms)
 
 
 def rooted_benzo_imidazothiazole(mol, Chem, root, atoms, core):

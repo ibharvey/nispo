@@ -115,6 +115,9 @@ def _hydride(mol, Chem, sulfur, host, other, side):
     if other.GetAtomicNum() == 6:
         if all(mol.GetAtomWithIdx(i).GetAtomicNum() in {6, 9, 17, 53} for i in side):
             return _marked(mol, Chem, host, sulfur)
+        senior = _senior_ring_alone(mol, (host, other.GetIdx()), sulfur)
+        if senior is not None:
+            return _marked(mol, Chem, senior, sulfur)
         core = {i for ring in mol.GetRingInfo().AtomRings() if host in ring for i in ring}
         if any(a.GetAtomicNum() not in {6, 9, 17, 53} for a in mol.GetAtoms()
                if a.GetIdx() not in side | core | {sulfur} and a.GetDegree() > 1 or a.GetAtomicNum() == 7
@@ -132,3 +135,22 @@ def _hydride(mol, Chem, sulfur, host, other, side):
     if len(own[0]) == len(far[0]):
         return ''
     return _marked(mol, Chem, host if len(own[0]) > len(far[0]) else other.GetIdx(), sulfur)
+
+
+def _senior_ring_alone(mol, sites, sulfur):
+    """The site in the senior of two ring systems when no group is a suffix (P-44.2.1), or None."""
+    from collections import Counter
+
+    from .parent_selection import ring_seniority_key
+    from .ring_parents import ring_components
+
+    if any(a.GetAtomicNum() not in {6, 9, 17, 53} for a in mol.GetAtoms()
+           if not a.IsInRing() and a.GetIdx() != sulfur and not any(n.GetIdx() == sulfur for n in a.GetNeighbors())):
+        return None
+    keys = {}
+    for atoms, _units in ring_components(mol):
+        counts = Counter(mol.GetAtomWithIdx(i).GetAtomicNum() for i in atoms)
+        bonds = sum(b.IsInRing() and b.GetBeginAtomIdx() in atoms and b.GetEndAtomIdx() in atoms for b in mol.GetBonds())
+        keys[atoms] = ring_seniority_key(tuple(sorted(counts.items())), bonds - len(atoms) + 1)
+    ranked = sorted((key, i) for i in sites for atoms, key in keys.items() if i in atoms)
+    return ranked[0][1] if len(keys) == len(ranked) == 2 and ranked[0][0] < ranked[1][0] else None

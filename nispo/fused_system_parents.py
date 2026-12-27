@@ -169,6 +169,11 @@ def settled_drawing(drawing, stretched_octagon=False):
             candidate.horizontal_row_count != len(faces) for candidate in drawing.candidates):
         return False  # Which fusion bonds of a larger ring may slant is not settled here.
     # Another heptagon shape could put an inner ring in a longer row.
+    from .fused_numbering_extension import best_possible
+    sets, bonds = tuple(map(frozenset, faces)), {frozenset(pair) for face in faces for pair in zip(face, (*face[1:], face[0]))}
+    if not any(variant.startswith(('distorted_', 'free_')) for candidate in drawing.candidates
+               for _, variant in candidate.face_shapes) and best_possible(drawing, tuple(map(tuple, bonds)), sets):
+        return True
     return not (len(faces) > 3 and any(candidate.horizontal_row_count < 3 for candidate in drawing.candidates) and any(
         len(face) == 7 and sum(bool(set(face) & set(other)) for other in faces) > 2 for face in faces))
 
@@ -368,8 +373,8 @@ def _parent(mol, numbers, edges, faces, Chem):
         if any(len(face) == 6 and all(numbers[i] == 6 for i in face) for face in faces):
             return '', ()  # P-25.2.2.4: benzo heterocycles have their own writer.
     winners = candidate_networks(mol, tuple(tuple(face) for face in faces), Chem, allow_peri_fused=True)
-    if len(winners) != 1:
-        return '', ()
+    if len(winners) != 1 or winners[0][0].endswith('cyclopenta'):
+        return '', ()  # P-25.3.2.1.1: no monocyclic parent component has fewer than six carbon atoms.
     return winners[0][0], (_two_ring_numberings(numbers, edges, faces) if len(faces) == 2
                            else _drawn_numberings(mol))
 
