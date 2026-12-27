@@ -391,14 +391,15 @@ def _options(mol, core, gone, part, unit):
             if any(head in hanging for row in dependent for head in row.heads):
                 continue
             # P-25.4.3.4.2 and P-44.2.2.2.4, after the most rings: most atoms, fewest heteroatoms,
-            # the senior fused system, fewest polyvalent and composite bridges, fewest dependent
-            # bridges and atoms in them, and the higher ranking kinds of bridges; double bonds
-            # then belong in the fused system rather than in a bridge.
+            # the senior fused system, fewest polyvalent bridges, fewest dependent bridges and atoms
+            # in them (P-25.4.1.9: none that a composite bridge can include), fewest composite
+            # bridges, and the higher ranking kinds of bridges; double bonds then belong in the
+            # fused system rather than in a bridge.
             rows = independent + dependent
             kinds = sorted(row.valence for row in rows)
             key = (-len(part.atoms), sum(part.numbers[i] != 6 for i in part.atoms), rank,
-                   sum(kind != (2, 2) for kind in kinds), sum(row.composite for row in rows), len(dependent),
-                   sum(row.size for row in dependent), tuple(kinds), doubled)
+                   sum(kind != (2, 2) for kind in kinds), len(dependent), sum(row.size for row in dependent),
+                   sum(row.composite for row in rows), tuple(kinds), doubled)
             options.append((key, independent, dependent, part, unit))
     return options
 

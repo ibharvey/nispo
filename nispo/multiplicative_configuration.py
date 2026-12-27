@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from itertools import product
 
-_FRONT = re.compile(r"\((?:\d+[a-z]?'*[RSEZrs],?)+\)-")
+_FRONT = re.compile(r"\((?:\d+'*[a-z]?'*[RSEZrs],?)+\)-")
 _MAX_CENTRES = 6
 
 
@@ -83,7 +83,7 @@ def split_front(name):
     match = _FRONT.match(name)
     if match is None:
         return (), name
-    rows = re.findall(r"(\d+[a-z]?'*)([RSEZrs])", match[0])
+    rows = re.findall(r"(\d+'*[a-z]?'*)([RSEZrs])", match[0])
     return tuple(rows), name[match.end():]
 
 

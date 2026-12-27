@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 _DESCRIPTORS = re.compile(
-    r"\((?:\d*[a-z]?'*(?:RS|SR|cis|trans|seqCis|seqTrans|[RSrsEZMPmp]|Ξ)(?:,|(?=\))))+\)-")
+    r"\((?:\d*'*[a-z]?'*(?:RS|SR|cis|trans|seqCis|seqTrans|[RSrsEZMPmp]|Ξ)(?:,|(?=\))))+\)-")
 
 
 _REPEATED = re.compile(r"(?<![\w,'])(\d+)-([(\[{][^ ]+?[)\]}])-(\d+)-\2(?=[-a-z])")
