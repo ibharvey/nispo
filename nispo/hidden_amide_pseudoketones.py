@@ -119,9 +119,14 @@ def _acyl_chain_decision(mol, Chem, group, *, charge_proofs=()):
                 if not text and root == group.ligand and not charge_proofs:
                     from .polycyclic_rules import polycyclic_substituent_prefix
                     from .component_mapping import _general_branch_stereo_is_cited
+                    from .ring_parents import ring_branch_prefix
 
                     atoms = frozenset(collect_subtree(mol, root, idx))
-                    text = polycyclic_substituent_prefix(mol, Chem, root, idx, higher_bridges=True)
+                    # P-52.2.4.1 and P-52.2.4.4.3: a fusion or bridged fusion name before a von Baeyer name.
+                    text, owned = ring_branch_prefix(
+                        mol, Chem, root, idx, lambda _skeleton, kind: kind in {'fused', 'bridged'})
+                    if owned != atoms:
+                        text = polycyclic_substituent_prefix(mol, Chem, root, idx, higher_bridges=True)
                     if not _general_branch_stereo_is_cited(mol, Chem, atoms, text):
                         text = ''
                 if not text or atoms & (mapping.keys() | owners):

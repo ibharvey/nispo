@@ -13,8 +13,8 @@ def mapped_carbon_hydrogen_loss(mol, Chem, *, cation=False, allow_acyl=False):
     """
     if len(Chem.GetMolFrags(mol)) != 1 or mol.GetStereoGroups():
         return None
-    if (any(int(atom.GetChiralTag()) for atom in mol.GetAtoms())
-            or any(int(bond.GetStereo()) or int(bond.GetBondDir()) for bond in mol.GetBonds())):
+    centred = any(int(atom.GetChiralTag()) for atom in mol.GetAtoms())
+    if cation and centred or any(int(bond.GetStereo()) or int(bond.GetBondDir()) for bond in mol.GetBonds()):
         return None
     centers = ([atom for atom in mol.GetAtoms() if atom.GetFormalCharge()] if cation else
                [atom for atom in mol.GetAtoms() if atom.GetNumRadicalElectrons()])
@@ -59,6 +59,13 @@ def mapped_carbon_hydrogen_loss(mol, Chem, *, cation=False, allow_acyl=False):
         return None
     if any(atom.GetNumRadicalElectrons() for atom in capped.GetAtoms()):
         return None
+    if centred:
+        # The cap can change the ranks at a centre, whose arrangement is set to keep its label.
+        from .analogue_configuration import mark_origins, with_original_descriptors
+        mark_origins(capped)
+        capped = with_original_descriptors(mol, capped, Chem)
+        if capped is None:
+            return None
     from .component_mapping import mapped_branch
     name, owned = mapped_branch(capped, Chem, center.GetIdx(), cap)
     needed = frozenset(atom.GetIdx() for atom in mol.GetAtoms()
@@ -70,6 +77,10 @@ def mapped_carbon_hydrogen_loss(mol, Chem, *, cation=False, allow_acyl=False):
         return None
     if cation:
         name = name[:-2] + 'ylium'
+    if centred:
+        from .configuration_census import cites_configuration
+        if not cites_configuration(mol, Chem, name):
+            return None             # P-91.3: the name has every label of the radical
     from .isotope_mapping import preserves_isotope_information
     if not preserves_isotope_information(mol, name):
         return None
