@@ -859,9 +859,10 @@ class NamingEngine:
             if not name and not depth:
                 from .senior_inorganic_esters import senior_ester_name
                 from .senior_class_repairs import senior_class_name
-                from .senior_ion_parents import anionic_diester_name
+                from .senior_ion_parents import anionic_diester_name, senior_phosphate_name
                 from .ring_cation_parents import cationic_ring_name
                 name = (senior_ester_name(recovery_graph, self._Chem, name)
+                        or senior_phosphate_name(recovery_graph, self._Chem, name)
                         or anionic_diester_name(recovery_graph, self._Chem, name)
                         or senior_class_name(recovery_graph, self._Chem, name)
                         or cationic_ring_name(recovery_graph, self._Chem, name))
@@ -1100,6 +1101,30 @@ class NamingEngine:
                 result_state, 'general:senior-anion', 'zwitterion', 'P-72.6/P-72.7/P-74.1.3',
                 'The senior anion is the parent and every cationic group is a prefix.')
             return repaired
+        if 'diazyn-1-ium-1-yl' in name:
+            from .diazonium_parents import diazonium_parent_name
+            repaired = diazonium_parent_name(mol, self._Chem, name)
+            if repaired:
+                _record_general_construction(
+                    result_state, 'general:senior-cation', 'cation', 'P-73.2.2.3/P-73.6/P-73.7',
+                    'The senior cationic parent carries the suffix and the other cations are prefixes.')
+                return repaired
+        if 'nitrocarbamimidoyl' in name:
+            from .nitroguanidine_arms import nitroguanidine_arm_name
+            repaired = nitroguanidine_arm_name(mol, self._Chem, name)
+            if repaired:
+                _record_general_construction(
+                    result_state, 'general:senior-class', 'functional-class', 'P-41/P-66.4.1.2.1.3',
+                    'The senior class is cited as the suffix and the guanidine arm as a prefix.')
+                return repaired
+        if name.endswith('guanidine') or 'imidoyl' in name or 'imino' in name:
+            from .nitroguanidine_arms import guanidine_parent_name
+            repaired = guanidine_parent_name(mol, self._Chem, name)
+            if repaired:
+                _record_general_construction(
+                    result_state, 'general:senior-class', 'functional-class', 'P-41/P-66.4.1.2.1',
+                    'The guanidine is the senior class and every other group is a prefix.')
+                return repaired
         from .phospha_chain_parents import phospha_chain_name
         repaired = phospha_chain_name(mol, self._Chem, name)
         if repaired:

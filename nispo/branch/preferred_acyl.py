@@ -69,6 +69,13 @@ def _configured_aziridine_carbonyl(mol, Chem, core, scope, ligand, carbonyl):
         systematic_parent=True))
 
 
+def _acid_end(atom):
+    """-COOH or -COO(-): a carboxy or carboxylato prefix, not the end of the chain (P-65.1.2.2.3)."""
+    ends = [a for a in atom.GetNeighbors() if a.GetAtomicNum() == 8 and a.GetDegree() == 1]
+    return atom.GetDegree() == 3 and len(ends) == 2 and all(a.GetFormalCharge() in (0, -1) for a in ends) and sorted(
+        a.GetTotalNumHs() - a.GetFormalCharge() for a in ends) == [0, 1]
+
+
 def _carbon_paths(mol, start, blocked, bond_orders=(1,)):
     """Enumerate bounded carbon chains rooted at the group carbon."""
     paths = []
@@ -85,6 +92,7 @@ def _carbon_paths(mol, start, blocked, bond_orders=(1,)):
             and a.GetAtomicNum() == 6
             and not a.IsInRing()
             and not (a.GetFormalCharge() or a.GetIsotope())
+            and not (len(path) > 1 and _acid_end(a))
         ]
         if any(
             mol.GetBondBetweenAtoms(path[-1], idx).GetBondTypeAsDouble() not in bond_orders

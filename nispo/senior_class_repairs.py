@@ -342,8 +342,15 @@ def senior_class_name(mol, Chem, name):
 def _cation_cut(mol, Chem, cation, acid):
     """(host carbon, root) of the prefix that holds ``cation``, seen from the acid carbon atom, or None."""
     path = Chem.GetShortestPath(mol, cation, acid)
+    # P-44.3: the carbon atom of an acyclic C=N(+) group belongs to the chain behind it, not to an arm of that chain.
+    chain = mol.GetBondBetweenAtoms(*path[:2]).GetBondTypeAsDouble() == 2 if len(path) > 1 else False
     for root, host in zip(path, path[1:]):
         bond = mol.GetBondBetweenAtoms(root, host)
+        if chain and root != cation:
+            chain = all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 and not mol.GetAtomWithIdx(i).IsInRing()
+                        for i in (root, host))
+            if chain:
+                continue
         if bond.IsInRing() or bond.GetBondTypeAsDouble() != 1 or mol.GetAtomWithIdx(host).GetAtomicNum() != 6:
             continue
         return (host, root) if host != acid else None
@@ -365,6 +372,9 @@ def zwitterion_acid_name(mol, Chem, name):
             or _matches(mol, '[CX4;!R][CX3;!R](=[NX3+;!R])[NX3+0]')):    # P-44.3: that carbon atom is in the chain
         return ''
     _owner, acid, _oxo, oxygen = acids[0]
+    if any(all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 and not mol.GetAtomWithIdx(i).IsInRing()
+               for i in Chem.GetShortestPath(mol, row[0], acid)) for row in _matches(mol, '[CX3;!R]=[N,O,P,S;+;!R]')):
+        return ''                           # the same for =NH2(+) on the chain of the acid
     charges = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - {oxygen} - _nitro_charges(mol)
     if len(charges) != 1 or _AMINO_ACID_ANION.search(name):
         return ''

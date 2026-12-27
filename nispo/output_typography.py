@@ -305,6 +305,10 @@ def present_name(name):
     if "phenylmethylidene" in name:  # P-29.6.2.1
         name = re.sub(r"(?<=[(\[{])phenylmethylidene(?=[)\]}])", "benzylidene", name)
     name = _tidy(_unwrap_first_simple_prefixes(omit_unique_locants(name)))
+    if "iumylid" in name or "nato)oxy" in name:
+        from .simple_ion_marks import unmarked_iumylidenes
+
+        name = unmarked_iumylidenes(name)
     if "spiro[" in name:
         from .spiro_component_spelling import bracketed_component_locants
 

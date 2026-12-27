@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from itertools import islice, permutations
 
-_CARBOXYLATE, _SULFONATE, _SULFINATE, _PHOSPHONATE, _PHOSPHATE, _SULFATE, _OLATE = range(7)
+_CARBOXYLATE, _SULFONATE, _SULFINATE, _PHOSPHONATE, _PHOSPHINATE, _PHOSPHATE, _SULFATE, _OLATE = range(8)
 # (class, anionic centres, atoms of the group from the carbon atom, prefix); P-72.6.1 and P-72.6.2.
 _ANIONS = (
     (_CARBOXYLATE, 1, '[#6][CX3](=[OX1])[OX1-]', 'carboxylato'),
@@ -19,6 +19,10 @@ _ANIONS = (
     (_SULFINATE, 1, '[#6][SX3](=[OX1])[OX1-]', 'sulfinato'),
     (_PHOSPHONATE, 2, '[#6][PX4](=[OX1])([OX1-])[OX1-]', 'phosphonato'),
     (_PHOSPHONATE, 1, '[#6][PX4](=[OX1])([OX1-])[OX2H1]', 'hydroxy(oxido)phosphoryl'),
+    # P-67.1.4.1.1.5: a hydrogen atom on phosphorus makes the prefix one of phosphonoyl.
+    (_PHOSPHINATE, 1, '[#6,#7;!$([#7]=*)][PX4H1](=[OX1])[OX1-]', 'oxidophosphonoyl'),
+    (_PHOSPHINATE, 1, '[#6,#7;!$([#7]=*)][PX4H1](=[SX1])[OX1-]', 'oxidophosphonothioyl'),
+    (_PHOSPHINATE, 1, '[#6][OX2;!R][PX4H1](=[OX1])[OX1-]', '(oxidophosphonoyl)oxy'),
     (_PHOSPHATE, 2, '[#6][OX2;!R][PX4](=[OX1])([OX1-])[OX1-]', 'phosphonatooxy'),
     (_PHOSPHATE, 1, '[#6][OX2;!R][PX4](=[OX1])([OX1-])[OX2H1]', '[hydroxy(oxido)phosphoryl]oxy'),
     (_SULFATE, 1, '[#6][OX2;!R][SX4](=[OX1])(=[OX1])[OX1-]', 'sulfonatooxy'),
@@ -31,6 +35,7 @@ _ALPHA_AMINO = '[NX3,NX4+][CX4][CX3](=[OX1])[OX1-]'
 _AMIDINIUM = '[CX4;!R][CX3;!R](=[NX3+;!R])[NX3+0]'
 _ENDING = re.compile(r'(?:ate|olate|oxide)[)\]}]*$')
 # Forms that no preferred name of these ions has.
+_JUNIOR_END = re.compile(r'phosphin(?:othio)?ate[)\]}]*$')
 _DOUBTFUL = re.compile(
     r"azonia|(?<![\d,])(?P<k>\d+)-oxido-(?:\d+,)*(?P=k)(?:,\d+)*-(?:di|tri|tetra)?oxo(?!.*(?P=k)(?:λ|lambda))"
     r"|yl[)\]}]?(?:sulfinate|sulfonate)[)\]}]*$|(?<!oxy)carbonyl[)\]}]amino|benzoyl[)\]}]amino"
@@ -118,7 +123,7 @@ def _cation_cuts(mol, Chem, seniors):
 
 def _swapped(text, words):
     """``text`` with the markers exchanged in every unit and the prefixes in their order again, or ''."""
-    from .formatting import format_prefixes
+    from .formatting import enclose_name_unit, format_prefixes
     from .modified_acid_names import split_prefixes
     from .senior_class_repairs import _HEAD, _unlocanted
 
@@ -129,6 +134,10 @@ def _swapped(text, words):
     if ' ' in text:
         parts = [_swapped(part, words) for part in text.split(' ')]
         return ' '.join(parts) if all(parts) else ''
+    for word in words:
+        if text.startswith(word + 'aminoacet'):     # P-16.5.1.1: one compound prefix of acetic acid
+            unit, rest = _swapped(word + 'amino', words), _swapped(text[len(word) + 5:], words)
+            return enclose_name_unit(unit) + rest if unit and rest else ''
     head = _HEAD.match(text)
     if head:
         body = _swapped(text[head.end():], words)
@@ -290,7 +299,9 @@ def anion_parent_name(mol, Chem, name):
     if not any(a.GetFormalCharge() < 0 for a in mol.GetAtoms()):
         return ''
     chain = _AMIDINIUM_METHYL.search(name) is not None and bool(_matches(mol, _AMIDINIUM))
-    if _settled(name) and not chain and not re.search('phosphonato(?!oxy)', name):
+    junior = _JUNIOR_END.search(name) is not None and bool(
+        _matches(mol, '[#6]C(=O)[OX1-]') or _matches(mol, '[#6]S(=O)[OX1-]'))     # P-41: those acids are senior
+    if _settled(name) and not chain and not junior and not re.search('phosphonato(?!oxy)', name):
         return ''
     if (mol.GetNumHeavyAtoms() > 160 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
             or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())):

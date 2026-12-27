@@ -483,7 +483,7 @@ def prefix_alphabetization_key(name: str) -> tuple:
     italic = tuple(value.lower() for value in re.findall(
         r"(?<=\d)H(?=-)|(?<![a-z])(?:tert|sec|t|as|s)(?=-)", text))
     text = re.sub(r"(?<=\d)H(?=-)", "", text)
-    text = re.sub(r"(?<![A-Za-z])(?:[HNOSP][0-9'^]*,)*[HNOSP](?:[0-9'^]*)-(?=[([{a-z])", "", text)
+    text = re.sub(r"(?<![A-Za-z])(?:[CHNOSP][0-9'′^]*,)*[CHNOSP](?:[0-9'′^]*)-(?=[([{a-z])", "", text)
     text = re.sub(r"(?<![a-z])(?:tert|sec|t|as|s)-", "", text)
     # The letter of a fusion locant such as 8a is no letter of the name.
     letters = re.sub(r"[^a-zA-Z]", "", re.sub(r"(?<=\d)[a-z]{1,2}(?=[-,'′)])", "", text)).lower()
@@ -1001,13 +1001,15 @@ _CHALCOGENOACYL_ENDINGS = tuple(
 # chlorosulfinyl, are enclosed even without locants of their own.
 _MODIFIED_ACID_PREFIX = re.compile(
     r'(?:an|en|yn)e(?:di)?(?:thi|selen|tellur)oyl$|(?:eth|prop|but|pent|hex|hept|oct|non|dec)animidoyl$'
-    r'|[a-z]carbo(?:ximid|hydrazon)oyl$|(?:e|[a-z]carbo)(?:thio|seleno|telluro)amido$|[a-z](?:carboxamido|sulf[oi]namido)$|[a-z]sulfamoyl$|ylideneamino$|[a-z]aminiumyl$'
+    r'|[a-z]carbo(?:ximid|hydrazon)oyl$|(?:e|[a-z]carbo)(?:thio|seleno|telluro)amido$|[a-z](?:carboxamido|sulf[oi]namido)$|[a-z]sulfamoyl$|ylideneamino$|[a-z]aminiumyl(?:idene)?$'
     r'|(?:chloro|bromo|fluoro|iodo|cyano|azido|hydroxy|hydrazine)sul(?:fo|fi)nyl$'
     r'|^(?:carboxy|cyano|hydroxy|amino|nitro|sulfanyl|sulfo|formyl|carbamoyl|azido)(?:meth|eth|prop|but)oxy$'
     r'|carbonocyanido(?:thio|seleno|telluro)yl$')
 
+_SUBSTITUTED_PHOSPHONOYL = re.compile(r'[a-z)\]}](?:phosph|ars|stib)on(?:o(?:thi|selen|tellur))?oyl$')
+
 OXO_COMPOUND_PREFIXES = frozenset({
-    'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy', 'phosphonooxy', 'phosphonatooxy',
+    'nitrooxy', 'nitrosooxy', 'cyanooxy', 'carboxyoxy', 'formyloxy', 'phosphonooxy', 'phosphonatooxy', 'sulfonatooxy',
     'sulfooxy', 'sulfinooxy', 'selenonooxy', 'seleninooxy', 'telluronooxy', 'tellurinooxy', 'arsonooxy', 'stibonooxy', 'boronooxy',
     *(acyl + 'oxy' for halogen in ('chlor', 'brom', 'iod')
       for acyl in (halogen + 'osyl', halogen + 'yl', 'per' + halogen + 'yl')),
@@ -1047,8 +1049,8 @@ def _is_composite_substituent_name(name: str) -> bool:
     if _MODIFIED_ACID_PREFIX.search(name) or _SUBSTITUTED_HYDRIDE.search(name):
         # P-29.1.2/P-16.5.1.1: (ethylsilyl), (diphenylphosphanyl) and the like.
         return True
-    if name == 'hydroxyphosphonoyl':
-        # P-67.1.4: a hydroxy-substituted phosphonoyl is one compound prefix.
+    if _SUBSTITUTED_PHOSPHONOYL.search(name):
+        # P-67.1.4: a hydroxy- or oxido-substituted phosphonoyl is one compound prefix.
         return True
     # A substituted amide-derived prefix is one complete group. Without its
     # boundary, a multiplier/halogen can be read as modifying the host parent.
@@ -1125,7 +1127,7 @@ _SUBSTITUTED_HYDRIDE_PREFIX = re.compile(
     r"[a-z]*(?:yl|oxy|amino|ylidene|imino|hydroxy|oxo|fluoro|chloro|bromo|iodo|cyano|cyanato|azido|ane)"
     r"(?:silyl|germyl|stannyl|plumbyl|phosphanyl|arsanyl|stibanyl|bismuthanyl|boranyl|hydrazinyl|"
     r"sulfamoyl|sulf(?:on|in)(?:yl|othioyl|oselenoyl|imidoyl|odiimidoyl)|phosph(?:or|on|in)(?:yl|oyl|othioyl|oselenoyl|imidoyl|ohydrazonoyl)|"
-    r"arsoryl|arsinoyl|stiboryl|(?<=ane)(?:selen|tellur|thi)oyl|(?<=ylidene)amino)")
+    r"(?:phosph|ars|stib|sulf|sel|tell|ox)aniumyl|arsoryl|arsinoyl|stiboryl|(?<=ane)(?:selen|tellur|thi)oyl|(?<=ylidene)amino)")
 
 
 _HETEROATOM_PREFIX_ENDINGS = ('sulfanyl', 'selanyl', 'tellanyl', 'sulfinyl', 'sulfonyl',

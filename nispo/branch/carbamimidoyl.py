@@ -61,7 +61,7 @@ def carbamimidoyl_prefix(mol, Chem, root, host):
         return ""
     from ..branch_rules import collect_subtree
     from ..phosphorus_ester_methods import _carbon_component
-    from ..component_mapping import mapped_branch
+    from ..component_mapping import mapped_branch, mapped_general_branch
     from ..formatting import format_prefixes
 
     prefixes, owned = [], {root, host, amino[0].GetIdx(), imino[0].GetIdx()}
@@ -95,9 +95,18 @@ def carbamimidoyl_prefix(mol, Chem, root, host):
                 prefixes.append((locant, nested))
                 continue
             atoms = _carbon_component(mol, idx, nitrogen.GetIdx())
-            if atoms is None or atoms & owned:
+            resolver = mapped_branch
+            if atoms is None:
+                # P-66.4.1.3.1: any other N ligand, as cyano or nitro. At a chain end
+                # the two groups are amino and imino (P-66.4.1.3.2).
+                chain_end = mol.GetAtomWithIdx(host)
+                if chain_end.GetAtomicNum() == 6 and not chain_end.IsInRing():
+                    return ""
+                resolver = mapped_general_branch
+                atoms = frozenset(collect_subtree(mol, idx, nitrogen.GetIdx()))
+            if atoms & owned:
                 return ""
-            text, mapped = mapped_branch(mol, Chem, idx, nitrogen.GetIdx())
+            text, mapped = resolver(mol, Chem, idx, nitrogen.GetIdx())
             if not text or frozenset(mapped) != atoms:
                 return ""
             owned.update(atoms)
