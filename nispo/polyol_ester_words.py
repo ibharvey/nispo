@@ -13,6 +13,7 @@ can stand beside an ester.
 from __future__ import annotations
 
 import re
+from itertools import combinations
 
 from .constants import MULT, ROOTS
 from .formatting import enclose_name_unit, prefix_alphabetization_key
@@ -111,13 +112,13 @@ def _multiplied(anion, count):
     return MULT.get(count, '') + anion if anion == 'carbamate' else _multiplied_anion(anion, count)
 
 
-def _sites(mol, Chem):
+def _sites(mol, Chem, atoms=110):
     """The carboxylic ester groups when these are the senior class, or None."""
     from .acid_class_seniority import _nitro_charges
     from .modified_acid_names import _competes
     from .polyester_names import ester_sites
 
-    if (mol.GetNumHeavyAtoms() > 110 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1 or any(
+    if (mol.GetNumHeavyAtoms() > atoms or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1 or any(
             a.GetIsotope() or a.GetNumRadicalElectrons() or a.HasQuery() or a.GetAtomicNum() == 1
             for a in mol.GetAtoms())):
         return None
@@ -199,6 +200,21 @@ def _on_path(mol, atoms):
     return any(set(atoms) <= set(Chem.GetShortestPath(mol, a, b)) for a in atoms for b in atoms if a < b)
 
 
+def _skeleton_text(mol, atoms):
+    """A ring system without its multiple bonds as canonical text."""
+    from rdkit import Chem
+
+    copy, place = Chem.RWMol(), {}
+    for i in sorted(atoms):
+        place[i] = copy.AddAtom(Chem.Atom(mol.GetAtomWithIdx(i).GetAtomicNum()))
+        copy.GetAtomWithIdx(place[i]).SetNoImplicit(True)
+    for bond in mol.GetBonds():
+        a, b = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+        if a in place and b in place:
+            copy.AddBond(place[a], place[b], Chem.BondType.SINGLE)
+    return Chem.MolToSmiles(copy)
+
+
 def _parent_groups(mol, sites):
     """The ester groups of one alcoholic component, collected by the parent that bears them."""
     rings, chain = {}, []
@@ -208,6 +224,12 @@ def _parent_groups(mol, sites):
         else:
             chain.append(site)
     groups = [tuple(row) for row in rings.values()]
+    for atoms, more in combinations(rings, 2):
+        # P-28.2.1: two equal ring systems joined by a single bond are one parent.
+        if any(b.GetBondTypeAsDouble() == 1 and not b.IsInRing() and len({b.GetBeginAtomIdx(), b.GetEndAtomIdx()} & atoms) == 1
+               and len({b.GetBeginAtomIdx(), b.GetEndAtomIdx()} & more) == 1 for b in mol.GetBonds()) and (
+                _skeleton_text(mol, atoms) == _skeleton_text(mol, more)):
+            groups.append((*rings[atoms], *rings[more]))
     for atoms in _chain_groups(mol, frozenset(s.root for s in chain)) if len(chain) <= 6 else ():
         groups.append(tuple(s for s in chain if s.root in atoms))
     return groups
@@ -412,9 +434,10 @@ def _polyvalent_ester(mol, Chem, group):
         [prefix, *(f"{','.join(loc)}-{ends[a]}" for loc, a in zip(best, cited, strict=True))]))
 
 
-def _chosen_group(mol, sites, *, ties=False):
+def _chosen_group(mol, sites, *, ties=False, keys=None):
     """The ester groups that the functional class name expresses, or ().
 
+    ``keys`` ranks the acids by their complete names where the graph key does not separate them.
     ``ties`` gives instead one site for each of several equal parents that bear one ester group."""
     from .polyester_names import _components, _ring_key
 
@@ -422,7 +445,7 @@ def _chosen_group(mol, sites, *, ties=False):
     acids = [owner[s.acyl] for s in sites]
     if len(set(acids)) != len(acids):
         return ()                   # polybasic acids have their own writers (P-65.6.3.3.2)
-    keys = {s: _acid_key(mol, s) for s in sites}
+    keys = keys or {s: _acid_key(mol, s) for s in sites}
     senior = {s for s in sites if keys[s] == min(keys.values())}
     around = {}
     for site in sites:

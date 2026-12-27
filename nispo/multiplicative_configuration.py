@@ -142,6 +142,12 @@ class Linker:
             if located.get(idx) is None:
                 return ''
             rows.append((located[idx], label))
+        placed = self._chain_bonds(unit, located, bonds) if len(bonds) > 1 else None
+        if placed:
+            rows += placed
+            bonds, done = {}, set(bonds)
+        else:
+            done = set(bonds)
         for pair, label in bonds.items():
             place = (['1'] if re.search(r'(?:ethene|cyclo[a-z]+ene)-', unit) else re.findall(r'-(\d+)-ene-', unit))
             if len(bonds) != 1 or len(place) != 1 or sum(
@@ -149,9 +155,33 @@ class Linker:
                     and all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in pair) for b in mol.GetBonds()) != 1:
                 return ''
             rows.append((place[0], label))
-        self.cited |= set(atoms) | set(bonds)
+        self.cited |= set(atoms) | done
         rows.sort(key=lambda row: _locant_order(row[0]))
         return f'({",".join(loc + label for loc, label in rows)})-{unit}'
+
+    @staticmethod
+    def _chain_bonds(unit, located, bonds):
+        """[(locant, label)] of the double bonds of a polyene chain, whose locants the ending lists, or ()."""
+        ending = re.search(r'-(\d+(?:,\d+)+)-[a-z]+ene-[\d,]+-[a-z]+yl$', unit)
+        if ending is None:
+            return ()
+        rows = []
+        for pair, label in bonds.items():
+            ends = [str(located.get(i) or '') for i in pair]
+            if not all(end.isdigit() for end in ends):
+                return ()
+            low, high = sorted(map(int, ends))
+            if high != low + 1 or str(low) not in ending[1].split(','):
+                return ()
+            rows.append((str(low), label))
+        return rows
+
+    def low_labels(self, located):
+        """P-14.4 (j): the locants of the labels in a numbering, Z before E and R before S."""
+        rows = [(_locant_order(str(located[i])), _PRIORITY[d]) for i, d in self.atoms.items() if located.get(i)]
+        rows += [(min(_locant_order(str(located[i])) for i in pair), _PRIORITY[d]) for pair, d in self.bonds.items()
+                 if all(located.get(i) for i in pair)]
+        return sorted(loc for loc, _ in rows), [rank for _loc, rank in sorted(rows)]
 
     def complete(self):
         return self.cited == set(self.atoms) | set(self.bonds)

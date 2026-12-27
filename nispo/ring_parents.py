@@ -616,8 +616,37 @@ def _groups_beside_acylimino(mol, ring_atoms):
     return inventory.principal
 
 
+def ring_formyl_groups(mol):
+    """P-66.6.1.1.3: -CHO on a ring nitrogen atom is an aldehyde with the suffix 'carbaldehyde'."""
+    found = []
+    for atom in mol.GetAtoms():
+        if (atom.GetAtomicNum() != 6 or atom.GetTotalNumHs() != 1 or atom.GetDegree() != 2 or atom.IsInRing()
+                or atom.GetFormalCharge()):
+            continue
+        oxygen = next((n for n in atom.GetNeighbors() if n.GetAtomicNum() == 8), None)
+        host = next((n for n in atom.GetNeighbors() if n.GetAtomicNum() == 7), None)
+        if (oxygen is not None and host is not None and host.IsInRing() and not host.GetFormalCharge()
+                and mol.GetBondBetweenAtoms(atom.GetIdx(), oxygen.GetIdx()).GetBondTypeAsDouble() == 2):
+            found.append(CharacteristicGroup('aldehyde', atom.GetIdx(), (atom.GetIdx(), oxygen.GetIdx()),
+                                             owner=host.GetIdx()))
+    return tuple(found)
+
+
 def principal_groups(mol, ring_atoms):
     """Principal characteristic groups, or None when they are not settled."""
+    groups, formyl = _principal_groups(mol, ring_atoms), ring_formyl_groups(mol)
+    if groups is None or not formyl:
+        return groups
+    # P-41: aldehydes are class 15, before the ketones, pseudoketones and all lower classes.
+    rank = formyl[0].seniority
+    if groups and groups[0].seniority < rank:
+        return groups
+    centres = {g.center for g in formyl}
+    return tuple(g for g in groups if g.kind == 'aldehyde' and g.center not in centres) + formyl
+
+
+def _principal_groups(mol, ring_atoms):
+    """The principal groups without regard to a formyl group on a ring nitrogen atom."""
     from .extended_inventory import selection_inventory
 
     inventory = selection_inventory(_with_ring_ketones(mol, ring_atoms))

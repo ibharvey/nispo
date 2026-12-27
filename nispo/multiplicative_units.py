@@ -317,11 +317,13 @@ def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
         if match is None or 'sulf' in match[1]:
             return None
         # Double bonds of a cycloalkene are numbered before the joint (P-14.4).
-        if labels or not re.search(r'cyclo[a-z]+-[\d,]+-[a-z]*(?:ene|yne)$', match[1]):
+        if not re.search(r'cyclo[a-z]+-[\d,]+-[a-z]*(?:ene|yne)$', match[1]):
             rows = split_prefixes(match[1])
             if re.fullmatch(r'1-azacyclo[a-z]+ane', match[1]):
                 return match[1][2:], match[2] or '1', False  # bis(azacyclododecane), P-16.3.6
             return match[1], match[2] or '1', bool(rows and rows[0]) or re.match(r'[a-z(]+(?:o|yl)\)?benzene', match[1])
+        if front:
+            front.clear()           # the descriptors of the renumbered unit follow
     present = {a.GetAtomicNum() for a in mol.GetAtoms()}
     marker = next((z for z in _HALOGENS if z not in present), 0)
     if not marker:
@@ -587,7 +589,7 @@ def _central(mol, Chem, cuts, scope):
     if unit and maps:
         ends = {i for _o, i in cuts}
         located = min(maps, key=lambda row: (sorted(_key(row[i]) for i in ends), sorted(
-            (_key(loc), record.atoms.get(i, '')) for i, loc in row.items())))
+            (_key(loc), record.atoms.get(i, '')) for i, loc in row.items() if i in record.atoms), record.low_labels(row)))
         return record.write(mol, unit, located, members)
     return record.write(mol, unit, {}, members) if unit else ''
 
