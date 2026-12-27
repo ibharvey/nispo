@@ -96,16 +96,51 @@ def retained_indole_spelling(name: str) -> str:
 _STEREOPARENT_JOIN = re.compile(r"(?<=[a-z)\]}])(?<!nor)(?<!homo)-(?=(?:pregn|androst|estr|cholest)(?:a-\d|-\d|an))")
 
 
+# P-16.5.1.1: a simple prefix joined to amino is not enclosed, as in benzylideneamino.
+_SIMPLE_YLIDENE = re.compile(r"\(((?:meth|eth|benz|cyclo(?:prop|but|pent|hex|hept|oct))ylidene)\)(?=amino)")
+
+
+def _carbamate_locants(name):
+    """P-65.2.1.1: carbamic acid has one nitrogen atom, so dimethylcarbamate needs no locant."""
+    from .formatting import format_prefixes
+    from .modified_acid_names import split_prefixes
+
+    head, _space, last = name.rpartition(" ")
+    split = split_prefixes(last) if last.startswith("N") else None
+    if not split or split[1] != "carbamate" or {locant for locant, _text in split[0]} != {"N"}:
+        return name
+    return f"{head} " + format_prefixes(split[0], omit_locants=True, hierarchical_enclosures=True,
+                                        separate_unlocanted=True) + "carbamate"
+
+
 def systematic_component_spelling(name: str) -> str:
     if "-pregn" in name or "-androst" in name or "-estr" in name or "-cholest" in name:
         # P-16.2.4.1: no hyphen stands between a prefix and the letters of its parent.
         name = _STEREOPARENT_JOIN.sub("", name)
-    if ")oxycarbonyl" in name or "]oxycarbonyl" in name or "}oxycarbonyl" in name:
+    if ("oxycarbonyl" in name or "anylcarbonyl" in name or "phosphorylox" in name
+            or "oylox" in name and "phosphor" in name):
         from .acyl_chain_prefixes import enclosed_oxy
         name = enclosed_oxy(name)
     if name.endswith("methan-1-one"):
         from .acyl_chain_prefixes import methanone_spelling
         name = methanone_spelling(name)
+    if name.startswith("1") and name.endswith(("methanediol", "methanedithiol", "methanedisulfonic acid")):
+        from .acyl_chain_prefixes import one_carbon_spelling
+        name = one_carbon_spelling(name)
+    if "methane-1,1,1" in name:
+        # P-14.3.4.1: methanetriyl; all the free valences are on one atom.
+        name = name.replace("methane-1,1,1-triyl", "methanetriyl").replace("methane-1,1,1,1-tetrayl", "methanetetrayl")
+        head, word, rest = name.partition("methanetriyl ")
+        if word and head and " " not in head:
+            from .acyl_chain_prefixes import one_carbon_spelling
+            name = one_carbon_spelling(head + "methylene").removesuffix("methylene") + word + rest
+    if "ylidene)amino" in name:
+        fixed = _SIMPLE_YLIDENE.sub(r"\1", name)
+        if fixed != name:
+            from .prefix_presentation import normalize_enclosing_marks
+            name = normalize_enclosing_marks(fixed)
+    if name.endswith("carbamate") and " N" in name:
+        name = _carbamate_locants(name)
     if "triazin" in name:
         name = _TRIAZINE.sub(_systematic_triazine, name)
     if "furyl" in name or "thienyl" in name:

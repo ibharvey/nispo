@@ -505,6 +505,9 @@ def _related_name_routes(mol, Chem, numbers):
         if decision is None and numbers[6] >= 2 and numbers[8] >= 4:
             from .polyol_ester_words import polyol_ester_words_decision
             decision = polyol_ester_words_decision(mol, Chem)
+        if decision is None and numbers[6] >= 4 and numbers[7] + numbers[8] + numbers[16] >= 4:
+            from .multiplied_carbonic_esters import multiplied_carbonic_ester_decision
+            decision = multiplied_carbonic_ester_decision(mol, Chem)
         return decision
     if numbers[7] and numbers[8] >= 3 and any(a.GetFormalCharge() == 1 and a.GetDegree() == 2 for a in iter_atoms(mol)):
         from .amine_oxide_names import nitrile_oxide_prefix_decision
@@ -573,6 +576,11 @@ def _related_name_routes(mol, Chem, numbers):
     if numbers[6] >= 2 and numbers[8] >= 4:
         from .polyol_ester_words import polyol_ester_words_decision
         decision = polyol_ester_words_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 4 and numbers[7] + numbers[8] + numbers[16] >= 4:
+        from .multiplied_carbonic_esters import multiplied_carbonic_ester_decision
+        decision = multiplied_carbonic_ester_decision(mol, Chem)
         if decision is not None:
             return decision
     if numbers[7] and numbers[8] >= 2 and numbers[6] >= 2:

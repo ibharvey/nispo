@@ -170,6 +170,8 @@ def _chalcogen_ligand(mol, atom, centre):
         return None
     if second.GetAtomicNum() == 6 and not is_acyl_carbon(mol, second, idx) \
             and not any(b.GetBondTypeAsDouble() == 3 for b in second.GetBonds()) or (
+                # P-65.6.3.4.1: a ring nitrogen atom counts as an organyl group.
+                second.GetAtomicNum() == 7 and second.IsInRing() and not second.GetFormalCharge()) or (
                 second.GetAtomicNum() in (14, 32, 50, 82) and all(
                     n.GetAtomicNum() in (1, 6, second.GetAtomicNum()) for n in _others(second, idx))):
         return Ligand('ester', word, frozenset({idx}), (symbol,), ((second.GetIdx(), idx),))
@@ -247,6 +249,10 @@ def read_centre(mol, atom, bridges=()):
             pseudo = _pseudohalide(mol, neighbour, centre) if bond == 1 else None
             if pseudo is not None:
                 ligand = Ligand('halide', pseudo[0], pseudo[1])
+            elif z == 7 and bond == 1 and number in (15, 33, 51) and neighbour.IsInRing() \
+                    and not neighbour.GetFormalCharge():
+                # P-67.1.2.4.2: (piperidin-1-yl)phosphonic acid, a ring on the central atom.
+                ligand = Ligand('substituent', cuts=((idx, centre),))
             elif z == 7:
                 ligand = _nitrogen_ligand(mol, neighbour, centre)
             elif z in CHALCOGENS and bond == 1:
@@ -369,12 +375,13 @@ def acid_word(number, centre, words, ion=False):
 # ---------------------------------------------------------------- the rest
 
 
-def organic_rank(mol, owned, compared=()):
+def organic_rank(mol, owned, compared=(), shared=-1):
     """P-41 rank of the most senior characteristic group outside ``owned``.
 
     Returns the constants above, 6 for anything lower, -1 for a carboxylic or
     sulfonic acid or for a group that is not understood. ``compared`` holds
-    acid centres already ranked against the one being named.
+    acid centres already ranked against the one being named. ``shared`` is the
+    rank of an acyl group on a nitrogen atom of ``owned``.
     """
     best = 9
     for atom in mol.GetAtoms():
@@ -383,9 +390,9 @@ def organic_rank(mol, owned, compared=()):
             continue
         if number in (16, 34, 52) and any(order(mol, idx, n.GetIdx()) == 2 for n in atom.GetNeighbors()) \
                 and not atom.GetIsAromatic():
-            rank = _acyl_rank(mol, atom, owned)
+            rank = _acyl_rank(mol, atom, owned, shared)
         elif is_acyl_carbon(mol, atom, -1):
-            rank = _acyl_rank(mol, atom, owned)
+            rank = _acyl_rank(mol, atom, owned, shared)
         elif number in CENTRES - {7, 9, 16, 17, 34, 35, 52, 53}:
             rank = _centre_rank(mol, atom, owned)
         elif number == 7 and atom.GetFormalCharge() == 1 and any(
@@ -399,7 +406,7 @@ def organic_rank(mol, owned, compared=()):
     return best
 
 
-def _acyl_rank(mol, atom, owned):
+def _acyl_rank(mol, atom, owned, shared):
     rank = 6
     for n in atom.GetNeighbors():
         z, bond = n.GetAtomicNum(), order(mol, atom.GetIdx(), n.GetIdx())
@@ -419,7 +426,7 @@ def _acyl_rank(mol, atom, owned):
             rank = min(rank, HALIDE)
         elif z == 7 and not n.IsInRing():
             if n.GetIdx() in owned:
-                rank = min(rank, -1)          # an amide of two acids
+                rank = min(rank, shared)      # an amide of two acids
             else:
                 rank = min(rank, HYDRAZIDE if any(m.GetAtomicNum() == 7 for m in n.GetNeighbors())
                            else AMIDE)
@@ -822,7 +829,8 @@ def noncarbon_acid_decision(mol, Chem):
     if not _cites_configuration(mol, Chem, name):
         return None
     owned = {centre.atom}.union(*(row.atoms for row in centre.ligands))
-    if organic_rank(mol, owned, {row.atom for _, row in found}) <= rank:
+    # P-41: a phosphoramidic acid and its esters rank before the amide of the acyl group.
+    if organic_rank(mol, owned, {row.atom for _, row in found}, AMIDE if rank in (ACID, ESTER) else -1) <= rank:
         return None
     charges = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - owned
     if charges:

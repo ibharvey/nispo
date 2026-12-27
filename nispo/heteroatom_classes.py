@@ -30,6 +30,17 @@ def select(mol, Chem):
         decision = linked_oxyamine_decision(mol, Chem)
         if decision is not None:
             return decision
+    if numbers[15] > 1 or numbers[33] > 1:
+        from .multiplied_noncarbon_esters import multiplied_noncarbon_ester_decision
+        decision = multiplied_noncarbon_ester_decision(mol, Chem)
+        if decision is not None:
+            return decision
+    if numbers[6] >= 4 and numbers[8] + numbers[16] >= 6 and numbers.keys() - {1, 6, 7, 8, 9, 16, 17, 35, 53}:
+        # P-41: carbonic esters before the esters of phosphorus and the 'a' chains.
+        from .multiplied_carbonic_esters import multiplied_carbonic_ester_decision, multiplied_linked_ester_decision
+        decision = multiplied_carbonic_ester_decision(mol, Chem) or multiplied_linked_ester_decision(mol, Chem)
+        if decision is not None:
+            return decision
     from .heterochain_parents import may_apply as may_be_chain
     if may_be_chain(mol):
         from .heterochain_parents import heterochain_decision

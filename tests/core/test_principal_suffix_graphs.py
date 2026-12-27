@@ -25,6 +25,42 @@ AZOLES = ("n1cccc1", "n1cncn1", "n1nccn1", "n1cnnn1", "n1ncnn1", "n1c(C)ncc1", "
           "c1c(C)nc[nH]1", "c1ccn[nH]1", "c1nnn(C)n1", "c1cc(C)nn1C")
 AZOLE_CHAINS = ("CC(=O)NC{}", "OC(=O)CC{}", "CNCC{}", "OCC{}")
 FAMILIES = {
+    "multiplied-noncarbon-esters": (
+        "CCOP(=O)(OCC)CP(=O)(OCC)OCC", "CCOP(=O)(O)OCCOP(=O)(O)OCC", "CP(=O)(OC)OCCOP(C)(=O)OC",
+        "CCOP(=S)(OCC)SCSP(=S)(OCC)OCC", "CCOP(=O)(OCC)O[C@H]1COCC[C@@H]1OP(=O)(OCC)OCC",
+        "CCOP(=O)(OCC)OCC(COP(=O)(OCC)OCC)OP(=O)(OCC)OCC",
+        "CCOP(OCC)OCCOP(OCC)OCC",
+        "CCOP(=O)(OCC)C(Cl)P(=O)(OCC)OCC", "CCOP(=O)(OCC)C(C)(O)P(=O)(OCC)OCC", "CCOP(=O)(OCC)CN(C)CP(=O)(OCC)OCC",
+        "CNP(=O)(OC)OCCOP(=O)(NC)OC"),
+    "ring-nitrogen-phosphonic-acids": (
+        "CCOP(=O)(OCC)N1CCCCC1", "O=P(O)(O)N1CCCCC1", "CCOP(=O)(SCC)N1CCSC1=O", "O=P(Cl)(OCC)N1CCCCC1",
+        "O=P(N1CCOCC1)(N1CCOCC1)OCC", "CCOP(=S)(OCC)n1cccc1", "CCOP(OCC)N1CCCC1",
+        "CCOP(=O)(OCC)N1CCN(P(=O)(OCC)OCC)CC1", "COP(=O)(NC(C)=O)SC", "CC(=O)NP(=O)(O)O"),
+    "multiplied-carbonic-esters": (
+        "COC(=O)OCCOC(=O)OC", "CCOC(=O)Oc1ccc(OC(=O)OCC)cc1", "CN(C)C(=S)SCCSC(=S)N(C)C",
+        "NC(=O)OCCOCCOC(N)=O", "COC(=O)OCC(COC(=O)OC)OC(=O)OC", "NC(=N)SCc1ccc(CSC(N)=N)cc1",
+        "CC(C)OC(=O)OCOP(C)(=O)OCOC(=O)OC(C)C",
+        "CC(=O)OC(OC(C)=O)OC(C)=O", "CC(=O)OC(OC(C)=O)(OC(C)=O)c1ccccc1", "CC(=O)OC(OC(C)=O)c1ccc(Cl)cc1"),
+    "esters-on-ring-nitrogen": (
+        "O=C1CCC(=O)N1OC(=O)ON1C(=O)CCC1=O", "O=C(OCC1c2ccccc2-c2ccccc21)ON1C(=O)CCC1=O", "CC(C)(C)OC(=O)On1nnc2ccccc21",
+        "CCOP(=O)(OCC)ON1C(=O)CCC1=O", "O=P(O)(O)ON1CCCCC1", "CS(=O)(=O)ON1C(=O)CCC1=O",
+        "O=S(=O)(ON1C(=O)c2ccccc2C1=O)c1ccccc1"),
+    "acids-joined-through-phosphorus": (
+        "CC(C)OC(=O)OCOP(=O)(COC(C)Cn1cnc2c(N)ncnc21)OCOC(=O)OC(C)C",
+        "CC(C)(C)C(=O)OCOP(=O)(COCCn1cnc2c(N)ncnc21)OCOC(=O)C(C)(C)C"),
+    "ring-before-chain-of-one-class": (
+        "O=CCC1CCC2C1(C)CCC1C2CCC2=CC(C=O)CCC21C",
+        "CC(=O)C1CCC2C1(C)CCC1C2CCC2=CC(=O)CCC21C", "O=C1C=C2CCC3C4CCCC4(C(=O)CO)CCC3C2(C)CC1",
+        "CC(=O)C12OCOC1CC1C2CCC2=CC(=O)CCC12", "OCC1CCC2C1(C)CCC1C2CCC2=CC(O)CCC21C",
+        "OC(=O)CC1CCC2C1(C)CCC1C2CCC2=CC(C(=O)O)CCC21C", "NC(=O)CC1CCC2C1(C)CCC1C2CCC2=CC(C(=O)N)CCC21C",
+        "N#CCC1CCC2C1(C)CCC1C2CCC2=CC(C#N)CCC21C", "O=P(O)(O)OCC1OC(n2cccc2)CC1OP(=O)(O)O",
+        "O=P(O)(O)OCC1CC(Cl)CC1OP(=O)(O)O"),
+    "ylidenes-on-conjugated-rings": (
+        "CC1=C(CC(=O)O)c2ccccc2/C1=C\\c1ccccc1", "CC1=C(CC(=O)O)c2ccccc2/C1=C/c1ccccc1", "CC1=C(C)c2ccccc2/C1=C\\c1ccccc1",
+        "CC1=C(CC(=O)O)c2cc(F)ccc2/C1=C\\c1ccc(S(C)=O)cc1", "OC(=O)CC1=C(C)/C(=C/C)c2ccccc21",
+        "OC(=O)CCc1ccc2c(c1)/C(=C/C)C=C2"),
+    "carbamic-esters-of-oximes": (
+        "CNC(=O)ON=CC", "CC(C)(SC)C=NOC(=O)NC", "CCN(C)C(=O)ON=C(C)C", "CN(C)SN(C)C(=O)ON=CC"),
     "esters-on-separate-parents": (
         "CC(=O)OC[C@H]1OC[C@@H](O)[C@H]2OC(=O)C(=C)[C@H]12", "CC(=O)OCC1CC2(OC(=O)CC)CCC1O2",
         "[H][C@@]12C[C@H](C)[C@](OC(=O)CC)(C(=O)COC(=O)CC)[C@@]1(C)C[C@H](O)[C@@]1(Cl)[C@@]2([H])CCC2=CC(=O)C=C[C@@]21C",

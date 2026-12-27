@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import re
 
-_CARBONATE = '[#6;!$([CX3]=[O,S,N])][OX2;!R][CX3;!R](=[OX1])[OX2;!R][#6;!$([CX3]=[O,S,N])]'
-_SULFONATE = '[#6,$([NX2]=[CX3]);!$([CX3]=[O,S,N])][OX2;!R][SX4;!R](=[OX1])(=[OX1])[#6]'
+# P-65.6.3.4.1: a ring nitrogen atom takes the place of an organyl group, an acyclic one does not.
+_ORGANYL = '[#6,$([#7;R;+0]);!$([CX3;!R]=[O,S,N])]'
+_CARBONATE = f'{_ORGANYL}[OX2;!R][CX3;!R](=[OX1])[OX2;!R]{_ORGANYL}'
+_SULFONATE = '[#6,$([NX2]=[CX3]),$([#7;R;+0]);!$([CX3;!R]=[O,S,N])][OX2;!R][SX4;!R](=[OX1])(=[OX1])[#6]'
 _SULFATE = '[#6,#7;!$([CX3]=[O,S,N])][OX2;!R][SX4](=[OX1])(=[OX1])[OX2H1]'
-_CARBAMATE = '[#6;!$([CX3]=[O,S,N])][OX2;!R][CX3;!R](=[OX1])[NX3;!R]([#6;!$([CX3]=[O,S,N])])[SX2]'
+_CARBAMATE = '[#6,$([NX2]=[CX3]);!$([CX3]=[O,S,N])][OX2;!R][CX3;!R](=[OX1])[NX3;!R]([#6;!$([CX3]=[O,S,N])])[SX2]'
 _SULFAMIC = '[CX3]=[NX2;!R][SX4](=[OX1])(=[OX1])[OX2H1]'
 # Centres of every acid, ester and anhydride outside a ring.
 _ACID_CENTRES = ('[CX3;!R](=[O,S,Se,Te,N])[O,S,Se,Te;!$([OX1,SX1])]', '[CX3](=[O,S,Se,Te,N])[O,S,Se,Te;H1,-]',
