@@ -227,7 +227,7 @@ def _join_alkyl(match):
         # P-14/P-16: this closing mark belongs to a structural locant, not
         # an enclosed substituent that joins directly to an alkyl parent.
         return match[0]
-    if re.search(r"(?:^|[-, (\[{])\d+[a-z]+'*$", match.string[:match.start()]):
+    if re.search(r"(?:^|[-, (\[{^])\d+[a-z]+'*$", match.string[:match.start()]):
         # A fusion locant such as 4a ends in a letter, but its hyphen is
         # still the locant/prefix boundary, not an organyl-parent join.
         return match[0]

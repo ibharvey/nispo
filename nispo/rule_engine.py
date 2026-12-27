@@ -733,10 +733,12 @@ class NamingEngine:
                     from .mapped_ester_general import carboxylate_for_formate
 
                     ester = carboxylate_for_formate(recovery_graph, self._Chem)
+                    from .linear_phane_esters import phane_ester_name
                     from .ring_parents import fused_ester_name
 
-                    # P-52.2.4.1: the repair below writes an ester that has a fusion name.
-                    if ester is not None and not fused_ester_name(recovery_graph, self._Chem, ester.name):
+                    # P-52.2.4.1, P-52.2.5.3: the repair below writes an ester that has a fusion or phane name.
+                    if (ester is not None and not fused_ester_name(recovery_graph, self._Chem, ester.name)
+                            and not phane_ester_name(recovery_graph, self._Chem, ester.name)):
                         from .group_count_parents import assembly_ester_name
 
                         assembly = assembly_ester_name(recovery_graph, self._Chem, ester.name)
@@ -1072,6 +1074,13 @@ class NamingEngine:
             _record_general_construction(
                 result_state, 'general:cyclic-amine-oxide', 'functional-class', 'P-62.5/P-74.2.1.2',
                 'The amine oxide is the principal class and every other group is a prefix.')
+            return repaired
+        from .linear_phane_esters import phane_ester_name
+        repaired = phane_ester_name(mol, self._Chem, name)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:linear-phane-ester', 'functional-class', 'P-52.2.5.3/P-65.6.3.3.1',
+                'The linear phane with the most ester groups is the acid component.')
             return repaired
         from .phospha_chain_parents import phospha_chain_name
         repaired = phospha_chain_name(mol, self._Chem, name)

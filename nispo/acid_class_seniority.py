@@ -337,7 +337,7 @@ def _multivalent_prefix(mol, Chem, cuts):
         return ''
     name, count = _engine_name(unit), len(cuts)
     ending = MULT.get(count, '') + 'sulfonic acid'
-    locant = r"\d+[a-z]?['\u2032]*"
+    locant = r"\d+(?:\^\d+)?[a-z]?['\u2032]*"
     match = re.search(rf"(?:-({locant}(?:,{locant})*)-|-?)" + ending + '$', name)
     if match is None or _SULFONIC_PREFIX.search(name[:match.start()]):
         return ''

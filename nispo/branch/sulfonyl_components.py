@@ -174,9 +174,10 @@ def _mapped_ring_sulfonyl_component(mol, Chem, root, blocked, atoms, ending):
            or len([n for n in a.GetNeighbors() if n.GetAtomicNum() > 1]) != 1
            for a in oxo):
         return '', frozenset()
-    from .functional_groups import collect_subtree
+    from .functional_groups import collect_subtree, ring_acyl_spelling
     from ..component_mapping import decorate_component, has_annotations
     from ..mapped_ring_parents import records, ring_systems
+    from ..ring_parents import linear_phane_prefix
     if (frozenset(collect_subtree(mol, root, blocked)) != atoms
             or blocked in atoms
             or any(mol.GetAtomWithIdx(i).GetFormalCharge()
@@ -184,6 +185,10 @@ def _mapped_ring_sulfonyl_component(mol, Chem, root, blocked, atoms, ending):
         return '', frozenset()
     annotated = has_annotations(mol, atoms)
     ligand = carbon[0].GetIdx()
+    phane = linear_phane_prefix(mol, Chem, ligand, root)[0]  # P-52.2.5.3
+    if phane:
+        name = ring_acyl_spelling(phane, ending)
+        return (name, atoms) if name else ('', frozenset())
     ligand_atoms = frozenset(collect_subtree(mol, ligand, root))
     if ligand_atoms | {root, *(a.GetIdx() for a in oxo)} != atoms:
         return '', frozenset()

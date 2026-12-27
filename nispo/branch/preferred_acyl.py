@@ -532,7 +532,8 @@ def _ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, *, allow_azido=False):
     from ..component_mapping import _general_branch_stereo_is_cited, decorate_component, has_annotations
     from ..mapped_ring_parents import records, ring_systems
     from ..output_typography import inside_naming
-    from .functional_groups import collect_subtree
+    from ..ring_parents import linear_phane_prefix
+    from .functional_groups import collect_subtree, ring_acyl_spelling
     scope = frozenset(collect_subtree(mol, carbonyl_idx, parent_idx))
     ligand_idx = rings[0].GetIdx()
     ligand_atoms = frozenset(collect_subtree(mol, ligand_idx, carbonyl_idx))
@@ -555,6 +556,9 @@ def _ring_carbonyl_prefix(mol, carbonyl_idx, parent_idx, *, allow_azido=False):
                        and {proof.attachment_atom, *proof.atoms} <= ligand_atoms)
         if charged != {i for proof in proofs for i in proof.charge_atom_ids}:
             return ''
+    phane = '' if charged else linear_phane_prefix(mol, Chem, ligand_idx, carbonyl_idx)[0]  # P-52.2.5.3
+    if phane:
+        return ring_acyl_spelling(phane, 'carbonyl')
     core = next((system for system in ring_systems(mol) if ligand_idx in system), None)
     if core is None or not 3 <= len(core) <= 16 or not core <= ligand_atoms:
         return ''

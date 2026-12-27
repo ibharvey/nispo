@@ -766,7 +766,7 @@ def _render_oxygen_proposal(mol, Chem, inventory, path, cyclic, covered, graph_c
         frozenset(embedded), local_isotope_atoms=suffix_owned,
         prefix_branch_ownership=tuple(branch_ownership))
     name = decorate_component(mol, Chem, construction)
-    if not name or len(name) > 260 or not _annotation_ownership(mol, mapping):
+    if not name or len(name) > 2048 or not _annotation_ownership(mol, mapping):
         return None
     facts = _facts(mol, covered, path, mapping, prefixes, name, cyclic=cyclic,
                    construction=construction)

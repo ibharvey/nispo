@@ -247,7 +247,7 @@ def _render_partial_construction(mol, Chem, sites, anions, acids, charge, select
         retained_acid_locant_evidence=retained_evidence,
     )
     name = decorate_component(mol, Chem, translated)
-    if not name or len(name) > 260:
+    if not name or len(name) > 2048:
         return None
     from .parent_annotations import isotope_seniority, stereo_numbering
     isotope = isotope_seniority(mol, mapping)

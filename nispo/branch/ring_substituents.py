@@ -98,6 +98,13 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
     if _same_ring_system_attachment(mol, attachment_idx, parent_idx):
         cache[cache_key] = ""
         return ""
+    if mol.GetRingInfo().NumRings() > 3:
+        from ..ring_parents import linear_phane_prefix
+
+        prefix = linear_phane_prefix(mol, Chem, attachment_idx, parent_idx)[0]  # P-52.2.5.3
+        if prefix:
+            cache[cache_key] = prefix
+            return prefix
     if mol.GetAtomWithIdx(parent_idx).GetAtomicNum() in {7, 16}:
         from ..fused_hydrogen_state import retained_ring_hydrogen_prefix
 
@@ -149,7 +156,7 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
         # amino/acyl writers may call this ring writer directly.
         from ..branch_rules import _localize_attachment_stereo
         prefix = _localize_attachment_stereo(mol, attachment_idx, parent_idx, prefix)
-    from ..ring_parents import linear_phane_prefix, replaced_small_ring, ring_branch_prefix, unmarked_bonding_number
+    from ..ring_parents import replaced_small_ring, ring_branch_prefix, unmarked_bonding_number
 
     if ('sulfanylidene' in prefix or 'thioxo' in prefix) and 'H-' not in prefix and 'H)' not in prefix and mol.GetAtomWithIdx(
             attachment_idx).GetIsAromatic():
@@ -169,8 +176,7 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
         if fused and not _VON_BAEYER_OR_TRIVIAL.search(fused):
             prefix = fused
     else:
-        prefix = (linear_phane_prefix(mol, Chem, attachment_idx, parent_idx)[0]
-                  or _with_stated_hydrogen(mol, attachment_idx, parent_idx, prefix))
+        prefix = _with_stated_hydrogen(mol, attachment_idx, parent_idx, prefix)
     cache[cache_key] = prefix
     return prefix
 

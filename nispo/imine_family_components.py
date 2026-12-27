@@ -241,7 +241,7 @@ def chain_proposals(mol, Chem, inventory, *, principal=None, scope=None):
                 prefix_branch_ownership=ylidene_ownership(decoration_mol, Chem, mapping, prefixes, _branch),
             )
             name = decorate_component(decoration_mol, Chem, component)
-            if not name or len(name) > 260:
+            if not name or len(name) > 2048:
                 continue
             if geometry:
                 from .stereochemistry import _prepend_stereochemical_descriptors

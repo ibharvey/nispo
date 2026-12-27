@@ -20,6 +20,7 @@ from .ring_units import HETERO, RING_ION, _monocycle, as_component, core_graph, 
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
 
 _MAX_ATOMS = 120
+_MAX_PHANE_ATOMS = 400    # a linear phane grows with the number of its rings, which have small frames
 # P-44.1.2: classes of senior atoms, nitrogen first.
 _SENIOR = {z: i for i, z in enumerate((7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81, 8, 16, 34, 52, 17, 35, 53, 6))}
 _HYDRIDE_ATOMS = {15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81}
@@ -272,8 +273,10 @@ class Candidate:
 def _seniority(skeleton, rings, kind, extra=()):
     from .parent_selection import ring_seniority_key
 
+    if kind == 'linear-phane':
+        return (-2,)               # P-52.2.5.3; rivals are ranked by P-44.2.2.2.6 in linear_phanes
     counts = Counter(skeleton.numbers.values())
-    rank = {'spiro': 0, 'phane': 1, 'fused': 2, 'bridged': 3, 'von-baeyer': 4, 'linear-phane': 5, 'assembly': 6, 'monocycle': 7}
+    rank = {'spiro': 0, 'phane': 1, 'fused': 2, 'bridged': 3, 'von-baeyer': 4, 'assembly': 6, 'monocycle': 7}
     marks = [skeleton.bonding[i] for i, z in skeleton.numbers.items()
              if z != 6 and skeleton.bonding[i] != HETERO[z][1]]
     # P-44.4.1.3: more, then higher, nonstandard bonding numbers.
@@ -332,7 +335,7 @@ def _systems(mol, components, last_resort=False):
                  for phane, (atoms, blocks) in zip(phanes, components)), phanes
 
 
-def candidates(mol, systems, phanes, components, *, hydride=False):
+def candidates(mol, systems, phanes, components, *, hydride=False, groups=(), root=None, blocked=None):
     rows = []
     systems = tuple(systems)
     readings = [system if k == 0 else replace(system, units=(system.units[0].alternatives[k - 1],))
@@ -343,18 +346,20 @@ def candidates(mol, systems, phanes, components, *, hydride=False):
         rings = sum(unit.rings for unit in system.units)
         rows.append((skeleton, rings, system.kind, lambda system=system: system_frames(system),
                      system.units[0].seniority if len(system.units) == 1 else ()))
-    from .phane_frames import linear_phanes, phane_frames, phane_seniority
+    from .phane_frames import linear_phanes, narrowed_frames, phane_frames
+
+    def ranked(phane, frames):
+        from rdkit import Chem
+
+        return ranked_name(mol, Chem, phane.skeleton, frames, groups, free=root, blocked=blocked)
 
     for phane in phanes:
         if phane is not None:
             rows.append((phane.skeleton, phane.rings, 'phane', lambda phane=phane: phane_frames(phane), ()))
-    linear = linear_phanes(mol, [atoms for atoms, _ in components])
-    if linear:
-        first = min(map(phane_seniority, linear))
-        for phane in linear:
-            if phane_seniority(phane) == first:
-                rows.append((phane.skeleton, phane.rings, 'linear-phane',
-                             lambda phane=phane: phane_frames(phane), ()))
+    counted = (lambda atoms: sum(suffix_site(mol, group, atoms) is not None for group in groups)) if groups else None
+    for phane in linear_phanes(mol, [atoms for atoms, _ in components], counted, root):
+        rows.append((phane.skeleton, phane.rings, 'linear-phane', lambda phane=phane: phane_frames(
+            phane) or narrowed_frames(phane, lambda frames: ranked(phane, frames)), ()))
     for path, links in _assemblies(mol, systems):
         parts = tuple(systems[k] for k in path)
         if len(parts) > 6 or any(mol.GetBondBetweenAtoms(*link).GetBondTypeAsDouble() != 1 for link in links) and (
@@ -413,7 +418,7 @@ def _supported(mol):
         if (atom.GetFormalCharge() and not atom.HasProp(RING_ION) and not nitro_charge(atom) and not _azide_atom(atom)
                 or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}):
             return False
-    return mol.GetNumAtoms() <= _MAX_ATOMS
+    return mol.GetNumAtoms() <= _MAX_PHANE_ATOMS
 
 
 _SUFFIX_CHALCOGENS = {8, 16, 34, 52}
@@ -778,7 +783,7 @@ def marked_ring_ions(mol):
     return copy
 
 
-def _chain_is_senior(mol, ring_atoms, skeleton, groups):
+def _chain_is_senior(mol, ring_atoms, skeleton, groups, kind=''):
     best = min(_SENIOR[z] for z in skeleton.numbers.values())
     grouped = {i for group in groups for i in (*group.atoms, group.center)}
     hetero = 0
@@ -793,8 +798,9 @@ def _chain_is_senior(mol, ring_atoms, skeleton, groups):
         if number == 7 and best > 0 and not groups and any(
                 n.GetAtomicNum() == 7 for n in atom.GetNeighbors()):
             return True
-    # P-44.1.2: a nitrogen ring is senior to every chain without a characteristic group.
-    return hetero >= 4 and best > 0 and not groups
+    # P-44.1.2: a nitrogen ring is senior to every chain without a characteristic group. The heteroatoms
+    # that link the rings of a phane make no replacement chain (P-52.2.5.3).
+    return hetero >= 4 and best > 0 and not groups and kind != 'linear-phane'
 
 
 def _ring_alkyne(mol, core):
@@ -812,6 +818,16 @@ def in_scope(skeleton, kind, count=0):
     if kind == 'monocycle':
         return (rare or skeleton.alkyne) and len(skeleton.atoms) <= 10
     return kind == 'assembly' or rare
+
+
+def _saturated_carbocycles(mol, atoms):
+    """Monocycles of CH2, CH and C only: a chain of them without a principal group keeps its substitutive name.
+
+    The text of P-52.2.5.1 (2) would make a phane of it, but the preferred name in the example of P-14.6 does not.
+    """
+    return all(atom.GetAtomicNum() == 6 and not atom.GetFormalCharge() and [
+        bond.GetBondTypeAsDouble() for bond in atom.GetBonds() if bond.IsInRing()] == [1, 1]
+               for atom in map(mol.GetAtomWithIdx, atoms))
 
 
 def _worth(mol, components):
@@ -846,6 +862,44 @@ def _chain_group_count(mol, groups):
             n.IsInRing() for n in mol.GetAtomWithIdx(g.center).GetNeighbors()) for g in groups)
 
 
+def _most_on_a_chain(mol, groups):
+    """The most principal groups on one acyclic part of the structure, no less than on any chain."""
+    part = {}
+    for atom in mol.GetAtoms():
+        if atom.IsInRing() or atom.GetIdx() in part:
+            continue
+        stack = [atom.GetIdx()]
+        while stack:
+            i = stack.pop()
+            if i not in part:
+                part[i] = atom.GetIdx()
+                stack.extend(n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors() if not n.IsInRing())
+    held = Counter()
+    for group in groups:
+        outside = {*group.atoms, group.center} & part.keys()
+        held.update({part[i] for i in outside})
+    return max(held.values(), default=0)
+
+
+def _peptide_end(mol, group):
+    """P-103: the acid or amide group of an amino acid whose nitrogen atom carries another amino acid."""
+    if group.kind not in {'acid', 'amide'} or group.owner is None or group.owner < 0:
+        return False
+
+    def nitrogens(atom):
+        return [b.GetOtherAtom(atom) for b in atom.GetBonds() if b.GetOtherAtom(atom).GetAtomicNum() == 7
+                and all(own.GetBondTypeAsDouble() == 1 for own in b.GetOtherAtom(atom).GetBonds())]
+
+    for nitrogen in nitrogens(mol.GetAtomWithIdx(group.owner)):
+        for acyl in nitrogen.GetNeighbors():
+            if (acyl.GetIdx() != group.owner and acyl.GetAtomicNum() == 6 and not acyl.IsInRing()
+                    and any(b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(acyl).GetAtomicNum() == 8
+                            for b in acyl.GetBonds())
+                    and any(n.GetAtomicNum() == 6 and nitrogens(n) for n in acyl.GetNeighbors())):
+                return True
+    return False
+
+
 def _apart(winners):
     """Whether two equal parents have no atom in common, as the units of a multiplicative name (P-51.3.1)."""
     return any(not row[1].atoms & other[1].atoms for row in winners for other in winners)
@@ -860,7 +914,8 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
     if not _supported(mol) or len(Chem.GetMolFrags(mol)) != 1:
         return ''
     components = ring_components(mol)
-    if not components:
+    large = mol.GetNumAtoms() > _MAX_ATOMS
+    if not components or large and len(components) < 4:
         return ''
     if accept is in_scope and has_shape(mol):
         accept = None
@@ -872,7 +927,7 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
     groups = _groups_beside_ring_ions(mol, ring_atoms) if ionic else principal_groups(mol, ring_atoms)
     if groups is None:
         return ''
-    rows = candidates(mol, systems, phanes, components, hydride=not groups and not ionic)
+    rows = candidates(mol, systems, phanes, components, hydride=not groups and not ionic, groups=groups)
     counted = []
     for seniority, skeleton, kind, frames in rows:
         count = sum(suffix_site(mol, group, skeleton.atoms) is not None for group in groups)
@@ -884,8 +939,17 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
     first = min(row[0] for row in counted)
     winners = [row for row in counted if row[0] == first]
     count = -first[0]
-    if groups and (not count or len(groups) - count >= count and len(groups) != count
-                  and (any(row[2].endswith('phane') for row in winners) or _chain_group_count(mol, groups) >= count
+    if large and winners[0][2] != 'linear-phane':
+        return ''
+    if winners[0][2] == 'linear-phane':
+        if not groups and not ionic and _saturated_carbocycles(mol, winners[0][1].atoms & ring_atoms):
+            return ''
+        # P-44.1.1, P-44.1.2.2: a chain is senior only with more of the principal groups.
+        if groups and (count < max(1, _most_on_a_chain(mol, groups)) or all(
+                _peptide_end(mol, group) for group in groups)):
+            return ''
+    elif groups and (not count or len(groups) - count >= count and len(groups) != count
+                  and (any(row[2] == 'phane' for row in winners) or _chain_group_count(mol, groups) >= count
                        or _apart(winners))
                   and not ((has_shape(mol) or last_resort) and 2 * count == len(groups))):
         return ''
@@ -904,7 +968,7 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
         return ''
     lowest = min(frame.fixed for _, frames in written for frame in frames)
     for skeleton, frames in written:
-        if _chain_is_senior(mol, ring_atoms, skeleton, groups):
+        if _chain_is_senior(mol, ring_atoms, skeleton, groups, winners[0][2]):
             return ''
         if min(frame.fixed for frame in frames) != lowest:
             continue
@@ -1206,6 +1270,8 @@ def _comparable(mol, winners):
         return True
     if winners[0][2] == 'spiro':
         return False
+    if winners[0][2] == 'linear-phane':
+        return not _apart(winners)
     parents = {row[1].atoms for row in winners}
     if len(parents) > 2:
         return False
@@ -1233,15 +1299,13 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort
     if accept is not None and not _worth(mol, components):
         return '', frozenset()
     systems, phanes = _systems(mol, components, last_resort)
-    rows = [row for row in candidates(mol, systems, phanes, components) if root in row[1].atoms]
+    rows = [row for row in candidates(mol, systems, phanes, components, root=root, blocked=blocked) if root in row[1].atoms]
     if not rows:
         return '', frozenset()
+    # P-52.2.5.3: a linear phane before the rings and assemblies that it is made of.
+    linear = [row for row in rows if row[2] == 'linear-phane']
     first = max(len(row[1].atoms) for row in rows)
-    rows = [row for row in rows if len(row[1].atoms) == first]
-    if rows[0][2] == 'linear-phane':
-        # P-44.2.2.2.6: phanes through different terminal rings of a branched chain.
-        first = min(row[0] for row in rows)
-        rows = [row for row in rows if row[0] == first]
+    rows = linear or [row for row in rows if len(row[1].atoms) == first]
     if accept is not None and not accept(rows[0][1], rows[0][2]):
         return '', frozenset()
     ranked = [ranked_name(mol, Chem, row[1], row[3](), free=root, blocked=blocked) for row in rows]

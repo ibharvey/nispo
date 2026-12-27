@@ -98,6 +98,12 @@ def suffix_site(mol, group, atoms):
         return _on_ring_nitrogen(mol, group, atoms, 'acid')
     if group.kind == 'hydrazide':
         return _ring_amino_carboxamide(mol, group, atoms)
+    if group.kind == 'pseudoketone' and group.center in atoms:
+        # P-64.3.2: C=O between carbon and a ring nitrogen atom, both nodes of a linear phane, is 'one'.
+        owned = frozenset(group.atoms) - atoms
+        return ('ketone', group.center, owned) if len(owned) == 1 and all(
+            mol.GetAtomWithIdx(i).GetAtomicNum() == 8 and mol.GetAtomWithIdx(i).GetDegree() == 1
+            for i in owned) else None
     if group.kind not in _ENDINGS or group.kind in {'yl', 'ylidene'}:
         return None
     if group.kind in _ON_CARBON:
@@ -800,6 +806,8 @@ def ranked_name(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=No
         tuple(sorted(_bond_key(loc) for loc, order in r[4] if order == 2)),
         tuple(sorted(locant_key(loc[1]) for loc, _ in r[4] if loc[1])),
         tuple(sorted(r[2][i] for i in r[3].added))))
+    # P-45.2.1 between equal parents: more substituents cited as prefixes.
+    criteria.append(-len(chemistry.prefixes))
     expanded = keep(expanded, lambda r: _low(r[2][host] for host, _, _ in chemistry.prefixes))
     order = {text: prefix_alphabetization_key(text) for _, text, _ in chemistry.prefixes}
     expanded = keep(expanded, lambda r: tuple(loc for _, _, loc in sorted(

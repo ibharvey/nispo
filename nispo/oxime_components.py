@@ -652,7 +652,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                     prefix_branch_ownership=ylidene_ownership(decoration_mol, Chem, mapping, prefixes, mapped_branch),
                 )
                 name = decorate_component(decoration_mol, Chem, component)
-                if not name or len(name) > 260:
+                if not name or len(name) > 2048:
                     continue
                 if geometry:
                     geometry.sort()

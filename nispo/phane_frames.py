@@ -39,6 +39,53 @@ def _amplificant_text(name):
     return text.removesuffix('e') + 'a' if text else ''
 
 
+def _amplificant(mol, core):
+    """The unit of a ring system that may stand in a phane (P-26.2.2.2), or None.
+
+    P-26.2.2.2.1 allows spiro alkanes, whose heteroatoms are 'a' prefixes of the phane;
+    P-26.2.2.2.2 excludes spiro systems with a fused or bridged part.
+    """
+    unit = ring_unit(mol, core)
+    if unit is None or unit.kind == 'von-baeyer' and not _connected_twice(core):
+        unit = _spiro_alkane(core)
+    if unit is None or not _amplificant_text(unit.name) or unit.spent or unit.vague:
+        return None
+    return unit
+
+
+def _connected_twice(core):
+    """Whether no single atom holds the ring system together."""
+    return len(_blocks(len(core.atoms), tuple((core.atoms.index(a), core.atoms.index(b)) for a, b in core.edges))) == 1
+
+
+def _spiro_alkane(core):
+    from .number_terms import basic_number_term as term
+    from .ring_units import Unit
+
+    place = {i: k for k, i in enumerate(core.atoms)}
+    parts = []
+    for rows in _blocks(len(core.atoms), tuple((place[a], place[b]) for a, b in core.edges)):
+        atoms = tuple(sorted({core.atoms[i] for edge in rows for i in edge}))
+        if len(atoms) != len(rows):
+            return None
+        parts.append(CoreGraph(atoms, core.numbers, core.bonding, tuple(
+            (core.atoms[a], core.atoms[b]) for a, b in rows)))
+    if len(parts) < 2:
+        return None
+    where = {}
+    for k, part in enumerate(parts):
+        for i in part.atoms:
+            where.setdefault(i, []).append(k)
+    carbon = CoreGraph(core.atoms, dict.fromkeys(core.atoms, 6), dict.fromkeys(core.atoms, 4), core.edges)
+    parts = [CoreGraph(part.atoms, carbon.numbers, carbon.bonding, part.edges) for part in parts]
+    frames = _monocyclic(carbon, parts, {i: tuple(rows) for i, rows in where.items() if len(rows) > 1})
+    if not frames or not term(len(core.atoms)):
+        return None
+    rows = tuple(frame.locants for frame in frames)
+    return Unit(frames[0].name, False, rows, any(z != 6 for z in core.numbers.values()), 'spiro', len(parts),
+                skeletal=rows)
+
+
 def _contract(mol, atoms, groups):
     """Simplified graph after replacing each atom group by one node."""
     where = {}
@@ -64,8 +111,8 @@ def _phane(mol, near, groups, cyclic, rings):
     units = []
     for group in groups:
         core = core_graph(mol, group)
-        unit = ring_unit(mol, core) if core is not None else None
-        if unit is None or not _amplificant_text(unit.name) or unit.spent or unit.vague:
+        unit = _amplificant(mol, core) if core is not None else None
+        if unit is None:
             return None
         units.append((unit, core))
     atoms, mancude, degree, bonding, numbers, edges, links = set(), set(), Counter(), {}, {}, [], []
@@ -173,54 +220,161 @@ def cyclic_phanes(mol, atoms):
         -len(phane.units), -sum(unit.mancude for unit, _ in phane.units), phane.rings))
 
 
-def linear_phanes(mol, systems):
-    """Unbranched phanes between terminal ring systems (P-52.2.5.3)."""
-    groups = [set(atoms) for atoms in systems]
-    if len(groups) < 4:
+_MAX_PATHS = 4000
+
+
+def linear_phanes(mol, systems, counted=None, root=None):
+    """The senior unbranched phanes between terminal ring systems (P-52.2.5.1 (2), P-52.2.5.3).
+
+    P-44.1.1 comes first: most suffix groups, `counted` for a set of atoms; then the order of
+    P-44.2.2.2.6. A phane that is a prefix holds the ring atom `root`. No mancude ring is asked for:
+    that is a condition for cyclic phanes only (P-52.2.5.1 (1)).
+    """
+    cores = [frozenset(atoms) for atoms in systems]
+    if len(cores) < 4:
         return ()
     heavy = frozenset(a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1)
-    near = _contract(mol, heavy, groups)
+    near = _contract(mol, heavy, cores)
     if near is None:
         return ()
-    units = [node for node in near if isinstance(node, tuple)]
-    found = []
-    for start in units:
-        stack = [(start,)]
-        while stack:
-            path = stack.pop()
-            if isinstance(path[-1], tuple) and path[0] < path[-1] and len(path) >= 7 and sum(
-                    isinstance(node, tuple) for node in path) >= 4:
-                found.append(path)
-            stack.extend(path + (node,) for node in near[path[-1]] if node not in path)
-            if len(stack) > 5000:
-                return ()
+    paths = _terminal_paths(mol, near)
+    if root is not None:
+        held = next((('u', k) for k, atoms in enumerate(cores) if root in atoms), None)
+        paths = [path for path in paths if held in path]
+    if not paths or len(paths) > _MAX_PATHS:
+        return ()
+    units = {}
+    for k in {node[1] for path in paths for node in path if isinstance(node, tuple)}:
+        core = core_graph(mol, cores[k])
+        unit = _amplificant(mol, core) if core is not None else None
+        units[k] = (unit, core, _amplificant_rank(unit, core)[:-1]) if unit is not None else None
+    paths = [path for path in paths if all(units[node[1]] for node in path if isinstance(node, tuple))]
+    if not paths:
+        return ()
+    if counted is not None:
+        counts = []
+        for path in paths:
+            atoms = frozenset().union(*(cores[n[1]] if isinstance(n, tuple) else {n} for n in path))
+            counts.append(counted(atoms))
+        most = max(counts)
+        paths = [path for path, count in zip(paths, counts) if count == most]
+    keys = [_path_seniority([units[node[1]][2] if isinstance(node, tuple) else None for node in path])
+            for path in paths]
+    first = min(keys)
     rows = []
-    for path in found:
-        inside = {node: {other: near[node][other] for other in near[node]
-                         if other in path and abs(path.index(other) - k) == 1}
-                  for k, node in enumerate(path)}
-        used = [groups[node[1]] for node in path if isinstance(node, tuple)]
-        renamed, count = {}, 0
-        for node in path:
-            if isinstance(node, tuple):
-                renamed[node] = ('u', count)
-                count += 1
-            else:
-                renamed[node] = node
-        inside = {renamed[node]: {renamed[other]: i for other, i in row.items()} for node, row in inside.items()}
-        if any(len(set(row.values())) != len(row) for node, row in inside.items() if isinstance(node, tuple)):
+    for path, key in zip(paths, keys):
+        if key != first:
             continue
-        phane = _phane(mol, inside, used, False, 0)
-        if phane is not None and any(unit.mancude for unit, _ in phane.units):
-            rows.append(phane)
+        phane = _phane(mol, *_path_graph(near, path, cores), False, 0)
+        if phane is None:
+            return ()
+        rows.append(phane)
+    if len(rows) > 1:
+        keys = [_attachment_seniority(mol, phane) for phane in rows]
+        rows = [phane for phane, key in zip(rows, keys) if key == min(keys)]
     return tuple(rows)
 
 
-def phane_seniority(phane):
-    """P-44.2.2.2.6 order of competing linear phanes: rings, heteroatoms, components."""
-    counts = Counter(number for number in phane.skeleton.numbers.values() if number != 6)
-    return (-len(phane.units), -sum(counts.values()), tuple(-counts[z] for z in HETERO),
-            tuple(sorted(_unit_seniority(unit, core) for unit, core in phane.units)), -len(phane.nodes))
+def _terminal_paths(mol, near):
+    """Node paths of four or more ring systems and seven or more nodes, each once.
+
+    The contracted graph is a forest without the ring systems that are left out. Each ring system
+    within a path is held at two different atoms, and by single bonds.
+    """
+    units = [node for node in near if isinstance(node, tuple)]
+    found = []
+
+    def joined(node, other):
+        if not isinstance(node, tuple) and not isinstance(other, tuple):
+            return True
+        return mol.GetBondBetweenAtoms(near[node][other], near[other][node]).GetBondTypeAsDouble() == 1
+
+    for start in units:
+        stack = [((start,), 1)]
+        while stack:
+            path, count = stack.pop()
+            last = path[-1]
+            if count >= 4 and len(path) >= 7 and isinstance(last, tuple) and start < last:
+                found.append(path)
+            for node in near[last]:
+                if node in path[-2:] or not joined(last, node) or len(path) > 1 and isinstance(
+                        last, tuple) and near[last][node] == near[last][path[-2]]:
+                    continue
+                if not isinstance(node, tuple) and (mol.GetAtomWithIdx(node).GetDegree() < 2 or mol.GetAtomWithIdx(
+                        node).IsInRing() or (
+                        mol.GetAtomWithIdx(node).GetAtomicNum() != 6
+                        and mol.GetAtomWithIdx(node).GetAtomicNum() not in HETERO)):
+                    continue
+                stack.append((path + (node,), count + isinstance(node, tuple)))
+            if len(found) > _MAX_PATHS:
+                return found
+    return found
+
+
+def _path_graph(near, path, cores):
+    """(simplified graph, atoms of its superatoms) for one path."""
+    renamed, used = {}, []
+    for node in path:
+        if isinstance(node, tuple):
+            renamed[node] = ('u', len(used))
+            used.append(cores[node[1]])
+        else:
+            renamed[node] = node
+    inside = {renamed[node]: {} for node in path}
+    for a, b in zip(path, path[1:]):
+        inside[renamed[a]][renamed[b]] = near[a][b]
+        inside[renamed[b]][renamed[a]] = near[b][a]
+    return inside, used
+
+
+def _path_seniority(ranks):
+    """P-44.2.2.2.6 (a) to (f) for one path; None stands for a chain atom."""
+    def places(row):
+        found = {}
+        for place, rank in enumerate(row):
+            if rank is not None:
+                found.setdefault(rank, []).append(place)
+        cited = tuple(tuple(rows) for _, rows in sorted(found.items()))
+        return tuple(sorted(place for rows in cited for place in rows)), cited
+
+    whole, cited = min(places(ranks), places(ranks[::-1]))
+    present = sorted(rank for rank in ranks if rank is not None)
+    # A longer row of amplificants is senior to its own beginning.
+    return tuple((0, rank) for rank in present) + ((1, ()),), -len(ranks), cited[0], whole, cited
+
+
+def _attachment_seniority(mol, phane):
+    """P-44.2.2.2.6 (g) to (j), then the number of multiple bonds (P-44.4.1.1, P-44.4.1.2)."""
+    # The attachment locants are the same in all numberings of one direction.
+    frames = [frame for k in range(2) for frame in phane_frames(phane, {k: [0] * len(phane.units)})]
+    chain = [i for i in phane.nodes if not isinstance(i, tuple) and phane.skeleton.numbers[i] != 6]
+    first = min((frame.fixed for frame in frames), default=())
+    places = min((_cited_attachments(phane, dict(frame.locants)) for frame in frames if frame.fixed == first),
+                 key=lambda row: (sorted(row), row), default=[])
+    kinds = Counter(phane.skeleton.numbers[i] for i in chain)
+    double = triple = 0
+    for a, b in phane.skeleton.edges:
+        bond = mol.GetBondBetweenAtoms(a, b)
+        double += 0 if bond.GetIsAromatic() else bond.GetBondTypeAsDouble() == 2
+        triple += bond.GetBondTypeAsDouble() == 3
+    aromatic = sum(mol.GetAtomWithIdx(i).GetIsAromatic() and keeps_ring_pi(
+        mol.GetAtomWithIdx(i), phane.skeleton.bonding[i]) for i in phane.skeleton.atoms)
+    double += aromatic // 2
+    return (tuple(sorted(places)), tuple(places), -len(chain), tuple(-kinds[z] for z in HETERO),
+            -double - triple, -double)
+
+
+def _cited_attachments(phane, located):
+    """The attachment locants of every superatom in their order of citation."""
+    rows = {}
+    for k, (unit, core) in enumerate(phane.units):
+        ends = sorted((int(located[other].partition('^')[0]) if not isinstance(other, tuple) else int(
+            located[phane.near[other]['u', k]].partition('^')[0]), located[atom].partition('^')[2])
+                      for other, atom in phane.near['u', k].items())
+        number = int(located[core.atoms[0]].partition('^')[0])
+        rows.setdefault((_amplificant_rank(unit, core), tuple(loc for _, loc in ends)), []).append(number)
+    return [locant_key(loc) for (_, ends), numbers in sorted(
+                rows.items(), key=lambda row: (row[0][0], sorted(row[1]))) for _ in numbers for loc in ends]
 
 
 def _unit_seniority(unit, core):
@@ -318,7 +472,10 @@ def _blocks(count, edges):
     return blocks
 
 
-def phane_frames(phane):
+def phane_frames(phane, picked=None):
+    """The numberings of a phane between which its groups decide; `picked` holds, for each direction of
+    the skeleton, one place in the list of numberings for every amplificant.
+    """
     prepared = _skeleton_numberings(phane)
     if prepared is None:
         return ()
@@ -346,8 +503,8 @@ def phane_frames(phane):
         else:
             marks.extend(nonstandard(core))
     hydrogen = [_indicated_choices(phane, unit, core) for unit, core in phane.units]
-    for numbers in numberings:
-        if first(numbers) != lowest:
+    for direction, numbers in enumerate(numberings):
+        if first(numbers) != lowest or picked is not None and direction not in picked:
             continue
         choices, attached, unsymmetrical = [], [], {}
         for k, (unit, _) in enumerate(phane.units):
@@ -387,6 +544,8 @@ def phane_frames(phane):
             best, frames = fixed, []
         if fixed != best:
             continue
+        if picked is not None:
+            choices = [rows[k:k + 1] for k, rows in zip(picked[direction], choices)]
         size = 1
         for rows in choices:
             size *= len(rows)
@@ -408,6 +567,36 @@ def phane_frames(phane):
             name = '-'.join(parts) + head + term + 'phane'
             frames.append(Frame(name, tuple(sorted(located.items())), fixed, tuple(sorted(replaced)), tuple(marks)))
     return tuple(frames)
+
+
+def narrowed_frames(phane, ranked):
+    """The best numberings of a phane with too many of them, found for one amplificant after another.
+
+    Locants are compared superatom by superatom (P-26.4.3.2), so that the choice within one amplificant
+    does not depend on the others. `ranked` gives (criteria, name) for frames.
+    """
+    prepared = _skeleton_numberings(phane)
+    if prepared is None:
+        return ()
+    found = []
+    for direction in range(len(prepared[1])):
+        picks = [0] * len(phane.units)
+        if not phane_frames(phane, {direction: picks}):
+            continue
+        for k, (unit, _) in enumerate(phane.units):
+            rows = []
+            for place in range(len(unit.skeletal or unit.numberings)):
+                frames = phane_frames(phane, {direction: [*picks[:k], place, *picks[k + 1:]]})
+                if not frames:
+                    break
+                criteria, name = ranked(frames)
+                if name:
+                    rows.append((criteria, place))
+            if not rows:
+                return ()
+            picks[k] = min(rows)[1]
+        found.extend(phane_frames(phane, {direction: picks}))
+    return tuple(found)
 
 
 def _multiplied(text, count):

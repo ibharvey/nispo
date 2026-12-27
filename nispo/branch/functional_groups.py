@@ -2907,7 +2907,7 @@ def _alkoxycarbonyl_prefix(mol, oxygen_idx: int, carbonyl_idx: int, *, parent_id
     return oxy + "carbonyl"
 
 
-_HETERO_YL = re.compile(r"(?P<stem>.*[a-z])(?P<locant>-\d+[a-z]?(?:\(\d+[a-z]?H\))?)-yl")
+_HETERO_YL = re.compile(r"(?P<stem>.*[a-z])(?P<locant>-\d+(?:\^\d+)?[a-z]?(?:\(\d+(?:\^\d+)?[a-z]?H\))?)-yl")
 
 
 def ring_acyl_spelling(ring: str, suffix: str) -> str:

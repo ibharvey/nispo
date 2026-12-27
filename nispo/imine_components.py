@@ -206,7 +206,7 @@ def chain_proposals(mol, Chem, inventory, *, scope=None, principal=None):
                     isotope_unlocanted_elements=unlocanted_imine_nitrogen(mol, scope),
                     prefix_branch_ownership=ylidene_ownership(mol, Chem, mapping, prefixes, mapped_branch),
                 ))
-                if not name or len(name) > 260:
+                if not name or len(name) > 2048:
                     continue
                 facts = graph_parent_facts(
                     mol, seq, mapping, principal_class=groups[0].seniority,
