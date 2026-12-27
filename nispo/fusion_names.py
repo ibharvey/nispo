@@ -1186,13 +1186,12 @@ def _numbered(numbers, edges, faces):
     rows = () if len(faces) > 5 and stands_in_a_row(edges, faces) or len(faces) > 3 and max(map(len, faces)) > 7 else (
         _drawn_numberings(query))
     if not rows:
-        rows = numberings(numbers, edges, faces)
-        # Four rings on alternate bonds make a tetraphenylene or tetranaphthylene (P-25.1.2.4,
-        # P-25.1.2.5), which is the parent component and has its own orientation.
-        if not rows and not any(
-                len(face) == 8 and sorted(i for other in faces if other != face for i in face & other) == sorted(face)
-                for face in faces):
-            rows = _drawn_numberings(query, stretched_octagon=True)
+        # Four equal ring systems on alternate bonds make a tetraphenylene or tetranaphthylene
+        # (P-25.1.2.4, P-25.1.2.5), which is the parent component and has its own orientation.
+        if any(len(face) == 8 and sorted(i for other in faces if other != face for i in face & other) == sorted(face)
+               for face in faces):
+            return ()
+        rows = numberings(numbers, edges, faces) or _drawn_numberings(query, stretched_octagon=True)
     return _symmetric(query, rows) if rows else ()
 
 

@@ -1,4 +1,4 @@
-"""One name for one ring system, whichever route wrote the compound (P-52.2.4.1, P-23.2.5.1).
+"""One name for one ring system, whichever route wrote the compound (P-52.2.4.1, P-23.2.1).
 
 A general route may cite a system of three or more rings by a von Baeyer descriptor of its own
 although the system has a fusion or bridged fusion name, or another senior descriptor. The compound

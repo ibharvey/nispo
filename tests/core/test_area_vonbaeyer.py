@@ -66,7 +66,7 @@ def test_systems_beyond_the_reader_have_fusion_names(naming, structures):
 @pytest.mark.parametrize("structure", (
     "C1CCC2CC3CCC4CCCC(C1)C4C32", "[H]C12CCCN3CN4CCCCC4C4(CN5CCCCC5C(C1)C4)C32", "C1CC2CC3CCC4CCCC(C1)C4C3C2"))
 def test_von_baeyer_main_ring_is_the_largest(naming, structure):
-    """P-23.2.5.1.1: the main ring holds as many skeletal atoms as possible."""
+    """P-23.2.1: the main ring holds as many skeletal atoms as possible."""
     from rdkit import Chem
 
     mol = Chem.MolFromSmiles(structure)
@@ -91,3 +91,10 @@ def test_two_amine_groups_keep_the_chain(naming):
     """P-44.1.1: an amine nitrogen between a ring and a chain counts for both."""
     names = naming.names(("NCCNc1cccc2ccccc12", "CCN(CC)CCCC(C)Nc1ccnc2cc(Cl)ccc12", "NCCc1cc(CCN)c(N)c2ccccc12"))
     assert [name.endswith("diamine") for name in names] == [True, True, False]
+
+
+def test_four_equal_systems_around_an_octagon_are_a_parent_component(naming):
+    """P-25.1.2.4, P-25.1.2.5: these systems are no fused cyclooctane."""
+    four = "c1ccc2cc3c(cc2c1)c1cc2ccccc2cc1c1cc2ccccc2cc1c1cc2ccccc2cc31"
+    for name in naming.names((four, "Cc1ccc2c(c1)c1ccccc1c1ccccc1c1ccccc21", "C1CCC2C(C1)C1CCCCC1C1CCCCC1C1CCCCC21")):
+        assert name and "cyclo" not in name
