@@ -17,7 +17,7 @@ from .functional_inventory import CharacteristicGroup
 from .prefix_only_groups import hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
 from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site
 from .shape_stereochemistry import has_shape
-from .ring_units import HETERO, RING_ION, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
+from .ring_units import HETERO, RING_ION, RING_ONIUM, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
 
 _MAX_ATOMS = 120
@@ -172,7 +172,7 @@ def assembly_frames(mol, systems, links):
     """Frames of an unbranched assembly; `links` joins consecutive systems."""
     count = len(systems)
     unit = systems[0].units[0]
-    if unit.kind == 'bridged':
+    if unit.kind == 'bridged' and count > 2:
         return ()
     double = count == 2 and mol.GetBondBetweenAtoms(*links[0]).GetBondTypeAsDouble() == 2
     frames, best = [], None
@@ -209,7 +209,8 @@ def assembly_frames(mol, systems, links):
                              for i in system.core.atoms if system.core.numbers[i] != 6)
             marks = tuple(i for system in order if not system.units[0].replacements
                           for i in nonstandard(system.core))
-            words = _assembly_words(unit.name, count)
+            # P-28.2.1: parentheses keep the locants of a bridge apart from those of the junction.
+            words = f'bi({unit.name})' if unit.kind == 'bridged' else _assembly_words(unit.name, count)
             if double:
                 if words == 'biphenyl':
                     return ()
@@ -408,7 +409,8 @@ def _azide_atom(atom):
 
 def _supported(mol):
     for atom in mol.GetAtoms():
-        if (atom.GetFormalCharge() and not atom.HasProp(RING_ION) and not nitro_charge(atom) and not _azide_atom(atom)
+        if (atom.GetFormalCharge() and not atom.HasProp(RING_ION) and not atom.HasProp(RING_ONIUM)
+                and not nitro_charge(atom) and not _azide_atom(atom)
                 or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}):
             return False
     return mol.GetNumAtoms() <= _MAX_PHANE_ATOMS
@@ -939,11 +941,13 @@ def _apart(winners):
     return any(not row[1].atoms & other[1].atoms for row in winners for other in winners)
 
 
-def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
+def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False, onium_groups=None):
     """Name of the whole molecule on its senior ring parent, or ''.
 
     ``last_resort`` gives a system without a constructed fusion name its von
     Baeyer name (P-23), a general name that keeps the principal group.
+    ``onium_groups`` are the suffixes beside marked cationic centres, before
+    which every other group is a prefix (P-41).
     """
     if not _supported(mol) or len(Chem.GetMolFrags(mol)) != 1:
         return ''
@@ -957,8 +961,9 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
         return ''
     ring_atoms = frozenset().union(*(atoms for atoms, _ in components))
     systems, phanes = _systems(mol, components, last_resort)
-    ionic = any(atom.HasProp(RING_ION) for atom in mol.GetAtoms())
-    groups = _groups_beside_ring_ions(mol, ring_atoms) if ionic else principal_groups(mol, ring_atoms)
+    ionic = any(atom.HasProp(RING_ION) or atom.HasProp(RING_ONIUM) for atom in mol.GetAtoms())
+    groups = onium_groups if onium_groups is not None else (
+        _groups_beside_ring_ions(mol, ring_atoms) if ionic else principal_groups(mol, ring_atoms))
     if groups is None:
         return ''
     rows = candidates(mol, systems, phanes, components, hydride=not groups and not ionic, groups=groups)
@@ -966,7 +971,8 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
     for seniority, skeleton, kind, frames in rows:
         count = sum(suffix_site(mol, group, skeleton.atoms) is not None for group in groups)
         if ionic:  # P-73.1, P-41: the ions are the senior class.
-            count += sum(mol.GetAtomWithIdx(i).HasProp(RING_ION) for i in skeleton.atoms)
+            count += sum(mol.GetAtomWithIdx(i).HasProp(RING_ION) or mol.GetAtomWithIdx(i).HasProp(RING_ONIUM)
+                         for i in skeleton.atoms)
         counted.append(((-count, seniority), skeleton, kind, frames))
     if not counted:
         return ''
@@ -1326,6 +1332,7 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort
 
     atoms = frozenset(collect_subtree(mol, root, blocked))
     if blocked in atoms or any(atom.GetFormalCharge() and not nitro_charge(atom) and not _oxido_atom(atom)
+                               and not (atom.HasProp(RING_ION) or atom.HasProp(RING_ONIUM))
                                and not (last_resort and _phosphate_oxido_atom(atom))
                                for atom in map(mol.GetAtomWithIdx, atoms)):
         return '', frozenset()

@@ -13,8 +13,9 @@ def mapped_carbon_hydrogen_loss(mol, Chem, *, cation=False, allow_acyl=False):
     """
     if len(Chem.GetMolFrags(mol)) != 1 or mol.GetStereoGroups():
         return None
-    centred = any(int(atom.GetChiralTag()) for atom in mol.GetAtoms())
-    if cation and centred or any(int(bond.GetStereo()) or int(bond.GetBondDir()) for bond in mol.GetBonds()):
+    centred = (any(int(atom.GetChiralTag()) for atom in mol.GetAtoms())
+               or any(int(bond.GetStereo()) for bond in mol.GetBonds()))
+    if cation and (centred or any(int(bond.GetBondDir()) for bond in mol.GetBonds())):
         return None
     centers = ([atom for atom in mol.GetAtoms() if atom.GetFormalCharge()] if cation else
                [atom for atom in mol.GetAtoms() if atom.GetNumRadicalElectrons()])
@@ -60,7 +61,7 @@ def mapped_carbon_hydrogen_loss(mol, Chem, *, cation=False, allow_acyl=False):
     if any(atom.GetNumRadicalElectrons() for atom in capped.GetAtoms()):
         return None
     if centred:
-        # The cap can change the ranks at a centre, whose arrangement is set to keep its label.
+        # The cap can change the ranks at a centre or bond, whose arrangement is set to keep its label.
         from .analogue_configuration import mark_origins, with_original_descriptors
         mark_origins(capped)
         capped = with_original_descriptors(mol, capped, Chem)

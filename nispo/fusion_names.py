@@ -401,7 +401,7 @@ def _large_heteromonocycle(core):
             multiplier = _MULTIPLE[len(places[z])][0]
         word += multiplier + HETERO[z][0]
         locants += places[z]
-    head = f"[{','.join(locants)}]" if len(locants) > 1 else ''
+    head = f"[{','.join(locants)}]"  # Also for one heteroatom: benzo[h][1]azacycloundecine (P-25.2.2.4).
     return (f'{head}{word}cyclo{ROOTS[len(cycle)]}ine',
             tuple(tuple((i, str(k + 1)) for k, i in enumerate(row)) for row in rows))
 
@@ -730,12 +730,16 @@ class _Writer:
                 numbers.append((self.named[i].prefix, i, j, tuple(locants[a] for a in bound[0])))
                 letters.append((i, j, bound[1]))
             every = [loc for row in numbers for loc in row[3]]
-            single = tuple(sorted(tuple(map(_locant_key, row[3])) for row in numbers))
             flat = tuple(sorted(letter for row in letters for letter in row[2]))
             order = {i: k for k, i in enumerate(self.siblings(None, rows))}
             # P-25.3.7.2: the component that connects several parents takes the lower letters.
             cited = tuple(row[2] for row in sorted(
                 letters, key=lambda r: (r[0] != self.tree.center, order.get(r[0], 0), r[2])))
+            # P-25.3.4.2.4 (d): the locants as cited, those of the interparent component last.
+            where = {row[:2]: row[2] for row in letters}
+            single = tuple(tuple(map(_locant_key, row[3])) for row in sorted(
+                numbers, key=lambda r: (r[1] == self.tree.center, order.get(r[1], 0), where[r[1:3]],
+                                        tuple(map(_locant_key, r[3])))))
             return flat, cited, _set_key(every), single
         lower, upper = [], []
         for i, j in links:
@@ -942,9 +946,11 @@ def _multiplied(name, count):
     simple, compound = _MULTIPLE[count]
     if name.startswith('[') and not name.endswith(']annulene'):
         return compound + '(' + name + ')'
+    from .multiplied_ring_words import RING
     from .ring_units import HETERO
     # 'Diazepine' would be one ring with two nitrogen atoms.
-    if any(name.startswith(row[0][:-1]) for z, row in HETERO.items() if z != 49) and name[-3:] in ('ine', 'ole', 'ino', 'olo', 'ete'):
+    if RING.fullmatch(re.sub('o$', 'e', name)) or name[-3:] in ('ine', 'ole', 'ino', 'olo', 'ete') and any(
+            name.startswith(row[0][:-1]) for z, row in HETERO.items() if z != 49):
         return compound + '(' + name + ')'
     return simple + name
 
@@ -1074,6 +1080,8 @@ def _like_rings_on_benzene(system, subsets):
             continue
         ring, = rings
         hetero, = subset - {ring}
+        if system.carbocyclic(hetero):
+            continue  # Two cyclopentane rings are no parent components (P-25.3.2.1.1).
         name = system.components[frozenset({hetero})].name
         alike = sorted((frozenset({f}) for f in system.touching[ring]
                         if system.components[frozenset({f})].name == name
