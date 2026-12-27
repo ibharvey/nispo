@@ -17,6 +17,21 @@ _FRONT = re.compile(r"\((?:\d+'*[a-z]?'*[RSEZrs],?)+\)-")
 _MAX_CENTRES = 6
 
 
+class Labels(tuple):
+    """The rows of `labels_of` with the molecule that has the configurations."""
+
+    source = None
+
+    @classmethod
+    def of(cls, mol, Chem):
+        rows = labels_of(mol, Chem)
+        if rows is None:
+            return None
+        found = cls(rows)
+        found.source = mol
+        return found
+
+
 def labels_of(mol, Chem):
     """({atom: label}, {atom pair: label}), or None when a centre has no label."""
     from rdkit.Chem import rdCIPLabeler

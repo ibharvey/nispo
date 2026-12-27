@@ -550,7 +550,7 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
     if nitrogen is None:
         return None
     result.nitrogen = nitrogen[0]
-    from .ring_units import AMINE_OXIDE, RING_ION
+    from .ring_units import AMINE_OXIDE, RING_ION, RING_IUM
 
     oxide = tuple(i for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(AMINE_OXIDE)) if free is None else ()
     owned |= {n.GetIdx() for i in oxide for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.HasProp(AMINE_OXIDE)}
@@ -573,7 +573,8 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
         return None
     result.charges = tuple((i, 'ylium' if mol.GetAtomWithIdx(i).GetFormalCharge() > 0 else 'uide')
                            for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_ION)) + tuple(
-                               (i, 'oxide') for i in oxide)
+                               (i, 'oxide') for i in oxide) + tuple(
+                                   (i, 'ium') for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_IUM))
     for i, word in result.charges:
         if word == 'ylium':
             result.demand[i] = result.demand.get(i, 0) + 1
@@ -932,10 +933,10 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=fr
             name if len(chemistry.suffix) > 1 else _ending(name, word)) + '-' + locants + '-' + word
     elif state.added and not chemistry.charges:
         return ''
-    for word in ('ylium', 'uide'):
+    for word in ('ium', 'ylium', 'uide'):
         sites = [site for site, kind in chemistry.charges if kind == word]
         if sites:
-            ending = word if len(sites) == 1 else {2: 'bis', 3: 'tris', 4: 'tetrakis'}.get(len(sites), '?') + f'({word})'
+            ending = word if len(sites) == 1 else MULT[len(sites)] + word if word == 'ium' else {2: 'bis', 3: 'tris', 4: 'tetrakis'}.get(len(sites), '?') + f'({word})'
             locants = cite(sites)
             if state.added and not chemistry.suffix:
                 locants += '(' + cite(state.added, 'H') + ')'

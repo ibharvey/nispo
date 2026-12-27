@@ -61,7 +61,7 @@ _LONE_KINDS = frozenset({
     'carbonate', 'sulfite', 'arsorate', 'arsorite', 'selenate', 'selenite', 'diphosphate',
     'triphosphate', 'diphosphonate', 'azonate', 'azinate',
 })
-_SULFONIC_PREFIX = re.compile(r'sulfo(?!oxy|nyl|no)|hydroxysulfonyl')
+_SULFONIC_PREFIX = re.compile(r'sulfo(?!oxy|nyl|no|nam)|hydroxysulfonyl')
 _HYDROGEN = {0: (), 1: ('hydrogen',), 2: ('dihydrogen',), 3: ('trihydrogen',),
              4: ('tetrahydrogen',)}
 
