@@ -18,7 +18,7 @@ from .large_ring_bonds import with_phane_bonds
 from .prefix_only_groups import hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
 from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site
 from .shape_stereochemistry import has_shape
-from .ring_units import HETERO, RING_ION, RING_ONIUM, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
+from .ring_units import HETERO, RING_IDE, RING_ION, RING_ONIUM, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
 
 _MAX_ATOMS = 120
@@ -382,10 +382,20 @@ def candidates(mol, systems, phanes, components, *, hydride=False, groups=(), ro
             for skeleton, rings, kind, frames, extra in rows]
 
 
+_RING_CHARGES = (RING_ION, RING_ONIUM, RING_IDE)   # ring atoms whose charge the parent name states
+
+
 def _phosphate_oxido_atom(atom):
     """The O(-) of a phosphate that an arm carries (P-72.6.2)."""
     return (atom.GetAtomicNum() == 8 and atom.GetFormalCharge() == -1 and atom.GetDegree() == 1
             and atom.GetNeighbors()[0].GetAtomicNum() == 15 and not atom.GetNeighbors()[0].GetFormalCharge())
+
+
+def _acyclic_onium(atom):
+    """A cationic atom outside the rings with one bond more than its hydride, always in a prefix of a ring (P-73.6)."""
+    return (atom.GetFormalCharge() == 1 and not atom.IsInRing() and atom.GetAtomicNum() in (7, 15, 16)
+            and atom.GetTotalValence() == HETERO[atom.GetAtomicNum()][1] + 1
+            and not any(n.GetFormalCharge() < 0 for n in atom.GetNeighbors()))
 
 
 def _oxido_atom(atom):
@@ -408,10 +418,13 @@ def _azide_atom(atom):
             and all(n.GetAtomicNum() == 6 for n in inner.GetNeighbors() if n.GetIdx() != centre.GetIdx()))
 
 
+PREFIX_ION = '_prefix_ion'                         # atoms whose charge a prefix of the ring states
+
+
 def _supported(mol):
     for atom in mol.GetAtoms():
-        if (atom.GetFormalCharge() and not atom.HasProp(RING_ION) and not atom.HasProp(RING_ONIUM)
-                and not nitro_charge(atom) and not _azide_atom(atom)
+        if (atom.GetFormalCharge() and not any(map(atom.HasProp, _RING_CHARGES))
+                and not atom.HasProp(PREFIX_ION) and not nitro_charge(atom) and not _azide_atom(atom)
                 or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}):
             return False
     return mol.GetNumAtoms() <= _MAX_PHANE_ATOMS
@@ -992,7 +1005,7 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False, onium_gro
         return ''
     ring_atoms = frozenset().union(*(atoms for atoms, _ in components))
     systems, phanes = _systems(mol, components, last_resort)
-    ionic = any(atom.HasProp(RING_ION) or atom.HasProp(RING_ONIUM) for atom in mol.GetAtoms())
+    ionic = any(any(map(atom.HasProp, _RING_CHARGES)) for atom in mol.GetAtoms())
     groups = onium_groups if onium_groups is not None else (
         _groups_beside_ring_ions(mol, ring_atoms) if ionic else principal_groups(mol, ring_atoms))
     if groups is None:
@@ -1002,7 +1015,7 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False, onium_gro
     for seniority, skeleton, kind, frames in rows:
         count = sum(suffix_site(mol, group, skeleton.atoms) is not None for group in groups)
         if ionic:  # P-73.1, P-41: the ions are the senior class.
-            count += sum(mol.GetAtomWithIdx(i).HasProp(RING_ION) or mol.GetAtomWithIdx(i).HasProp(RING_ONIUM)
+            count += sum(any(map(mol.GetAtomWithIdx(i).HasProp, _RING_CHARGES))
                          for i in skeleton.atoms)
         counted.append(((-count, seniority), skeleton, kind, frames))
     if not counted:
@@ -1366,8 +1379,8 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort
 
     atoms = frozenset(collect_subtree(mol, root, blocked))
     if blocked in atoms or any(atom.GetFormalCharge() and not nitro_charge(atom) and not _oxido_atom(atom)
-                               and not (atom.HasProp(RING_ION) or atom.HasProp(RING_ONIUM))
-                               and not (last_resort and _phosphate_oxido_atom(atom))
+                               and not any(map(atom.HasProp, _RING_CHARGES))
+                               and not (last_resort and (_phosphate_oxido_atom(atom) or _acyclic_onium(atom)))
                                for atom in map(mol.GetAtomWithIdx, atoms)):
         return '', frozenset()
     components = tuple(row for row in ring_components(mol) if row[0] <= atoms)

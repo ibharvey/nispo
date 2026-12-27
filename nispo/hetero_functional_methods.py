@@ -1,5 +1,6 @@
 """Source-closed azinic acids and heterohydride suffix constructions."""
 
+from .formatting import _prefix_needs_parentheses, enclose_name_unit
 from .naming_methods import MethodDecision
 from .functional_replacement_acids import _organyl_units, _plain
 
@@ -46,7 +47,8 @@ def aci_nitro_acid_decision(mol, Chem):
     core = {n.GetIdx(), minus[0].GetIdx(), hydroxy[0].GetIdx()}
     if not text or set(owned) & core or set(owned) | core != {a.GetIdx() for a in mol.GetAtoms()}:
         return None
-    return _out(mol, text + 'azinic acid', n.GetIdx(), 'P-67.1.6/P-41')
+    unit = enclose_name_unit(text) if _prefix_needs_parentheses(text) else text      # P-16.5.1.1
+    return _out(mol, unit + 'azinic acid', n.GetIdx(), 'P-67.1.6/P-41')
 
 
 def aci_nitro_senior_acid_decision(mol, Chem):

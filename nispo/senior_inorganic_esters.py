@@ -83,6 +83,9 @@ def _arm(mol, Chem, root, link):
     texts = [arm_text(mol, Chem, root, link)]
     if mol.GetAtomWithIdx(root).IsInRing():
         texts.append(ring_branch_prefix(mol, Chem, root, link, None, last_resort=True)[0])
+        if not any(texts) and any(mol.GetAtomWithIdx(i).GetFormalCharge() for i in atoms):
+            from .ring_onium_names import onium_ring_prefix
+            texts.append(onium_ring_prefix(mol, Chem, root, link)[0])        # P-72.6.3, P-73.6
     texts.append(_ylideneamino(mol, Chem, root))
     if any(b.GetStereo() and {b.GetBeginAtomIdx(), b.GetEndAtomIdx()} <= atoms for b in mol.GetBonds()):
         from .ylidene_configuration import configured_chain_prefix

@@ -137,6 +137,8 @@ def carbonyl_from_oxomethyl(mol, root, blocked, text):
     if ligand.GetAtomicNum() == 7 and ligand.GetDegree() == 2 and unit.endswith('amino') and not ligand.IsInRing():
         organyl = unit.removesuffix('amino')     # P-66.1.1.4.1.1: R-NH-CO- is an N-substituted carbamoyl group
         return organyl + 'carbamoyl' if organyl and (organyl.isalpha() or _unit_text(organyl) != organyl) else text
+    if ligand.GetAtomicNum() == 16 and unit == 'sulfanyl' and not ligand.GetFormalCharge():
+        return 'sulfanylcarbonyl'               # P-65.2.1.6
     if not ligand.IsInRing() or unit == whole and not unit.isalpha():
         return text
     if unit.endswith('phenyl') and ligand.GetIsAromatic():

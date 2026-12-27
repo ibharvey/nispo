@@ -100,7 +100,9 @@ def exchange(name, back):
             return ''
         # Compound words keep the marker's place: (bromoamino), bromomethyl.
         text = back[word]
-        return normalize_enclosing_marks(lead + body.replace(word, _run([text]) if text.isalpha() else f'({text})'))
+        new = body.replace(word, _run([text]) if text.isalpha() else f'({text})')
+        new = re.sub(r'^([a-z]+ylimino)(?=acet)', r'(\1)', new)       # P-16.5.1.1
+        return normalize_enclosing_marks(lead + new)
     rows = []
     for locant, text in split[0]:
         text = back.get(text) or _nested(text, back)

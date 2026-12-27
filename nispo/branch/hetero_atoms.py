@@ -1643,6 +1643,8 @@ def _substituted_azaniumylidene_prefix(mol, idx: int, parent_idx: int) -> str:
         part = _azaniumylidene_ligand_unit(name, count)
         if not part:
             return ""
+        if parts and part[0] != "(" and count == 1 and not parts[-1].endswith(("yl", ")")):
+            part = f"({part})"          # P-16.5.1.3: cyano(methyl), not cyanomethyl
         parts.append(part)
     return "".join(parts) + "azaniumylidene"
 
@@ -1670,7 +1672,10 @@ def _azaniumylidene_ligand_unit(name: str, count: int) -> str:
 
 
 def _azaniumylidene_ligand_needs_parentheses(name: str) -> bool:
-    return name[:1].isdigit() or "-" in name or "," in name or name.startswith("(")
+    from ..formatting import _prefix_needs_parentheses
+
+    return (name[:1].isdigit() or "-" in name or "," in name or name.startswith("(")
+            or _prefix_needs_parentheses(name))
 
 
 def _nitroimino_parent_site_supported(mol, parent_idx: int) -> bool:

@@ -73,7 +73,7 @@ class _Chemistry:
     prefixes: tuple = ()
     branches: tuple = ()
     embedded: frozenset = frozenset()
-    charges: tuple = ()      # (site, 'ium', 'ylium' or 'uide')
+    charges: tuple = ()      # (site, 'ium', 'ylium', 'ide' or 'uide')
     nitrogen: tuple = ()     # prefixes on the nitrogen atom of the one amide suffix
 
 
@@ -554,7 +554,7 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
     if nitrogen is None:
         return None
     result.nitrogen = nitrogen[0]
-    from .ring_units import AMINE_OXIDE, RING_ION, RING_ONIUM
+    from .ring_units import AMINE_OXIDE, RING_IDE, RING_ION, RING_ONIUM
 
     oxide = tuple(i for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(AMINE_OXIDE)) if free is None else ()
     owned |= {n.GetIdx() for i in oxide for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.HasProp(AMINE_OXIDE)}
@@ -578,9 +578,10 @@ def _chemistry(mol, Chem, skeleton, groups, free, blocked):
     result.charges = tuple((i, 'ylium' if mol.GetAtomWithIdx(i).GetFormalCharge() > 0 else 'uide')
                            for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_ION)) + tuple(
                                (i, 'ium') for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_ONIUM)) + tuple(
+                               (i, 'ide') for i in sorted(atoms) if mol.GetAtomWithIdx(i).HasProp(RING_IDE)) + tuple(
                                (i, 'oxide') for i in oxide)
     for i, word in result.charges:
-        if word == 'ylium':
+        if word in ('ylium', 'ide'):
             result.demand[i] = result.demand.get(i, 0) + 1
     result.suffix = tuple(suffix)
     result.prefixes = tuple(prefixes)
@@ -626,6 +627,15 @@ def branch_prefix(mol, Chem, root, host):
         if text:
             return text, atoms
     text, atoms = mapped_general_branch(mol, Chem, root, host)
+    if not text and mol.GetAtomWithIdx(root).GetFormalCharge() > 0 and not mol.GetAtomWithIdx(root).IsInRing():
+        from .branch_rules import collect_subtree
+        from .cationic_prefixes import aminiumylidene_prefix
+
+        atom = mol.GetAtomWithIdx(root)
+        text = aminiumylidene_prefix(mol, root, host) or (       # P-73.6
+            'azaniumylidene' if atom.GetAtomicNum() == 7 and atom.GetDegree() == 1 and atom.GetTotalNumHs() == 2
+            and not atom.GetIsotope() else '')
+        return (text, frozenset(collect_subtree(mol, root, host))) if text else ('', frozenset())
     if not text and mol.GetAtomWithIdx(root).IsInRing():
         return ring_branch_prefix(mol, Chem, root, host, None, last_resort=True)
     if (not text and mol.GetAtomWithIdx(root).GetAtomicNum() == 6
@@ -799,7 +809,10 @@ def ranked_row(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=Non
             full = keep(full, lambda r: crowded[r[3].indicated])
         # P-58.2.3.1.3 (1): else a single one takes that nonfusion atom, whatever hydrogen has to be added.
     full = keep(full, lambda r: _low(r[2][i] for i in r[3].indicated))
-    ions = lambda r: _low(r[2][site] for site, _ in chemistry.charges)
+    # P-74.1.1: low locants for the centres of 'uide', then 'ide', 'ylium' and 'ium'.
+    mixed = len({word for _, word in chemistry.charges} - {'oxide'}) > 1
+    ions = lambda r: tuple(_low(r[2][site] for site, kind in chemistry.charges if kind == word) for word in (
+        'uide', 'ide', 'ylium', 'ium')) if mixed else _low(r[2][site] for site, _ in chemistry.charges)
     ends = lambda r: _low(r[2][site] for _, site in chemistry.suffix)
     # P-73.6: free valences are low before the cationic centres of a prefix, P-74.1.2: those before other suffixes.
     for low in (ions, ends) if free is None else (ends, ions):
@@ -943,13 +956,14 @@ def write_parent(skeleton, frame, located, state, bonds, chemistry, cumulated=fr
     else:
         name = _unsaturation_text(name, bonds)
     # P-74.1.2 and P-73.6: the cationic centres of the hydride precede its other endings.
-    for word in ('ium', 'ylium', 'uide'):
+    words = [word for word in ('ium', 'ylium', 'ide', 'uide') if any(kind == word for _, kind in chemistry.charges)]
+    for word in words:
         sites = [site for site, kind in chemistry.charges if kind == word]
         if sites:
-            ending = (word if len(sites) == 1 else MULT[len(sites)] + word if word == 'ium' else
+            ending = (word if len(sites) == 1 else MULT[len(sites)] + word if word in ('ium', 'ide') else
                       {2: 'bis', 3: 'tris', 4: 'tetrakis'}.get(len(sites), '?') + f'({word})')
             locants = cite(sites)
-            if state.added and not chemistry.suffix:
+            if state.added and not chemistry.suffix and word == words[-1]:
                 locants += '(' + cite(state.added, 'H') + ')'
             name = _ending(name, ending) + '-' + locants + '-' + ending
     if chemistry.suffix:

@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from itertools import islice, permutations
 
-_CARBOXYLATE, _SULFONATE, _SULFINATE, _PHOSPHONATE, _PHOSPHINATE, _PHOSPHATE, _SULFATE, _OLATE = range(8)
+_CARBOXYLATE, _SULFONATE, _SULFINATE, _PHOSPHONATE, _PHOSPHINATE, _PHOSPHATE, _SULFATE, _OLATE, _THIOLATE = range(9)
 # (class, anionic centres, atoms of the group from the carbon atom, prefix); P-72.6.1 and P-72.6.2.
 _ANIONS = (
     (_CARBOXYLATE, 1, '[#6][CX3](=[OX1])[OX1-]', 'carboxylato'),
@@ -27,10 +27,13 @@ _ANIONS = (
     (_PHOSPHATE, 1, '[#6][OX2;!R][PX4](=[OX1])([OX1-])[OX2H1]', '[hydroxy(oxido)phosphoryl]oxy'),
     (_SULFATE, 1, '[#6][OX2;!R][SX4](=[OX1])(=[OX1])[OX1-]', 'sulfonatooxy'),
     (_OLATE, 1, '[#6;!$([#6]=[O,S,N])][OX1-]', 'oxido'),
+    (_THIOLATE, 1, '[#6;!$([#6]=[O,S,N])][SX1-]', 'sulfido'),
 )
 _ACID = '[#6][CX3](=[OX1])[OX2H1]'
 _PHOSPHONIC = '[#6][PX4](=[OX1])([OX2H1])[OX2H1]'
 _EQUAL_PHOSPHONATES = re.compile(r'((?:bis|tris|tetrakis)\()(phosphonate\))$')
+_SULFONIC = '[#6][SX4](=[OX1])(=[OX1])[OX2H1]'
+_HYDROXY = '[#6;!$([#6]=[O,S,N])][OX2H1]'
 _ALPHA_AMINO = '[NX3,NX4+][CX4][CX3](=[OX1])[OX1-]'
 _AMIDINIUM = '[CX4;!R][CX3;!R](=[NX3+;!R])[NX3+0]'
 _ENDING = re.compile(r'(?:ate|olate|oxide)[)\]}]*$')
@@ -39,7 +42,8 @@ _JUNIOR_END = re.compile(r'phosphin(?:othio)?ate[)\]}]*$')
 _DOUBTFUL = re.compile(
     r"azonia|(?<![\d,])(?P<k>\d+)-oxido-(?:\d+,)*(?P=k)(?:,\d+)*-(?:di|tri|tetra)?oxo(?!.*(?P=k)(?:λ|lambda))"
     r"|yl[)\]}]?(?:sulfinate|sulfonate)[)\]}]*$|(?<!oxy)carbonyl[)\]}]amino|benzoyl[)\]}]amino"
-    r"|oxido(?:carbonyl|sulf[io]nyl)|\(oxido\)\(oxo\)")
+    r"|oxido(?:carbonyl|sulf[io]nyl)|\(oxido\)\(oxo\)|isobenzofuran|chromenylium|flavylium|iumylidene\)?[a-z0-9,-]*(?<!id)(?<!piperaz)(?<!morphol)(?:in|ol)-\d+-yl(?!i)"
+    r"|(?:aza|oxa|thia)cyclo(?:prop|but|pent|hex|hept|oct|non|dec)an")
 _AMIDINIUM_METHYL = re.compile(r'amino\([a-zN0-9-]*(?:azan|amin)iumylidene\)methyl[)\]}](?!amino|sulfanyl|oxy)')
 _CARBOXY, _SULFO, _PHOSPHONO = (re.compile(word + r'(?!l|n)') for word in ('carboxy', 'sulfo', 'phosphono'))
 _LETTERS = {35: 'b', 53: 'i', 17: 'c', 9: 'f'}
@@ -50,10 +54,19 @@ class _Anion:
         self.kind, self.centres, self.atoms, self.word = kind, centres, atoms, word
 
 
-def _anions(mol):
-    """Every anionic group with its carbon atom, or None for a charge outside the table."""
+def _paired_charges(mol):
+    """The atoms of nitro, nitrooxy and diazo groups, whose charges belong to a neutral prefix (P-61.4, P-61.5)."""
     from .acid_class_seniority import _nitro_charges
     from .class_followups import _matches
+
+    return _nitro_charges(mol) | {i for atoms in _matches(mol, '[#6]=[NX2+]=[NX1-]') for i in atoms[1:]} | {
+        i for atoms in _matches(mol, '[#8X2][NX3+](=[OX1])[OX1-]') for i in (atoms[1], atoms[3])}
+
+
+def _anions(mol):
+    """Every anionic group with its carbon atom, or None for a charge outside the table."""
+    from .class_followups import _matches
+    from .ring_onium_names import _lost_hydron
 
     rows, seen = [], set()
     for kind, centres, query, word in _ANIONS:
@@ -62,8 +75,11 @@ def _anions(mol):
             if not ends & seen:
                 seen |= ends
                 rows.append(_Anion(kind, centres, atoms, word))
-    charged = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge() < 0}
-    return rows if charged == seen | charged & _nitro_charges(mol) else None
+    lost = {a.GetIdx() for a in mol.GetAtoms() if _lost_hydron(a)}
+    charged = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge() < 0} - lost
+    if lost and len(rows) <= len(lost):
+        return None                         # P-72.7 (a) and (b): the 'ide' ion is the parent
+    return rows if charged == seen | charged & _paired_charges(mol) else None
 
 
 def _seniors(mol, rows):
@@ -88,17 +104,17 @@ def _seniors(mol, rows):
 
 def _cation_cuts(mol, Chem, seniors):
     """[(host, root)] of the bonds that part the cationic groups from every senior anion."""
-    from .acid_class_seniority import _nitro_charges
     from .branch_rules import collect_subtree
     from .class_followups import _matches
+    from .ring_onium_names import _lost_hydron
     from .senior_class_repairs import _cation_cut
 
-    cuts, chains, nitro = {}, [], _nitro_charges(mol)
+    cuts, chains, nitro = {}, [], _paired_charges(mol)
     amidinium = {atoms[2]: atoms[1] for atoms in _matches(mol, _AMIDINIUM)}
     ends = [row.atoms[1] for row in seniors]
     for atom in mol.GetAtoms():
         idx = atom.GetIdx()
-        if atom.GetFormalCharge() <= 0 or idx in nitro:
+        if atom.GetFormalCharge() <= 0 and not _lost_hydron(atom) or idx in nitro:      # P-72.6.3: the ring '-id-yl'
             continue
         if any(n.GetFormalCharge() < 0 for n in atom.GetNeighbors()):
             return None
@@ -110,7 +126,7 @@ def _cation_cuts(mol, Chem, seniors):
             continue                        # the ion stays in the parent (P-74.1.2)
         if len(found) != 1:
             return None
-        host, root = found.pop()
+        host, root = _beyond_acyl(mol, *found.pop(), ends)
         branch = set(collect_subtree(mol, root, host))
         if host in branch or any(end in branch for end in ends):
             return None
@@ -119,6 +135,24 @@ def _cation_cuts(mol, Chem, seniors):
         cut[0] in other for key, other in cuts.items() if key != cut)]
     inner = set().union(*(cuts[cut] for cut in outer)) if outer else set()
     return outer, [pair for pair in chains if pair[0] not in inner]
+
+
+def _beyond_acyl(mol, host, root, ends):
+    """(host, root) moved past an acyl carbon atom ``host``: an acyl or acylamino group is one prefix (P-65.1.7)."""
+    centre = mol.GetAtomWithIdx(host)
+    if host in ends or centre.IsInRing() or centre.GetDegree() != 3 or not any(
+            bond.GetBondTypeAsDouble() == 2 and bond.GetOtherAtom(centre).GetAtomicNum() == 8
+            for bond in centre.GetBonds()):
+        return host, root
+    after = next((n for n in centre.GetNeighbors() if n.GetIdx() != root and n.GetAtomicNum() in (6, 7)), None)
+    if after is None:
+        return host, root
+    if after.GetAtomicNum() == 7 and not after.IsInRing():
+        beyond = next((n.GetIdx() for n in after.GetNeighbors() if n.GetIdx() != host), None)
+        if after.GetDegree() != 2 or beyond is None or mol.GetAtomWithIdx(beyond).GetAtomicNum() != 6:
+            return host, root
+        return (beyond, after.GetIdx()) if beyond not in ends else (host, root)
+    return (after.GetIdx(), host) if after.GetIdx() not in ends else (host, root)
 
 
 def _swapped(text, words):
@@ -185,11 +219,23 @@ def _swapped_units(text, words):
     return out if one and not any(word in out for word in words) else ''
 
 
-def _anion_words(text):
+def _anion_words(text, kind):
     """The anion of an acid whose every acid group is ionized, or ''."""
-    text = _CARBOXY.sub('carboxylato', text)
-    text = _PHOSPHONO.sub('phosphonato', _SULFO.sub('sulfonato', text))
-    return re.sub(r'ic acid([)\]}]*)$', r'ate\1', text) if re.search(r'ic acid[)\]}]*$', text) else ''
+    word, prefix = {_CARBOXYLATE: (_CARBOXY, 'carboxylato'), _SULFONATE: (_SULFO, 'sulfonato'),
+                    _PHOSPHONATE: (_PHOSPHONO, 'phosphonato')}.get(kind, (None, ''))
+    if word is not None:
+        text = word.sub(prefix, text)
+    if re.search(r'ic acid[)\]}]*$', text):
+        return re.sub(r'ic acid([)\]}]*)$', r'ate\1', text)
+    if 'hydroxy' in text or re.search(r'thiol|carboxylate|sulfonate|phosphonate', text):
+        return ''
+    if text.endswith('phenol'):
+        return text[:-2] + 'oxide'                      # P-72.2.2.2.2
+    found = re.search(r'-(?:\d+[a-z]?\'*,)*\d+[a-z]?\'*(?:\(\d+H\))?-(di|tri|tetra)?ol$', text)
+    if not found:
+        return ''
+    many = {'di': 'bis', 'tri': 'tris', 'tetra': 'tetrakis'}.get(found[1])
+    return text[:-len(found[1]) - 2] + many + '(olate)' if many else text + 'ate'
 
 
 def _labelled(source, related, Chem, ignored):
@@ -203,7 +249,7 @@ def _labelled(source, related, Chem, ignored):
         return related
     place = {a.GetIntProp('_source'): a.GetIdx() for a in related.GetAtoms()}
     wanted = {place[i]: label for i, label in _configuration(source, Chem).items() if i in place and i not in ignored}
-    found = {i: label for i, label in _configuration(related, Chem).items() if i in wanted}
+    found = {place[i]: label for i, label in _configuration(related, Chem).items() if place.get(i) in wanted}
     if found.keys() != wanted.keys():
         return None
     copy = Chem.RWMol(related)
@@ -215,6 +261,36 @@ def _labelled(source, related, Chem, ignored):
     copy = copy.GetMol()
     Chem.AssignStereochemistry(copy, cleanIt=True, force=True)
     return copy if _same_labels(source, copy, Chem, ignored) else None
+
+
+_ON_RING = 'ring'
+_RING_ACID = re.compile(r'e?(-(?:\d+[a-z]?\'*,)*\d+[a-z]?\'*(?:\(\d+H\))?-)(di|tri|tetra)?carboxylic acid$')
+
+
+def _acid_for_olate(copy, oxygen, Chem):
+    """Write -COOH for the O(-) on a ring: a suffix at the same locant that is senior to every neutral group, as -olate is."""
+    atom = copy.GetAtomWithIdx(oxygen)
+    atom.SetAtomicNum(6)
+    atom.SetFormalCharge(0)
+    atom.SetNoImplicit(False)
+    for order in (Chem.BondType.DOUBLE, Chem.BondType.SINGLE):
+        new = copy.AddAtom(Chem.Atom(8))
+        copy.GetAtomWithIdx(new).SetIntProp('_source', -1)
+        copy.AddBond(oxygen, new, order)
+
+
+def _ring_olate(text, kind):
+    found = _RING_ACID.search(text)
+    if not found or 'carboxylic' in text[:found.start()]:
+        return ''
+    stem = text[:found.start()]
+    many = {'di': 'bis', 'tri': 'tris', 'tetra': 'tetrakis'}.get(found[2])
+    if kind == _THIOLATE:
+        elided = 'e' if text[found.start()] == 'e' else ''
+        return f"{stem}{elided}{found[1]}{found[2] or ''}thiolate"
+    if many:
+        return f"{stem}{'e' if text[found.start()] == 'e' else ''}{found[1]}{many}(olate)"
+    return f'{stem}{found[1]}olate'                     # P-31.1.4.3.4: the 'e' is elided before a vowel
 
 
 def _related(mol, Chem, cuts, chains, seniors, neutral):
@@ -258,24 +334,29 @@ def _related(mol, Chem, cuts, chains, seniors, neutral):
             atom.SetFormalCharge(0)
             atom.SetNumExplicitHs(0)
             words[ylidene] = 'azaniumylidene'
-        if neutral:
+        if neutral and neutral != _ON_RING:
             for row in seniors:
                 for i in row.atoms:
                     atom = copy.GetAtomWithIdx(i)
                     if atom.GetFormalCharge() < 0:
                         atom.SetFormalCharge(0)
                         atom.SetNoImplicit(False)
+        if neutral == _ON_RING:
+            for row in seniors:
+                _acid_for_olate(copy, row.atoms[1], Chem)
         for i in sorted(removed, reverse=True):
             copy.RemoveAtom(i)
         related = copy.GetMol()
         if Chem.SanitizeMol(related, catchErrors=True):
             return ''
-        related = _labelled(source, related, Chem, {root for _host, root, _text in cuts})
+        related = _labelled(source, related, Chem, {root for _host, root, _text in cuts} | {-1})
         if related is None:
             continue
         text = _name(Chem.RWMol(related), Chem)
         if neutral:
-            text = _anion_words(text)
+            text = _ring_olate(text, seniors[0].kind) if neutral == _ON_RING else _anion_words(text, seniors[0].kind)
+        if neutral == _ON_RING and _CARBOXY.search(text):
+            words['carboxy'] = 'sulfido' if seniors[0].kind == _THIOLATE else 'oxido'       # P-72.6.2: off the parent
         text = _swapped(text, words) if text else ''
         return '' if not text or marker_left(text, words) or chains and re.search('thio|selen', text) else text
     return ''
@@ -293,7 +374,9 @@ def _settled(name):
 def anion_parent_name(mol, Chem, name):
     """P-74.0 and P-72.6: the name on the senior anion when ``name`` lacks it or misspells its groups, or ''."""
     from .class_followups import _matches
+    from .modified_acid_names import _enclosed_end
     from .prefix_presentation import normalize_enclosing_marks
+    from .ring_onium_names import needs_onium_prefix, onium_ring_prefix
     from .senior_inorganic_esters import _arm
 
     if not any(a.GetFormalCharge() < 0 for a in mol.GetAtoms()):
@@ -312,11 +395,28 @@ def anion_parent_name(mol, Chem, name):
     if found is None:
         return ''
     cations, chains = found
-    cuts = [(host, root, _arm(mol, Chem, root, host)) for host, root in cations]
+    cuts = []
+    for host, root in cations:
+        text = _arm(mol, Chem, root, host)
+        if text[:1] in ('(', '[') and _enclosed_end(text, 0) == len(text):
+            text = re.sub('(?<=yl)-(?=[a-z]+yl)', '', text[1:-1])       # an older writer's marks and hyphens
+        if 'ylidene' in text and mol.GetAtomWithIdx(root).IsInRing() and 'H)' not in text:
+            from .ring_parents import ring_branch_prefix
+            text = ring_branch_prefix(mol, Chem, root, host, None, last_resort=True)[0] or text     # P-31.1.4.3.4
+        if needs_onium_prefix(text):
+            text = onium_ring_prefix(mol, Chem, root, host)[0] or text
+        if not text or _DOUBTFUL.search(text):
+            from .ionic_acyl_arms import ionic_acyl_arm, ionic_arm
+            text = ionic_acyl_arm(mol, Chem, root, host) or text or ionic_arm(mol, Chem, root, host)
+        cuts.append((host, root, text))
     if not all(text for *_bond, text in cuts) or any(_DOUBTFUL.search(text) for *_bond, text in cuts):
         return ''
     others = [(row.atoms[0], row.atoms[1], row.word) for row in rows if row not in seniors]
     acids = [(atoms[0], atoms[1], 'carboxy') for atoms in _matches(mol, _ACID)]
+    acids += [(atoms[0], atoms[1], 'sulfo') for atoms in _matches(mol, _SULFONIC)]
+    if seniors[0].kind in {_OLATE, _THIOLATE}:
+        # Marked, a neutral hydroxy group is no part of the suffix that becomes 'olate' (P-72.2.2.2.2).
+        acids += [(atoms[0], atoms[1], 'hydroxy') for atoms in _matches(mol, _HYDROXY)]
     if seniors[0].kind == _PHOSPHONATE:
         acids += [(atoms[0], atoms[1], 'phosphono') for atoms in _matches(mol, _PHOSPHONIC)]
         if len(seniors) > 1:
@@ -329,6 +429,10 @@ def anion_parent_name(mol, Chem, name):
     if any(row.kind not in {_CARBOXYLATE, _SULFONATE, _SULFINATE} and not (row.kind == _PHOSPHONATE and row.centres == 2)
            for row in seniors):
         ways = ((cuts, False), (cuts + others, False), (cuts + others + acids, False))
+        if seniors[0].kind in {_OLATE, _THIOLATE}:
+            if all(mol.GetAtomWithIdx(row.atoms[0]).IsInRing() for row in seniors):
+                ways += ((cuts + others + acids, _ON_RING),)
+            ways += ((cuts + others + acids, True),) * (seniors[0].kind == _OLATE)
     else:
         ways = ((cuts, False), (cuts + others + acids, True))
     for group, neutral in ways:
@@ -338,3 +442,16 @@ def anion_parent_name(mol, Chem, name):
         if text and text != name and _settled(text):
             return normalize_enclosing_marks(text)
     return ''
+
+
+def large_zwitterion_name(mol, Chem):
+    """P-74.1.3: a large structure with one anion and a cationic fused ring, each part named by itself, or ''.
+
+    The routes for whole ions compare every Kekule form of the ring together with the rest.
+    """
+    charged = [a for a in mol.GetAtoms() if a.GetFormalCharge()]
+    rings = mol.GetRingInfo()
+    if (sum(a.GetFormalCharge() < 0 for a in charged) != 1 or sum(a.GetFormalCharge() > 0 for a in charged) != 1
+            or not any(a.GetFormalCharge() > 0 and rings.NumAtomRings(a.GetIdx()) > 1 for a in charged)):
+        return ''
+    return anion_parent_name(mol, Chem, '')

@@ -156,5 +156,8 @@ def cationic_arm(namer, scope, start, parent):
     arm = match['arm']
     if arm[0] in '([{':
         arm = arm[1:-1] if _enclosed_end(arm, 0) == len(arm) else ''
+    if re.search(r'yl[)\]}]*carbonyl', arm):
+        from .ionic_acyl_arms import ionic_acyl_arm
+        arm = ionic_acyl_arm(namer.mol, Chem, start, parent) or arm      # P-65.1.7.4: the ring takes -carbonyl
     cache[start, parent] = arm
     return arm
