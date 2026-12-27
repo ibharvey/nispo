@@ -272,8 +272,10 @@ _PLAIN_PREFIX = sorted(
      *(root + 'yl' for root in ROOTS.values()), *('cyclo' + root + 'yl' for root in ROOTS.values()), 'cyclobutylidene'},
     key=len, reverse=True)
 _LOCANTS = re.compile(r"((?:\d+[a-z]?'*|[NOSP]['′]*(?:\^\d+)?)(?:,(?:\d+[a-z]?'*|[NOSP]['′]*(?:\^\d+)?))*)-")
-_MULTIPLIERS = {word: n for n, word in MULT.items() if n in {2, 3, 4, 5, 6}} | {
+_MULTIPLIERS = {word: n for n, word in MULT.items() if 2 <= n <= 12} | {
     'bis': 2, 'tris': 3, 'tetrakis': 4, 'pentakis': 5}
+_HETERO_STEM = re.compile(r'(?:oxa|thia|selena|tellura|aza|phospha|arsa|sila|germa|stanna|bora)(?!nyl|midoyl)'
+                          r'|(?:ox|thi)(?:ol|in|ep|oc)|az(?:ol|in|et|ep|oc)')
 _CLOSING = {'(': ')', '[': ']', '{': '}'}
 
 
@@ -312,8 +314,10 @@ def split_prefixes(name):
         else:
             unit = next((p for p in _PLAIN_PREFIX if name.startswith(p, i)), None)
             if unit is None:
-                # Hydro prefixes stay with the parent they are detached from (P-31.2).
-                return (rows, name[at:]) if count == 1 or name.startswith('hydro', i) else None
+                # Hydro prefixes stay with the parent they are detached from (P-31.2),
+                # and the heteroatoms belong to the name of a ring (P-22.2.2.1, P-31.1.4.2.4).
+                return (rows, name[at:]) if count == 1 or name.startswith('hydro', i) or _HETERO_STEM.match(
+                    name, i) else None
             end = i + len(unit)
         rows += [(loc, unit) for loc in locants]
         at = end + 1 if name.startswith('-', end) else end

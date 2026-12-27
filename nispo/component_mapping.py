@@ -224,7 +224,8 @@ def _locant_key(loc):
     site = re.fullmatch(r"([CNO])('*)(\d+)('*)", loc)
     if site:
         return (999, site[1], int(site[3]), len(site[4]), len(site[2]))
-    m = re.fullmatch(r"(\d+)(.*)", loc)
+    # 7a is before 7'a, both after 7' (P-14.3.5, P-31.2.3.3.5.2).
+    m = re.fullmatch(r"(\d+)(.*)", re.sub(r"^(\d+)('+)([a-z])$", r"\1\3\2", loc))
     # The superscript of a composite locant counts as a number (P-91.3): 7^3, 7^10.
     return (int(m[1]), re.sub(r"\d+", lambda digits: digits[0].zfill(4), m[2])) if m else (999, loc)
 
@@ -2229,6 +2230,10 @@ def _mapped_branch(mol, Chem, root, blocked, *, mapped_cyclic_only=False):
     return _mapped_branch_recursive(mol, Chem, root, blocked, atoms)
 
 
+# Every maximal path of a branched arm is tried with all its substituents.
+_MAX_BRANCHED_ARM = 40
+
+
 def _mapped_branch_recursive(mol, Chem, root, blocked, atoms, *, general_branches=False):
     """Continue a fully admitted mapped branch with its original subtree."""
     atom = mol.GetAtomWithIdx(root)
@@ -2360,8 +2365,10 @@ def _mapped_branch_recursive(mol, Chem, root, blocked, atoms, *, general_branche
         if not next_atoms:
             break
         if len(next_atoms) != 1:
+            # P-46.1.2: a branched arm is written on its longest chain, too.
             return _internally_rooted_carbon_prefix(
-                mol, Chem, root, blocked, atoms, carbon, general_branches=general_branches)
+                mol, Chem, root, blocked, atoms, carbon, allow_branched=len(carbon) <= _MAX_BRANCHED_ARM,
+                general_branches=general_branches)
         path.append(next_atoms[0])
     if set(path) != carbon or len(path) not in ROOTS:
         return "", frozenset()
