@@ -54,7 +54,7 @@ def _on_outlines(numbers, edges, faces, rim, outer, groups):
     Smaller rings may stand on its horizontal bonds or not: both must lead to one numbering. For seven to
     nine members, whose outlines are illustrated, the second drawing decides when the first fails.
     """
-    drawn = tuple(_wide_outlines(edges, faces, len(numbers), outlines) for outlines in ('wide', 'turned'))
+    drawn = tuple(_outlined(edges, faces, len(numbers), outlines) for outlines in ('wide', 'turned'))
     if not drawn[1] or not drawn[0] and max(map(len, faces)) > 9:
         return ()
     rows = _agreed(numbers, edges, faces, rim, outer, tuple(filter(None, drawn)))
@@ -389,7 +389,7 @@ def _between_two_indoles(rim, faces):
     return tuple(_starts(rim, fused, top))
 
 
-def _wide_outlines(edges, faces, count, outlines):
+def _outlined(edges, faces, count, outlines):
     """Orders for a system with rings of eight and more members that the wide outlines draw as they are."""
     from rdkit import Chem
     from .fused_orientation import fused_orientation_frontier
@@ -400,8 +400,9 @@ def _wide_outlines(edges, faces, count, outlines):
     drawing = fused_orientation_frontier(
         query, allow_three_face_n_junction=True, allow_multi_face_n_junction=True,
         allow_larger_system=True, allow_peri_fused=True, stretched_octagon=outlines)
-    if not (drawing.admitted if outlines == 'turned' else _permitted_shapes(drawing, ('distorted_', 'free_'))) or any(candidate.horizontal_row_count != _longest_row(edges, faces)
-                                             for candidate in drawing.candidates):
+    settled = drawing.admitted if outlines == 'turned' else _permitted_shapes(drawing, ('distorted_', 'free_'))
+    longest = _longest_row(edges, faces) if settled else 0
+    if not settled or any(candidate.horizontal_row_count != longest for candidate in drawing.candidates):
         return ()
     return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
 

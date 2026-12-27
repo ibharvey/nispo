@@ -1097,6 +1097,7 @@ class NamingEngine:
                                          senior_phosphate_name)
         from .group_count_parents import (assembly_ester_name, configured_ring_name, equal_alkanone_name,
                                            group_count_name)
+        from .ring_system_agreement import agreed_ring_name
         repaired = (senior_ester_name(mol, self._Chem, name)
                     or anionic_phosphate_name(mol, self._Chem, name)
                     or senior_phosphate_name(mol, self._Chem, name)
@@ -1114,7 +1115,8 @@ class NamingEngine:
                     or fused_ester_name(mol, self._Chem, name)
                     or senior_class_name(mol, self._Chem, name)
                     or equal_ester_name(mol, self._Chem, name)
-                    or senior_parent_name(mol, self._Chem, name))
+                    or senior_parent_name(mol, self._Chem, name)
+                    or agreed_ring_name(mol, self._Chem, name))
         if repaired:
             _record_general_construction(
                 result_state, 'general:senior-class', 'functional-class', 'P-41',

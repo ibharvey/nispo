@@ -374,16 +374,18 @@ def von_baeyer_unit(core):
                 result.rings, result.seniority, skeletal=rows)
 
 
-_BRIDGE_LOCANTS = re.compile(r'^(\d+[a-z]?,\d+[a-z]?)-((?:meth|eth|prop|but)ano|epoxy|epithio)(?=[a-z])')
+_BRIDGE_LOCANTS = re.compile(r'(?:^|-)(\d+[a-z]?(?:,\d+[a-z]?)+(?::\d+[a-z]?(?:,\d+[a-z]?)+)*)-(?=[a-z(])')
 
 
 def as_component(core, unit):
     """P-24.3: a cage with a retained name takes its heteroatoms into a spiro component."""
     if unit.kind == 'bridged':
-        # The locants of one bridge stand in brackets inside a spiro name: [1,4]epoxynaphthalene.
-        name, count = _BRIDGE_LOCANTS.subn(r'[\1]\2', unit.name)
-        whole = count == 1 and not unit.replacements and not unit.vague and not unit.alternatives
-        return replace(unit, name=name) if whole and not re.search(r'\d-', name) else None
+        # The locants of bridges stand in brackets inside a spiro name (P-24.5.3, P-93.5.3.1): [1,4]epoxynaphthalene.
+        name, count = _BRIDGE_LOCANTS.subn(r'[\1]', unit.name)
+        name = re.sub(r'-(\d+)-(?=[a-z])', r'[\1]', name)
+        whole = count and not unit.replacements and not unit.vague
+        others = tuple(replace(one, name=name) for one in unit.alternatives)
+        return replace(unit, name=name, alternatives=others) if whole and not re.search(r'\d', re.sub(r'\[[^\]]*\]', '', name)) else None
     if not unit.replacements or unit.name not in _CAGES.values():
         return unit
     located, groups = dict(unit.numberings[0]), {}

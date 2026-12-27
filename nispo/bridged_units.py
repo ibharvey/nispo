@@ -17,7 +17,7 @@ import re
 
 from .constants import MULT
 from .bridge_words import carbon_copy, double_bonded_forms, neighbors, readings, single_bonded_form
-from .ring_units import CoreGraph, ORDER, Unit, fused_unit, nonstandard, ortho_fused
+from .ring_units import CoreGraph, HETERO, ORDER, Unit, fused_unit, lambda_key, nonstandard, ortho_fused
 
 _MAX_LOST = 6
 _MAX_SETS = 1500
@@ -278,8 +278,10 @@ def _written(core, independent, dependent, located):
 
 def bridged_unit(mol, core):
     """The unit of a bridged fused system, or None when no name is certain."""
-    if not 8 < len(core.atoms) <= 60 or len(core.edges) - len(core.atoms) < 2 or nonstandard(core):
+    if not 8 < len(core.atoms) <= 60 or len(core.edges) - len(core.atoms) < 2:
         return None
+    if nonstandard(core):
+        return _marked_unit(mol, core)
     if _fused_throughout(core):
         return None
     options, unread = [], []
@@ -320,6 +322,31 @@ def bridged_unit(mol, core):
     units = [Unit(name, True, tuple(dict.fromkeys(tuple(sorted(row[2].items())) for row in found if row[4] == state)),
                   False, 'bridged', rings, senior, bridge=state[0], spent=state[1], vague=state[2], open=state[3], filled=state[4])
              for state in sorted({row[4] for row in found}, key=lambda state: (state[0], state[1], state[3:]))]
+    return replace(units[0], alternatives=tuple(units[1:]))
+
+
+def _marked_unit(mol, core):
+    """The unit of a system with atoms of nonstandard bonding number in its fused part (P-14.1), or None.
+
+    Among the numberings that the bridges leave the marked atoms get low locants (P-31.1.4.2).
+    """
+    from .ring_frames import locant_key
+
+    marks = nonstandard(core)
+    unit = bridged_unit(mol, CoreGraph(core.atoms, core.numbers, {
+        i: HETERO[core.numbers[i]][1] if i in marks else core.bonding[i] for i in core.atoms}, core.edges))
+    if unit is None:
+        return None
+    near = neighbors(core.atoms, core.edges)
+    units = (unit, *unit.alternatives)
+    if any({i, *near[i]} & set(marks) for one in units for i in one.bridge):
+        return None
+
+    def order(row):
+        return lambda_key(core, [(i, locant_key(loc)) for i, loc in row])
+    best = min(order(row) for one in units for row in one.numberings)
+    units = [replace(one, numberings=rows, marks=tuple(marks), alternatives=()) for one in units
+             if (rows := tuple(row for row in one.numberings if order(row) == best))]
     return replace(units[0], alternatives=tuple(units[1:]))
 
 

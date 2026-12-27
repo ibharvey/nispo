@@ -1,11 +1,11 @@
-"""P-25.3.2.3 for four or more rings of which one has more than eight members.
+"""P-25.3.2.3 for four or more rings of which some have more than six members.
 
-P-25.3.2.3.1 shows ring shapes up to eight members, so the outline of the large ring is open. The
-rules still fix much of the drawing: a horizontal row passes through opposite bonds, its axis divides
-every ring in it into two approximate halves, and the other rings follow round each ring in the order
-of its bonds. This module places the rings with the large one as a regular polygon and treats
-everything that another outline could change as a choice. Each combination of choices is one reading;
-the caller accepts a numbering only when all readings lead to it.
+P-25.3.2.3.1 permits several shapes for such rings, and shows none beyond nine members, so their
+outline is open. The rules still fix much of the drawing: a horizontal row passes through opposite
+bonds, its axis divides every ring in it into two approximate halves, and the other rings follow round
+each ring in the order of its bonds. This module places the rings with the large ones as regular
+polygons and treats everything that another outline could change as a choice. Each combination of
+choices is one reading; the caller accepts a numbering only when all readings lead to it.
 """
 from __future__ import annotations
 
@@ -13,20 +13,18 @@ from collections import Counter
 from itertools import product
 from math import cos, hypot, pi, sin
 
-_LARGEST_SHAPE = 8
+_LARGEST_GRID = 6    # rings that a drawing on a grid leaves in one shape
 _MAX_READINGS = 4096
-_NEAR, _FAR = 0.4, 1.2  # a grid of small rings is exact to _NEAR, places beyond the large ring to _FAR
+_NEAR, _FAR = 0.4, 1.2  # a grid of small rings is exact to _NEAR, places beyond a large ring to _FAR
 _EITHER = None
 
 
 def reading_groups(rim, edges, faces):
     """Groups of clockwise starting orders, one for each reading, or () outside the scope.
 
-    Every two rings share one bond at most, no atom is in three rings, and one ring is large.
+    Every two rings share one bond at most, no atom is in three rings, and at least one ring is large.
     """
-    import os
-    lim=int(os.environ.get('LIM','6'))
-    large = frozenset(k for k, face in enumerate(faces) if len(face) > lim)
+    large = frozenset(k for k, face in enumerate(faces) if len(face) > _LARGEST_GRID)
     owners = Counter(i for face in faces for i in face)
     if not large or len(faces) < 4 or max(owners.values()) > 2 or len(rim) != len(owners):
         return ()
@@ -178,7 +176,8 @@ class _Rings:
                     # The large ring lies on one side of the middle, and so does a ring on it. Only
                     # next to the common bond could a ring stand over the middle.
                     side = 1 if centers[large][0] > 0 else -1
-                    across = (side,) if x * side > _NEAR or len(row) > 2 or self._next_to_row(k, row, large) > 0 else (side, 0)
+                    clear = x * side > _NEAR or len(row) > 2 or self._next_to_row(k, row, large) > 0
+                    across = (side,) if clear else (side, 0)
                 else:
                     across = _signs(x, max(slack, 0.3 * radius))
             choices.append(tuple(product(across, up)))

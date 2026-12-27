@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from itertools import product
+from itertools import islice, product
 import re
 
 from .functional_inventory import CharacteristicGroup
@@ -22,6 +22,7 @@ from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
 _MAX_ATOMS = 120
 # P-44.1.2: classes of senior atoms, nitrogen first.
 _SENIOR = {z: i for i, z in enumerate((7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81, 8, 16, 34, 52, 17, 35, 53, 6))}
+_MAX_READINGS = 64
 _HYDRIDE_ATOMS = {15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81}
 
 
@@ -335,9 +336,9 @@ def _systems(mol, components, last_resort=False):
 def candidates(mol, systems, phanes, components, *, hydride=False):
     rows = []
     systems = tuple(systems)
-    readings = [system if k == 0 else replace(system, units=(system.units[0].alternatives[k - 1],))
+    readings = [replace(system, units=units) if any(unit.alternatives for unit in system.units) else system
                 for system in systems if system is not None
-                for k in range(1 + (len(system.units[0].alternatives) if len(system.units) == 1 else 0))]
+                for units in islice(product(*[(unit, *unit.alternatives) for unit in system.units]), _MAX_READINGS)]
     for system in readings:
         skeleton = skeleton_of(mol, (system,))
         rings = sum(unit.rings for unit in system.units)
@@ -737,11 +738,19 @@ def without_sulfonyl_between_rings(mol):
 
 
 def _groups_beside_ring_ions(mol, ring_atoms):
-    """() when nothing outside the ring could be a suffix, else None."""
+    """() when nothing outside the ring could be a suffix, else None.
+
+    P-41 and P-74.1: a zwitterion with both charges in the ring is senior to acids, esters and
+    the other classes, which are prefixes at the end of its arms.
+    """
+    inner = {atom.GetFormalCharge() for atom in mol.GetAtoms() if atom.HasProp(RING_ION)} >= {1, -1}
     for atom in mol.GetAtoms():
         if atom.GetIdx() in ring_atoms or atom.GetAtomicNum() in {1, 6, 9, 17, 35, 53}:
             continue
         around = [n.GetAtomicNum() for n in atom.GetNeighbors()]
+        if inner and atom.GetAtomicNum() in {7, 8, 16} and not atom.GetFormalCharge() and (
+                all(n.GetIdx() not in ring_atoms and n.GetAtomicNum() == 6 for n in atom.GetNeighbors())):
+            continue
         if atom.GetAtomicNum() not in {8, 16} or atom.GetFormalCharge() or any(
                 b.GetBondTypeAsDouble() != 1 for b in atom.GetBonds()) or len(around) < 2 and around != [5]:
             return None
@@ -781,20 +790,33 @@ def marked_ring_ions(mol):
 def _chain_is_senior(mol, ring_atoms, skeleton, groups):
     best = min(_SENIOR[z] for z in skeleton.numbers.values())
     grouped = {i for group in groups for i in (*group.atoms, group.center)}
-    hetero = 0
+    hetero = set()
     for atom in mol.GetAtoms():
         i, number = atom.GetIdx(), atom.GetAtomicNum()
         if (i in ring_atoms or i in skeleton.atoms or i in grouped or number in {1, 6, 9, 17, 35, 53}
                 or number == 7 and _azide_atom(atom) or number in {7, 8} and nitro_charge(atom)):
             continue
-        hetero += 1
+        hetero.add(i)
         if number in _HYDRIDE_ATOMS and _SENIOR[number] < best and not groups:
             return True
         if number == 7 and best > 0 and not groups and any(
                 n.GetAtomicNum() == 7 for n in atom.GetNeighbors()):
             return True
-    # P-44.1.2: a nitrogen ring is senior to every chain without a characteristic group.
-    return hetero >= 4 and best > 0 and not groups
+    if len(hetero) < 4 or not best or groups:
+        return False
+    # P-44.1.2: a chain with four heteroatoms is senior to a ring only by a senior atom.
+    left = {atom.GetIdx() for atom in mol.GetAtoms()} - set(ring_atoms)
+    while left:
+        run, stack = set(), [min(left)]
+        while stack:
+            i = stack.pop()
+            if i not in run:
+                run.add(i)
+                stack += [n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.GetIdx() in left]
+        left -= run
+        if len(run & hetero) > 3 and min(_SENIOR.get(mol.GetAtomWithIdx(i).GetAtomicNum(), best) for i in run & hetero) < best:
+            return True
+    return False
 
 
 def _ring_alkyne(mol, core):
@@ -840,10 +862,29 @@ def _worth(mol, components):
 
 
 def _chain_group_count(mol, groups):
-    """The number of principal groups that a chain could bear; every ring parent is compared itself (P-44.1.1)."""
-    return sum(not mol.GetAtomWithIdx(g.center).IsInRing() and not (
-        g.owner >= 0 and mol.GetAtomWithIdx(g.owner).IsInRing()) and not any(
-            n.IsInRing() for n in mol.GetAtomWithIdx(g.center).GetNeighbors()) for g in groups)
+    """The number of principal groups that one chain could bear; every ring parent is compared itself (P-44.1.1)."""
+    rings = frozenset(atom.GetIdx() for atom in mol.GetAtoms() if atom.IsInRing())
+    centers = set()
+    for g in groups:
+        center = mol.GetAtomWithIdx(g.center)
+        # A nitrogen atom between a ring and a chain may be a suffix of either.
+        linking = center.GetAtomicNum() != 6 and any(
+            n.GetAtomicNum() == 6 and not n.IsInRing() for n in center.GetNeighbors())
+        if not center.IsInRing() and (linking or suffix_site(mol, g, rings) is None):
+            centers.add(g.center)
+    if len(centers) < 2:
+        return len(centers)
+    left, most = {atom.GetIdx() for atom in mol.GetAtoms() if not atom.IsInRing()}, 0
+    while centers & left:
+        run, stack = set(), [min(centers & left)]
+        while stack:
+            i = stack.pop()
+            if i not in run:
+                run.add(i)
+                stack += [n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors() if n.GetIdx() in left]
+        left -= run
+        most = max(most, len(run & centers))
+    return most
 
 
 def _apart(winners):
@@ -885,7 +926,7 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False):
     winners = [row for row in counted if row[0] == first]
     count = -first[0]
     if groups and (not count or len(groups) - count >= count and len(groups) != count
-                  and (any(row[2].endswith('phane') for row in winners) or _chain_group_count(mol, groups) >= count
+                  and (any(row[2].endswith('phane') for row in winners) or _chain_group_count(mol, groups) > count
                        or _apart(winners))
                   and not ((has_shape(mol) or last_resort) and 2 * count == len(groups))):
         return ''

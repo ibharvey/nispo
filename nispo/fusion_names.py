@@ -1146,7 +1146,9 @@ def _fusion_name(numbers, edges, faces, whole):
                     names.setdefault(rank, set()).add(text)
         if not names:
             return ''
-        return min(names[min(names)], key=lambda text: (len(text), text))
+        text = min(names[min(names)], key=lambda text: (len(text), text))
+        # P-25.3.2.1.1: a carbocycle with fewer than six members has no name as parent component.
+        return '' if re.search(r'cyclo(?:prop|but|pent)a$', text) else text
     return ''
 
 
