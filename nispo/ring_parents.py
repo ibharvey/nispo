@@ -14,7 +14,7 @@ from itertools import product
 import re
 
 from .functional_inventory import CharacteristicGroup
-from .ring_frames import Frame, Skeleton, locant_key, ranked_name, suffix_site
+from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site
 from .shape_stereochemistry import has_shape
 from .ring_units import HETERO, RING_ION, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
@@ -91,7 +91,7 @@ def ring_system(mol, atoms, blocks, last_resort=False):
     if core is None:
         return None
     cores = tuple(core_graph(mol, block) for block in blocks)
-    units = tuple(ring_unit(mol, part) or last_resort and len(cores) == 1 and von_baeyer_unit(part) or None
+    units = tuple(ring_unit(mol, part) or last_resort and von_baeyer_unit(part) or None
                   for part in cores)
     if len(units) == 1 and (units[0] is None or units[0].kind == 'von-baeyer') and mol.GetNumHeavyAtoms() == len(atoms):
         units = (unnumbered_fused_unit(mol, core) or units[0],)
@@ -380,6 +380,12 @@ def nitro_charge(atom):
         return False
     around = sorted((n.GetAtomicNum(), n.GetFormalCharge(), n.GetDegree() == 1) for n in nitrogen.GetNeighbors())
     return len(around) == 3 and around[0][:2] == (6, 0) and around[1:] == [(8, -1, True), (8, 0, True)]
+
+
+def _oxido_atom(atom):
+    """The oxygen atom of an oxido group on carbon (P-72.6.2), an ordinary prefix of a ring."""
+    return (atom.GetAtomicNum() == 8 and atom.GetFormalCharge() == -1 and atom.GetDegree() == 1
+            and atom.GetNeighbors()[0].GetAtomicNum() == 6)
 
 
 def _azide_atom(atom):
@@ -1087,7 +1093,8 @@ def _ester_on_polycycle(mol, Chem):
     organyl = ''
     if mol.GetAtomWithIdx(root).IsInRing():
         organyl, _atoms = ring_branch_prefix(mol, Chem, root, link, None, last_resort=True)
-    organyl, gone = organyl or arm_text(mol, Chem, root, link), _side(mol, root, link)
+    organyl, gone = organyl or arm_text(mol, Chem, root, link) or branch_prefix(mol, Chem, root, link)[0], _side(
+        mol, root, link)
     if not organyl or ' ' in organyl or carbon in gone:
         return ''
     copy = Chem.RWMol(mol)
@@ -1152,12 +1159,15 @@ def unmarked_bonding_number(mol, root):
                for atoms, _ in ring_components(mol))
 
 
-def ring_parent_decision(mol, Chem, accept=in_scope):
+def ring_parent_decision(mol, Chem, accept=in_scope, *, last_resort=False):
     """The method record of `ring_parent_name`, or None."""
     if mol.NeedsUpdatePropertyCache() or not mol.GetRingInfo().NumRings():
         return None
     ionic = marked_ring_ions(mol)
-    name = ring_parent_name(ionic, Chem, None) if ionic is not None else ring_parent_name(mol, Chem, accept)
+    name = ring_parent_name(ionic, Chem, None) if ionic is not None else ring_parent_name(
+        mol, Chem, accept, last_resort=last_resort)
+    if not name and last_resort and ionic is None:
+        name = _ester_on_polycycle(mol, Chem)
     if not name:
         return None
     from .naming_methods import MethodDecision
@@ -1195,8 +1205,8 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort
     from .branch_rules import collect_subtree
 
     atoms = frozenset(collect_subtree(mol, root, blocked))
-    if blocked in atoms or any(mol.GetAtomWithIdx(i).GetFormalCharge() and not nitro_charge(mol.GetAtomWithIdx(i))
-                               for i in atoms):
+    if blocked in atoms or any(atom.GetFormalCharge() and not nitro_charge(atom) and not _oxido_atom(atom)
+                               for atom in map(mol.GetAtomWithIdx, atoms)):
         return '', frozenset()
     components = tuple(row for row in ring_components(mol) if row[0] <= atoms)
     if accept is not None and not _worth(mol, components):

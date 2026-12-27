@@ -157,3 +157,57 @@ def oxy_radical_decision(mol, Chem):
              ('radical-substituent-component', frozenset(group), bindings))
     return MethodDecision(name, 'additive', frozenset({ri}),
         frozenset(group) | oxygen_chain, RULE, bindings, component_roles=roles)
+
+
+def oxyl_component_decision(mol, Chem):
+    """The oxyl, peroxyl or aminoxyl radical whose organyl part another writer names.
+
+    P-71.3.4 method (1) also holds for a configured or charged organyl group (P-75.4)
+    and for a ring nitrogen atom, which `oxy_radical_decision` leaves out.
+    """
+    from .formatting import format_prefixes
+    from .prefix_presentation import preferred_prefix_presentation
+    from .senior_inorganic_esters import _arm as organyl_prefix
+
+    radicals = [a for a in iter_atoms(mol) if a.GetNumRadicalElectrons()]
+    if (len(radicals) != 1 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
+            or any(a.GetIsotope() for a in iter_atoms(mol))):
+        return None
+    radical = radicals[0]
+    if (radical.GetAtomicNum() != 8 or radical.GetNumRadicalElectrons() != 1 or radical.GetDegree() != 1
+            or radical.GetFormalCharge() or radical.GetTotalValence() != 1):
+        return None
+    host, root = radical, radical.GetNeighbors()[0]
+    peroxy = root.GetAtomicNum() == 8 and root.GetDegree() == 2 and not root.GetFormalCharge()
+    if peroxy:
+        host, root = root, next(n for n in root.GetNeighbors() if n.GetIdx() != radical.GetIdx())
+    if root.GetFormalCharge():
+        return None
+    if root.GetAtomicNum() == 7 and not root.IsInRing() and not peroxy and root.GetDegree() == 2 and any(
+            b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(root).GetAtomicNum() == 6 for b in root.GetBonds()):
+        text = organyl_prefix(mol, Chem, root.GetIdx(), host.GetIdx())
+        if not text.endswith('amino'):
+            return None
+        name = text + 'xyl'        # ylideneamino contracts with oxyl as amino does
+    elif root.GetAtomicNum() == 7 and not root.IsInRing() and not peroxy:
+        if root.GetTotalValence() != 3 or any(b.GetBondTypeAsDouble() != 1 for b in root.GetBonds()):
+            return None
+        arms = [organyl_prefix(mol, Chem, n.GetIdx(), root.GetIdx())
+                for n in root.GetNeighbors() if n.GetIdx() != host.GetIdx()]
+        if not all(arms):
+            return None
+        name = format_prefixes([('N', text) for text in arms], omit_locants=True, hierarchical_enclosures=True,
+                               separate_unlocanted=True) + 'aminoxyl'
+    elif root.GetAtomicNum() == 6 or root.GetAtomicNum() == 7 and root.IsInRing():
+        text = organyl_prefix(mol, Chem, root.GetIdx(), host.GetIdx())
+        if not text:
+            return None
+        if peroxy or root.GetAtomicNum() == 7:
+            name = (text if text.isalpha() else enclose_name_unit(text)) + ('peroxyl' if peroxy else 'oxyl')
+        else:
+            name = alkyl_to_alkoxy(text) + 'l'
+    else:
+        return None
+    atoms = frozenset(a.GetIdx() for a in iter_atoms(mol) if a.GetAtomicNum() > 1)
+    return MethodDecision(preferred_prefix_presentation(name), 'additive', frozenset({radical.GetIdx()}),
+                          atoms, 'P-71.3.4(1)/P-75.4')

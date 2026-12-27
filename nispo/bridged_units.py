@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
+from functools import lru_cache
 from itertools import product
 import re
 
@@ -47,7 +48,13 @@ def _chains(atoms, edges):
 
 
 def _removals(core):
+    return _removal_rows(core.atoms, tuple(core.numbers.items()), tuple(core.bonding.items()), core.edges)
+
+
+@lru_cache(maxsize=512)
+def _removal_rows(atoms, numbers, bonding, edges):
     """Bridge sets whose removal leaves fused systems with the most rings, or None if one has no name."""
+    core = CoreGraph(atoms, dict(numbers), dict(bonding), edges)
     everything = frozenset(core.atoms)
     # A chain costs one ring, an atom with three or four ring bonds two or three.
     levels = [{frozenset()}]

@@ -1282,6 +1282,30 @@ def _configured_ring_acyl(mol, root, blocked):
     return text, frozenset(collect_subtree(mol, root, blocked)) if text else frozenset()
 
 
+_PART_BRANCHES = {}   # bounded: a glycoside chain asks for the same inner branch once for each outer one
+
+
+def _part_branch(part, Chem, root, blocked, general):
+    """The branch text of a detached part; equal parts of one structure are written once."""
+    from .output_typography import inside_naming
+    from .ring_frames import LOCATED
+
+    def write():
+        text, owned = mapped_branch(part, Chem, root, blocked)
+        return (text, owned) if text or not general else mapped_general_branch(part, Chem, root, blocked)
+
+    if LOCATED.get() is not None:
+        return write()
+    key = part.ToBinary(), root, blocked, general, inside_naming()
+    if key not in _PART_BRANCHES:
+        row = write()
+        if len(_PART_BRANCHES) >= 1024:
+            _PART_BRANCHES.clear()
+        _PART_BRANCHES[key] = row
+        return row
+    return _PART_BRANCHES[key]
+
+
 def _isolated_configured_branch(mol, Chem, root, blocked, *, general=False):
     """A configured ring branch beside a parent whose groups the writers do not read.
 
@@ -1325,9 +1349,7 @@ def _isolated_configured_branch(mol, Chem, root, blocked, *, general=False):
         if part is None:
             continue
         place = {a.GetIntProp(_ORIGIN): a.GetIdx() for a in part.GetAtoms()}
-        text, owned = mapped_branch(part, Chem, place[root], place[blocked])
-        if not text and general:
-            text, owned = mapped_general_branch(part, Chem, place[root], place[blocked])
+        text, owned = _part_branch(part, Chem, place[root], place[blocked], general)
         if text and owned == frozenset(place[i] for i in atoms) and _general_branch_stereo_is_cited(
                 mol, Chem, atoms, text):
             return text, atoms
