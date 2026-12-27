@@ -292,7 +292,9 @@ def _settled(name):
 
 def anion_parent_name(mol, Chem, name):
     """P-74.0 and P-72.6: the name on the senior anion when ``name`` lacks it or misspells its groups, or ''."""
+    from .branch_rules import collect_subtree
     from .class_followups import _matches
+    from .phane_ring_ions import cationic_phane_arm
     from .prefix_presentation import normalize_enclosing_marks
     from .senior_inorganic_esters import _arm
 
@@ -301,7 +303,8 @@ def anion_parent_name(mol, Chem, name):
     chain = _AMIDINIUM_METHYL.search(name) is not None and bool(_matches(mol, _AMIDINIUM))
     junior = _JUNIOR_END.search(name) is not None and bool(
         _matches(mol, '[#6]C(=O)[OX1-]') or _matches(mol, '[#6]S(=O)[OX1-]'))     # P-41: those acids are senior
-    if _settled(name) and not chain and not junior and not re.search('phosphonato(?!oxy)', name):
+    if _settled(name) and not chain and not junior and not re.search('phosphonato(?!oxy)', name) and (
+            'iumyl' not in name or 'phan-' in name or mol.GetRingInfo().NumRings() < 4):
         return ''
     if (mol.GetNumHeavyAtoms() > 160 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
             or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())):
@@ -312,7 +315,15 @@ def anion_parent_name(mol, Chem, name):
     if found is None:
         return ''
     cations, chains = found
-    cuts = [(host, root, _arm(mol, Chem, root, host)) for host, root in cations]
+    phane = cationic_phane_arm(mol, Chem, seniors[0].atoms[1])
+    if phane is None and _settled(name) and not chain and not junior and 'phosphonato' not in name:
+        return ''
+    if phane and phane[0] not in {i for row in seniors for i in row.atoms[1:]} and not chains:
+        within = set(collect_subtree(mol, phane[1], phane[0]))      # P-52.2.5.3: one phane with its centres
+        cations = [phane[:2]] + [cut for cut in cations if cut[0] not in within and phane[1] not in collect_subtree(
+            mol, cut[1], cut[0])]
+    cuts = [(host, root, phane[2] if phane and (host, root) == phane[:2] else _arm(mol, Chem, root, host))
+            for host, root in cations]
     if not all(text for *_bond, text in cuts) or any(_DOUBTFUL.search(text) for *_bond, text in cuts):
         return ''
     others = [(row.atoms[0], row.atoms[1], row.word) for row in rows if row not in seniors]

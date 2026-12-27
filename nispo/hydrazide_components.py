@@ -9,6 +9,7 @@ rendering. Mono-site and grouped-site candidates are provided; global method
 and seniority decisions remain with the caller.
 """
 
+import re
 from dataclasses import dataclass, replace
 
 
@@ -393,6 +394,9 @@ def _replace_acid_ending(name):
                            ("sulfinic acid", "sulfinohydrazide")):
         if name.endswith(ending):
             return name[:-len(ending)] + suffix
+    chain = re.fullmatch(r"(.+n)-(\d+)-oic acid", name)
+    if chain:                                    # P-16.7.1: no elision before a consonant
+        return f"{chain[1]}e-{chain[2]}-hydrazide"
     if name.endswith("oic acid"):
         return name[:-len("oic acid")] + "ehydrazide"
     if name.endswith("carboxylic acid"):

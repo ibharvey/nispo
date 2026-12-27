@@ -509,7 +509,7 @@ def _carbon_word(mol, Chem, inner, outer, before, after):
             size = int(best[outer]) + 1
             unit, best = flipped, {i: str(size - int(loc)) for i, loc in best.items() if str(loc).isdigit()}
     pair = f'{best[inner]},{best[outer]}'
-    unit = re.sub(r"[\d,a-z']+(?=-(?:diyl|phenylene)$)", pair, unit)
+    unit = re.sub(r"[\d,a-z']+(?=(?:\([\d,a-z'H]+\))?-(?:diyl|phenylene)$)", pair, unit)
     return unit if record is None else record.write(mol, unit, best, members)
 
 
@@ -563,7 +563,8 @@ def _central(mol, Chem, cuts, scope):
         if len(cuts) == 3 and atom.GetAtomicNum() == 7 and atom.GetDegree() == 3:
             return 'nitrilo'
         return _hetero_word(mol, Chem, [inside[0]], *[o for o, _i in cuts]) if len(cuts) == 2 else ''
-    if any(mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in inside):
+    if any(a.GetAtomicNum() != 6 and not (a.GetAtomicNum() == 7 and a.IsInRing() and a.GetTotalValence() == 3)
+           for a in map(mol.GetAtomWithIdx, inside)):
         return ''
     if len(cuts) == 2 and inside[0] == inside[1] and mol.GetAtomWithIdx(inside[0]).GetDegree() == 3 and _oxo(
             mol, mol.GetAtomWithIdx(inside[0])):
@@ -793,13 +794,35 @@ def joining_unit(mol, Chem, cuts):
     if len({inner for _o, inner in cuts}) == 1 and mol.GetAtomWithIdx(cuts[0][1]).GetAtomicNum() in {14, 32, 50, 82}:
         from .heteroatom_multiplicative import centre_word
         return centre_word(mol, Chem, cuts)
-    systems = _ring_systems(mol)
-    name = _linker_name(mol, Chem, cuts, scope, _paired(mol, Chem, scope, systems), True)
+    name = _configured_joining_unit(mol, Chem, cuts, scope)
+    if not name:
+        systems = _ring_systems(mol)
+        name = _linker_name(mol, Chem, cuts, scope, _paired(mol, Chem, scope, systems), True)
     # In front of the class name the substituted centre needs no marks: 2-methylpropane-1,3-diylbis(oxy...).
     end = _enclosed_end(name, 0) if name[:1] in {'(', '[', '{'} else 0
     if end and name[1:end - 1][-1:] == 'l' and re.search(r'-\d+(?:,\d+)+-[a-z]+yl$', name[1:end - 1]):
         name = name[1:end - 1] + name[end:]
     return name
+
+
+def _configured_joining_unit(mol, Chem, cuts, scope):
+    """The unit with the labels of its segments added to flat ones, numbered for their places (P-15.3.1.2.2.4), or ''."""
+    if _LINKER.get() is not None or not any(int(mol.GetAtomWithIdx(i).GetChiralTag()) for i in scope):
+        return ''
+    labels = Labels.of(mol, Chem)
+    if labels is None:
+        return ''
+    record = Linker({i: d for i, d in labels[0].items() if i in scope},
+                    {pair: d for pair, d in labels[1].items() if pair <= scope})
+    flat = Chem.Mol(mol)
+    Chem.RemoveStereochemistry(flat)
+    systems = _ring_systems(flat)
+    token = _LINKER.set(record)
+    try:
+        name = _linker_name(flat, Chem, cuts, scope, _paired(flat, Chem, scope, systems), True)
+    finally:
+        _LINKER.reset(token)
+    return name if record.complete() else ''
 
 
 def _acyl_core(mol, Chem, atoms, before, after):

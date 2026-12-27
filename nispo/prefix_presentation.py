@@ -50,7 +50,7 @@ _BIPHENYL = re.compile(
 )
 _PLAIN_BIPHENYL_LIGAND = re.compile(r"\(([2-6]-phenylphenyl)\)(?=amino\b)")
 _PHENYLALKYL = re.compile(r"(?<![\w,'])(?:2-\(phenyl\)ethyl|3-\(phenyl\)propyl)\b")
-_FIXED_HYDROGEN = re.compile(r"[0-9]+'*[a-z]?(?:,[0-9]+'*[a-z]?)*H")
+_FIXED_HYDROGEN = re.compile(r"[0-9]+'*[a-z]?H?(?:,[0-9]+'*[a-z]?H?)*(?<=H)")
 _FUSION_SIDE = r"(?:[a-z]{1,4}'*|[a-z][1-9][0-9]*)"
 _PERIPHERAL_FUSION = re.compile(r"[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*(?::[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*)*")
 # P-25.3.4.1.1: a second-order descriptor with fusion locants, as in [6a',1':5,6].

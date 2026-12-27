@@ -283,6 +283,7 @@ class Namer:
         from .mapped_ring_parents import ring_systems
         self.systems = ring_systems(mol)
         self.depth = 0
+        self.ammonium = {}            # _ammonium_prefix of each part
         self.centres = classify(mol)
         self._ring_lambda_cations()
         self._check_groups()
@@ -1966,7 +1967,10 @@ class Namer:
                 and centre.ium and not centre.yl and inside == {start} and order < 3):
             if any(self._acyl_carbon(n) for n in self.neighbours[start] if n != parent):
                 raise Declined
-            text = self._ammonium_prefix(scope, start, order)
+            key = frozenset(scope), start, order       # every numbering of the parent asks for it again
+            if key not in self.ammonium:
+                self.ammonium[key] = self._ammonium_prefix(scope, start, order)
+            text = self.ammonium[key]
             if text:
                 return text
         if any(self.centres[i].ide and self.z(i) == 8 and centre is not None and centre.ium

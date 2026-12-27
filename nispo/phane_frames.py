@@ -16,7 +16,7 @@ from .constants import MULT
 from .number_terms import basic_number_term
 from .phane_fused_units import enough_free_units
 from .ring_frames import Frame, Skeleton, hydrogen_states, locant_key
-from .ring_units import CoreGraph, HETERO, ORDER, core_graph, keeps_ring_pi, nonstandard, ring_unit
+from .ring_units import RING_ONIUM, CoreGraph, HETERO, ORDER, core_graph, keeps_ring_pi, nonstandard, ring_unit
 from .spiro_frames import _monocyclic, component_text
 
 _MAX_FRAMES = 6000
@@ -142,7 +142,8 @@ def _phane(mol, near, groups, cyclic, rings):
         if number != 6 and number not in HETERO:
             return None
         atoms.add(node)
-        numbers[node], bonding[node] = number, atom.GetTotalValence()
+        # P-73.4: 'ium' is added to the phane with the neutral atom in its chain.
+        numbers[node], bonding[node] = number, atom.GetTotalValence() - atom.HasProp(RING_ONIUM)
     for node, row in near.items():
         for other, i in row.items():
             j = near[other][node]

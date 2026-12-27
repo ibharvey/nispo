@@ -5,7 +5,7 @@ suffix 'ium' for an added hydron, or 'ylium' on the hydride of the next bonding 
 """
 from __future__ import annotations
 
-from .prefix_only_groups import nitro_charge
+from .prefix_only_groups import azide_atom, nitro_charge
 from .ring_units import HETERO, RING_ION, RING_ONIUM
 
 
@@ -14,7 +14,7 @@ def _cationic_rings(mol):
     info, marks = mol.GetRingInfo(), {}
     for atom in mol.GetAtoms():
         charge = atom.GetFormalCharge()
-        if not charge or nitro_charge(atom):
+        if not charge or nitro_charge(atom) or azide_atom(atom):
             continue
         number = atom.GetAtomicNum()
         if charge != 1 or number not in HETERO or not info.NumAtomRings(atom.GetIdx()) or atom.GetNumRadicalElectrons():
@@ -83,3 +83,49 @@ def _forms(mol, marks):
                         and other.GetDegree() + other.GetTotalNumHs() == 3 and len(forms) < 8):
                     forms += [{**{j: m for j, m in form.items() if j != i}, k: mark} for form in forms if k not in form]
     return forms
+
+
+def with_chain_marks(mol, Chem, root, blocked):
+    """The molecule with marks on the cationic ring and chain atoms of a branch that a phane could state.
+
+    P-73.6 and P-73.4: ...-6-aza-...phan-6-ium-1-yl, where the chain passes through NH2(+) or NR2(+).
+    """
+    from .branch_rules import collect_subtree
+    from .ring_onium_names import with_onium_marks
+
+    atoms = frozenset(collect_subtree(mol, root, blocked))
+    chain = [i for i in atoms if _chain_onium(mol.GetAtomWithIdx(i))]
+    marked = with_onium_marks(mol, Chem, atoms) if any(
+        mol.GetAtomWithIdx(i).GetFormalCharge() > 0 and mol.GetAtomWithIdx(i).IsInRing() for i in atoms) else None
+    if not chain:
+        return marked or mol
+    copy = marked or Chem.Mol(mol)
+    for i in chain:
+        copy.GetAtomWithIdx(i).SetBoolProp(RING_ONIUM, True)
+    return copy
+
+
+def cationic_phane_arm(mol, Chem, start):
+    """(host, ring atom, prefix) of the unbranched phane with a cationic centre in an arm seen from ``start``, or None."""
+    from .ring_parents import linear_phane_prefix
+
+    if mol.GetRingInfo().NumRings() < 4:
+        return None
+    for atom in mol.GetAtoms():
+        if atom.GetFormalCharge() <= 0 or nitro_charge(atom) or azide_atom(atom) or atom.GetIdx() == start:
+            continue
+        path = Chem.GetShortestPath(mol, start, atom.GetIdx())
+        for host, root in zip(path, path[1:]):
+            if mol.GetAtomWithIdx(root).IsInRing() and not mol.GetBondBetweenAtoms(host, root).IsInRing():
+                text = linear_phane_prefix(mol, Chem, root, host)[0]
+                if '-ium' in text:
+                    return host, root, text
+                break
+    return None
+
+
+def _chain_onium(atom):
+    """N, P or As with four single bonds, two or more of them to skeletal atoms."""
+    return (atom.GetFormalCharge() == 1 and atom.GetAtomicNum() in (7, 15, 33) and not atom.IsInRing()
+            and atom.GetTotalValence() == 4 and atom.GetTotalDegree() == 4 and atom.GetDegree() > 1
+            and not atom.GetNumRadicalElectrons() and not atom.GetIsotope())

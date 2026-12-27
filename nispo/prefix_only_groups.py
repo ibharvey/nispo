@@ -31,6 +31,20 @@ def nitro_charge(atom):
     return len(around) == 3 and around[0][:2] == (6, 0) and around[1:] == [(8, -1, True), (8, 0, True)]
 
 
+def azide_atom(atom):
+    """An atom of an azido group on carbon, which is always a prefix (P-61.7)."""
+    if atom.GetAtomicNum() != 7 or atom.IsInRing():
+        return False
+    row = [atom, *atom.GetNeighbors()]
+    centre = next((a for a in row if a.GetAtomicNum() == 7 and a.GetFormalCharge() == 1 and a.GetDegree() == 2), None)
+    if centre is None:
+        return False
+    outer = next((n for n in centre.GetNeighbors() if n.GetFormalCharge() == -1 and n.GetDegree() == 1), None)
+    inner = next((n for n in centre.GetNeighbors() if not n.GetFormalCharge() and n.GetDegree() == 2), None)
+    return (outer is not None and inner is not None and outer.GetAtomicNum() == inner.GetAtomicNum() == 7
+            and all(n.GetAtomicNum() == 6 for n in inner.GetNeighbors() if n.GetIdx() != centre.GetIdx()))
+
+
 def prefix_only_atoms(mol):
     """Atoms of such groups, the carbon atoms that carry them left out."""
     found = set()

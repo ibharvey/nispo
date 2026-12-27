@@ -260,12 +260,20 @@ def _ion_arm(mol, Chem, root, link):
     from .branch_rules import branch_prefix, collect_subtree
     from .class_followups import _free_markers, _matches
     from .component_mapping import _general_branch_stereo_is_cited
+    from .phane_ring_ions import cationic_phane_arm
     from .senior_class_repairs import _same_labels, _swap
     from .senior_inorganic_esters import _arm
 
     branch, words = set(collect_subtree(mol, root, link)), {}
     ions = [row[0] for row in _matches(mol, '[NX4H3+][#6]') if row[0] in branch]
-    oniums = _onium_arms(mol, Chem, root, link, branch) if link not in branch else None
+    phane = cationic_phane_arm(mol, Chem, link) if link not in branch else None
+    if phane and phane[1] in branch:        # P-52.2.5.3: one phane, with its centres as 'ium'
+        if phane[1] == root:
+            return phane[2]
+        oniums = {phane[1]: (set(collect_subtree(mol, phane[1], phane[0])) - {phane[1]}, phane[2])}
+        ions = [i for i in ions if i not in oniums[phane[1]][0]]
+    else:
+        oniums = _onium_arms(mol, Chem, root, link, branch) if link not in branch else None
     texts = [*(['azaniumyl'] if ions else []), *dict.fromkeys(text for _gone, text in (oniums or {}).values())]
     free = _free_markers(mol)
     acids = [row for row in _matches(mol, '[#6][CX3](=[OX1])[OX1-]') if row[1] in branch]
@@ -283,6 +291,8 @@ def _ion_arm(mol, Chem, root, link):
         atom.SetNumExplicitHs(0)
         atom.SetNoImplicit(False)
         if i != link:
+            atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+            atom.SetIsAromatic(False)
             number, word = marks['azaniumyl' if i in ions else oniums[i][1]]
             atom.SetAtomicNum(number)
             words[word] = ('azaniumyl' if i in ions else oniums[i][1], 1)
@@ -358,8 +368,13 @@ def anionic_phosphate_name(mol, Chem, name):
     """
     from .acid_class_seniority import _nitro_charges
     from .class_followups import _name
+    from .phane_ring_ions import cationic_phane_arm
 
-    if name.endswith(tuple(_ESTER_WORD.values())) and 'phosph' not in name.rpartition(' ')[0] or not _supported(mol, Chem):
+    if not _supported(mol, Chem):
+        return ''
+    if name.endswith(tuple(_ESTER_WORD.values())) and 'phosph' not in name.rpartition(' ')[0] and (
+            'phan' in name or not any(cationic_phane_arm(mol, Chem, a.GetIdx()) for a in mol.GetAtoms()
+                                      if a.GetAtomicNum() == 15)):
         return ''
     if not any(a.GetAtomicNum() == 15 for a in mol.GetAtoms()):
         return ''

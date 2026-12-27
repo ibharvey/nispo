@@ -335,10 +335,16 @@ def _multivalent_prefix(mol, Chem, cuts):
     unit = with_original_descriptors(mol, unit, Chem)
     if unit is None:
         return ''
-    name, count = _engine_name(unit), len(cuts)
+    return multivalent_text(_engine_name(unit), len(cuts))
+
+
+def multivalent_text(name, count):
+    """The group with ``count`` free valences read from the name of a polysulfonic acid, or ''."""
     ending = MULT.get(count, '') + 'sulfonic acid'
     locant = r"\d+(?:\^\d+)?[a-z]?['\u2032]*"
-    match = re.search(rf"(?:-({locant}(?:,{locant})*)-|-?)" + ending + '$', name)
+    # P-31.1.4.3.4: added hydrogen follows the locants of the free valences, purine-1,9(6H)-diyl.
+    added = rf"\({locant}H(?:,{locant}H)*\)"
+    match = re.search(rf"(?:-({locant}(?:,{locant})*)({added})?-|-?)" + ending + '$', name)
     if match is None or _SULFONIC_PREFIX.search(name[:match.start()]):
         return ''
     stem, locants = name[:match.start()], match.group(1) or ''
@@ -350,7 +356,7 @@ def _multivalent_prefix(mol, Chem, cuts):
     if stem.endswith('benzene') and count == 2:
         head = stem[:-len('benzene')]
         return head + ('-' if head else '') + locants + '-phenylene'
-    return f'{stem}-{locants}-{MULT[count]}yl'
+    return f'{stem}-{locants}{match.group(2) or ""}-{MULT[count]}yl'
 
 
 def _multiplied_name(mol, Chem, sites):
