@@ -42,7 +42,7 @@ _DOUBTFUL = re.compile(
     r"|oxido(?:carbonyl|sulf[io]nyl)|\(oxido\)\(oxo\)")
 _AMIDINIUM_METHYL = re.compile(r'amino\([a-zN0-9-]*(?:azan|amin)iumylidene\)methyl[)\]}](?!amino|sulfanyl|oxy)')
 _CARBOXY, _SULFO, _PHOSPHONO = (re.compile(word + r'(?!l|n)') for word in ('carboxy', 'sulfo', 'phosphono'))
-_LETTERS = {35: 'b', 53: 'i', 17: 'c', 9: 'f'}
+_LETTERS = {35: 'b', 53: 'i', 17: 'c', 9: 'f', 14: 's'}
 
 
 class _Anion:
@@ -224,6 +224,8 @@ def _related(mol, Chem, cuts, chains, seniors, neutral):
 
     texts = list(dict.fromkeys(text for _host, _root, text in cuts))
     free = _free_markers(mol)
+    if all(a.GetAtomicNum() != 14 for a in mol.GetAtoms()):
+        free.append((14, 'silyl'))              # for prefixes from the end of the alphabet
     if len(texts) > len(free):
         return ''
     # =NH2(+) of a chain is written as =S, or as =Se beside another sulfur atom: both are plain prefixes.

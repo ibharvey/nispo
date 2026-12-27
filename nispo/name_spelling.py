@@ -113,6 +113,9 @@ def _carbamate_locants(name):
                                         separate_unlocanted=True) + "carbamate"
 
 
+_ONE_CARBON_SUFFIXES = re.compile(r"methane-1(?:,1)+-(?=(?:di|tri|tetr|bis\(|tris\(|tetrakis\()(?!yl)[^ ]*(?:ol|ine|\)|ic acid)$)")
+
+
 def systematic_component_spelling(name: str) -> str:
     if "-pregn" in name or "-androst" in name or "-estr" in name or "-cholest" in name:
         # P-16.2.4.1: no hyphen stands between a prefix and the letters of its parent.
@@ -134,6 +137,8 @@ def systematic_component_spelling(name: str) -> str:
         if word and head and " " not in head:
             from .acyl_chain_prefixes import one_carbon_spelling
             name = one_carbon_spelling(head + "methylene").removesuffix("methylene") + word + rest
+    if name.startswith("methane-1,1"):
+        name = _ONE_CARBON_SUFFIXES.sub("methane", name)     # P-14.3.4.2 (a): methanediamine, methanetriperoxol
     if "ylidene)amino" in name:
         fixed = _SIMPLE_YLIDENE.sub(r"\1", name)
         if fixed != name:

@@ -99,9 +99,9 @@ def central_diester_name(mol, Chem, name):
         ends = [_ends(mol, row, far, other) for row, other in ((first, second), (second, first))]
         if not all(ends):
             return ''
-        link = _central(mol, Chem, [end[1] for end in ends])
         arms = [preferred_prefix_presentation(_arm(mol, Chem, *end[0])) for end in ends]
-        if not link or not all(arms):
+        link = _central(mol, Chem, [end[1] for end in ends], arms[0] == arms[1]) if all(arms) else ''
+        if not link:
             return ''
         arms.sort(key=prefix_alphabetization_key)
         lead = ' '.join(arms) if arms[0] != arms[1] else (
@@ -126,12 +126,12 @@ def _ends(mol, row, far, other):
     return outer, (*inner[0], row[2])
 
 
-def _central(mol, Chem, ends):
+def _central(mol, Chem, ends, equal_arms=False):
     """The bivalent prefix of the central group where its two places are equal, or ''."""
     from .class_followups import _side
     from .modified_acid_prefixes import _named
     from .polyester_names import EsterSite
-    from .polyol_ester_words import _multivalent_text, _organyl_acid
+    from .polyol_ester_words import _multivalent_text, _organyl_acid, with_lost_centres
 
     unit = _organyl_acid(mol, Chem, [EsterSite(centre, oxygen, root) for root, oxygen, centre in ends])
     if unit is None or ends[1][2] not in _side(mol, ends[0][0], ends[0][1]):
@@ -141,10 +141,15 @@ def _central(mol, Chem, ends):
              and sum(n.GetAtomicNum() == 8 for n in a.GetNeighbors()) == 3]
     if len(acids) != 2 or ranks[acids[0]] != ranks[acids[1]]:
         return ''
-    if any(int(a.GetChiralTag()) for a in unit.GetAtoms()) and any(
-            row[1] in 'rs' for row in Chem.FindMolChiralCenters(unit, useLegacyImplementation=False)):
-        return ''
-    return _multivalent_text(_named(Chem.MolToSmiles(unit)), 2)[0]
+    if any(int(a.GetChiralTag()) for a in unit.GetAtoms()):
+        # In a meso unit the two places are mirror images: a name without locants would not tell the arms apart.
+        ranks = Chem.CanonicalRankAtoms(unit, breakTies=False, includeChirality=True)
+        if ranks[acids[0]] != ranks[acids[1]] and not equal_arms:
+            return ''
+    name = _named(Chem.MolToSmiles(unit))
+    prefix, locants = _multivalent_text(name, 2)
+    # P-91.3, P-93.1.1: a centre that only the unlike arms make has its descriptor in the central group.
+    return with_lost_centres(mol, Chem, unit, name, prefix, [end[0] for end in ends], locants) if prefix else ''
 
 
 def phane_arm_name(mol, Chem, name):

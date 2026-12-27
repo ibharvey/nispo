@@ -901,8 +901,10 @@ class NamingEngine:
                 from .senior_ion_parents import anionic_diester_name, senior_phosphate_name
                 from .ring_cation_parents import cationic_ring_name
                 from .ring_onium_names import onium_ring_name
+                from .polycarbonate_esters import polycarbonate_name
                 from .zwitterion_chains import zwitterion_chain_name
                 name = (onium_ring_name(recovery_graph, self._Chem, name)
+                        or polycarbonate_name(recovery_graph, self._Chem, name)
                         or zwitterion_chain_name(recovery_graph, self._Chem)
                         or senior_ester_name(recovery_graph, self._Chem, name)
                         or senior_phosphate_name(recovery_graph, self._Chem, name)
@@ -1214,6 +1216,7 @@ class NamingEngine:
         from .parent_class_repairs import senior_parent_name
         from .spiro_component_spelling import spiro_component_name
         from .polyol_ester_words import senior_polyester_name
+        from .polycarbonate_esters import polycarbonate_name
         from .senior_inorganic_esters import senior_ester_name
         from .amidinium_parents import amidinium_name
         from .ring_cation_parents import cationic_ring_name
@@ -1227,6 +1230,7 @@ class NamingEngine:
         from .small_carbon_classes import small_carbon_name
         repaired = (small_carbon_name(mol, self._Chem, name)
                     or central_diester_name(mol, self._Chem, name)
+                    or polycarbonate_name(mol, self._Chem, name)
                     or senior_ester_name(mol, self._Chem, name)
                     or anionic_phosphate_name(mol, self._Chem, name)
                     or senior_phosphate_name(mol, self._Chem, name)

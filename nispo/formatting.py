@@ -476,14 +476,21 @@ def prefix_alphabetization_key(name: str) -> tuple:
     text = _STEREO_DESCRIPTORS.sub("", text)
     text = re.sub(r"\((?:\d+-)?\d+[A-Z][a-z]?\d*\)-?", "", text)
     text = re.sub(r"(?:lambda|delta)\d+", "", text)
+    # P-14.5.3: the letters of a fusion descriptor are italic, naphtho[1,2-f] before naphtho[1,2-g].
+    fusion = "".join(re.findall("[a-z]", " ".join(_FUSION_DESCRIPTOR.findall(text)))) if "[" in text else ""
+    if fusion:
+        text = _FUSION_DESCRIPTOR.sub(lambda m: re.sub("[a-z]", "", m[0]), text)
     # Indicated hydrogen in e.g. 1H-1,2,3-triazol is italic (P-16.6.3).
     # It is not part of the Roman-letter comparison in P-14.5.3, even when
     # another numeric ring locant follows the hyphen. Keep the H and its
     # locant available for the later tie-breaking stages.
     italic = tuple(value.lower() for value in re.findall(
         r"(?<=\d)H(?=-)|(?<![a-z])(?:tert|sec|t|as|s)(?=-)", text))
-    text = re.sub(r"(?<=\d)H(?=-)", "", text)
-    text = re.sub(r"(?<![A-Za-z])(?:[CHNOSP][0-9'′^]*,)*[CHNOSP](?:[0-9'′^]*)-(?=[([{a-z])", "", text)
+    italic += tuple(fusion)
+    text = re.sub(r"(?<=\d)([a-z]{0,2}['′]*)H(?=[-,])", r"\1", text)
+    # P-14.5.2: a compound prefix begins with a letter of its name, not with a locant such as N or N,3.
+    text = _ELEMENT_LOCANTS.sub(
+        lambda m: "".join(loc + "-" for loc in m[0][:-1].split(",") if loc[0].isdigit()), text)
     text = re.sub(r"(?<![a-z])(?:tert|sec|t|as|s)-", "", text)
     # The letter of a fusion locant such as 8a is no letter of the name.
     letters = re.sub(r"[^a-zA-Z]", "", re.sub(r"(?<=\d)[a-z]{1,2}(?=[-,'′)])", "", text)).lower()
@@ -493,6 +500,10 @@ def prefix_alphabetization_key(name: str) -> tuple:
     return letters, italic, locants, "~" + order if re.match(r"[(\[{]+[a-z]", name) else order
 
 
+_ELEMENT_LOCANTS = re.compile(
+    r"(?<![A-Za-z0-9'′^,])(?=[^-]*[CHNOSP])(?:(?:[CHNOSP][0-9'′^]*|\d+[a-z]?['′]*),)*"
+    r"(?:[CHNOSP][0-9'′^]*|\d+[a-z]?['′]*)-(?=[(\[{a-z])")
+_FUSION_DESCRIPTOR = re.compile(r"(?<=[ao])\[(?:[a-z]{1,4}(?![a-z])|[\d'′,:;-])+\](?=[a-z\[])")
 _STEREO_DESCRIPTORS = re.compile(
     r"\((?:(?:\d+(?:\^\d+)?['′]*[a-z]?['′]*)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))"
     r"(?:,(?:\d+(?:\^\d+)?['′]*[a-z]?['′]*)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))*\)-?")
@@ -1016,6 +1027,11 @@ OXO_COMPOUND_PREFIXES = frozenset({
 })
 
 
+# P-16.5.1.1: the prefix of an acid group with the chalcogen or nitrogen atom that bears it.
+_OXOACID_COMPOUND = re.compile(
+    r'(?:(?:sulf|selen|tellur)(?:on|in)(?:o|ato)|sulfo|(?:phosph|ars|stib)on(?:o|ato)|borono|nitroso)'
+    r'(?:oxy|peroxy|amino|imino|sulfanyl|selanyl|tellanyl)$|nitro(?:sulf|sel|tell)anyl$')
+
 # P-16.5.1.1: a ligand on one of these units makes a compound prefix.
 _LIGATED_HETERO_UNIT = re.compile(
     r"(?!(?:di|tri|tetra)?(?:silyl|germyl|stannyl|plumbyl|boranyl|phosphanyl|arsanyl|stibanyl)$)"
@@ -1045,6 +1061,9 @@ def _is_composite_substituent_name(name: str) -> bool:
         return True
     if name in OXO_COMPOUND_PREFIXES:
         # P-16.5.1.1: a prefix built on oxy is a compound prefix.
+        return True
+    if _OXOACID_COMPOUND.match(name):
+        # P-65.3.2.3, P-67.1.4.4.2: (selenonooxy), (nitrosoamino), (phosphonatosulfanyl).
         return True
     if _MODIFIED_ACID_PREFIX.search(name) or _SUBSTITUTED_HYDRIDE.search(name):
         # P-29.1.2/P-16.5.1.1: (ethylsilyl), (diphenylphosphanyl) and the like.
@@ -1182,8 +1201,13 @@ def _multiplied_prefix_needs_parentheses(name: str) -> bool:
         return True
     # P-63.1.5: repeated –SH groups are bis(sulfanyl), whereas disulfanyl
     # denotes an S–S group. Preserve that distinction for the chalcogen series.
-    if name in {'sulfanyl','selanyl','tellanyl','sulfanylidene','selanylidene','tellanylidene'}:
+    # P-16.3.6 (a) extends it to the hydrides of P, As, Sb, Bi and B.
+    if name in {'sulfanyl','selanyl','tellanyl','sulfanylidene','selanylidene','tellanylidene',
+                'phosphanyl','arsanyl','stibanyl','bismuthanyl','boranyl',
+                'phosphanylidene','arsanylidene','stibanylidene'}:
         return True
+    if name == 'hydroperoxy':
+        return True     # P-63.4.1, P-29.1.2: a concatenated prefix, bis(hydroperoxy)
     # The internal di- belongs to a complete disulfanyl substituent. An
     # additional di- can otherwise be read as substitution on the S-S unit.
     if name.endswith('disulfanyl') and name!='disulfanyl':

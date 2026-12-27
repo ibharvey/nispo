@@ -233,7 +233,9 @@ def poly_anhydride_decision(mol, Chem):
     end_names = [_acid_group(row[0].name) for row in end_rows]
     if any(not name for name in end_names) or not central_group:
         return None
-    end_prefix = "di" + end_names[0] if end_names[0] == end_names[1] else end_names[0]
+    from .anhydride_names import multiplied_acid
+
+    end_prefix = multiplied_acid(end_names[0], 2) if end_names[0] == end_names[1] else end_names[0]
     ordered_names = [end_prefix, central_group]
     if end_names[0] != end_names[1]:
         ordered_names.append(end_names[1])

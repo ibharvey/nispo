@@ -229,6 +229,8 @@ def _oxygen_prefix(mol, idx: int, parent_idx: int) -> str:
             alk = _branch_rules().branch_prefix(mol, heavy[0], idx)
             if not alk:
                 alk = substituent_from_root(mol, heavy[0], idx)
+            if (acid := _ACID_OXY.fullmatch(alk)) and mol.GetAtomWithIdx(heavy[0]).GetAtomicNum() == 8:
+                return acid[1] + "peroxy"       # P-63.3.1: sulfoperoxy, as phosphonoperoxy
             return _alkyl_to_alkoxy(alk)
         return ""
     return ""
@@ -681,6 +683,7 @@ def _single_heavy_neighbor(mol, atom_idx: int, blocked_idx: int, symbol: str) ->
     return neighbor_idx
 
 
+_ACID_OXY = re.compile(r"((?:sulf|sulfin)(?:o|ato)|sulfonato)oxy")
 _HALOGEN_ACYL = {17: "chlor", 35: "brom", 53: "iod"}
 
 

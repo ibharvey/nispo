@@ -279,8 +279,28 @@ def _lost_centres(mol, Chem, unit):
     return {next(iter(atoms)): label for atoms, label in lost.items()}
 
 
+def with_lost_centres(mol, Chem, unit, name, prefix, hosts, locants):
+    """``prefix`` with the descriptors of the centres that only the unlike arms make, or '' (P-91.3, P-93.1.1)."""
+    from .multiplicative_configuration import split_front
+    from .polyester_names import _locant_key
+
+    lost = _lost_centres(mol, Chem, unit)
+    if not lost:
+        return prefix if lost is not None else ''
+    rows, rest = split_front(prefix)
+    if prefix.startswith('(') and not rows:
+        return ''
+    places = _site_locants(unit, Chem, name, hosts, locants, tuple(lost))
+    if not places:
+        return ''
+    rows = sorted([*rows, *((places[i], label) for i, label in lost.items())], key=lambda row: _locant_key(row[0]))
+    return f"({','.join(loc + label for loc, label in rows)})-{rest}"
+
+
 def _multivalent_text(name, count):
     """(prefix, locants) of the multivalent group with the free valences of a polysulfonic acid."""
+    # P-14.3.4.2 (a) omits the locants of methanedisulfonic acid.
+    name = re.sub(r'methane(?=(?:di|tri|tetra)sulfonic acid$)', lambda m: f"methane-{','.join('1' * count)}-", name)
     match = re.search(rf'-({_LOCANT}(?:,{_LOCANT})*)-{MULT.get(count, "?")}sulfonic acid$', name)
     if match is None or re.search(r'sulfo(?!oxy|nyl|no)|hydroxysulfonyl', name[:match.start()]):
         return '', ()
@@ -485,6 +505,8 @@ def senior_polyester_name(mol, Chem, name):
     """The ester name of a polyester that a general route named without its class, or ''."""
     from .senior_inorganic_esters import _arm
 
+    if re.search(r'anhydride\)?$', name):          # P-41: anhydrides are senior to esters
+        return ''
     if name.endswith('ate') and ' ' in name or name.endswith(('ate)', 'ate]', 'ate}')):
         # A phosphate of a chain, where another one may stand on a ring (P-44.1.2.2, P-65.6.3.3.4.2).
         if not (name.endswith(' dihydrogen phosphate') and 'phosphonooxy' in name):
