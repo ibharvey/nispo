@@ -109,7 +109,7 @@ def _local_functional_prefix_candidate(mol, idx: int, parent_idx: int, Chem=None
     if symbol == "O":
         return _tbdms_silanoxy_prefix(mol, idx, parent_idx)
     if symbol == "P":
-        return _structured_phosphoryl_prefix(mol, idx, parent_idx) or _bis_oxidanidyl_phosphanyl_prefix(
+        return _structured_phosphoryl_prefix(mol, idx, parent_idx) or _dioxidophosphanyl_prefix(
             mol,
             idx,
             parent_idx,
@@ -1146,8 +1146,8 @@ def _borono_prefix(mol, idx: int, parent_idx: int) -> PrefixCandidate | None:
         return None
     charges = [mol.GetAtomWithIdx(nidx).GetFormalCharge() for nidx in oxygens]
     text = "borono" if charges == [0, 0] else (
-        "bis(oxidanidyl)boryl" if charges == [-1, -1]
-        else "(hydroxy)(oxidanidyl)boryl"
+        "dioxidoboryl" if charges == [-1, -1]
+        else "hydroxy(oxido)boryl"
     )
     return _prefix_candidate(text, {idx, *oxygens}, idx, parent_idx, "borono")
 
@@ -1242,14 +1242,14 @@ def _pinacol_boronate_prefix(mol, idx: int, parent_idx: int) -> PrefixCandidate 
     )
 
 
-def _bis_oxidanidyl_phosphanyl_prefix(mol, idx: int, parent_idx: int) -> PrefixCandidate | None:
+def _dioxidophosphanyl_prefix(mol, idx: int, parent_idx: int) -> PrefixCandidate | None:
     atom = mol.GetAtomWithIdx(idx)
     if atom.GetSymbol() != "P" or atom.GetFormalCharge() != 0 or atom.GetIsotope() or atom.IsInRing():
         return None
     parent_bond = mol.GetBondBetweenAtoms(idx, parent_idx)
     if parent_bond is None or parent_bond.GetBondTypeAsDouble() != 1.0:
         return None
-    oxidanidyl = []
+    oxido = []
     for nbr in atom.GetNeighbors():
         nidx = nbr.GetIdx()
         if nidx == parent_idx:
@@ -1263,17 +1263,17 @@ def _bis_oxidanidyl_phosphanyl_prefix(mol, idx: int, parent_idx: int) -> PrefixC
             and bond.GetBondTypeAsDouble() == 1.0
             and not any(other.GetIdx() != idx and other.GetAtomicNum() > 1 for other in nbr.GetNeighbors())
         ):
-            oxidanidyl.append(nidx)
+            oxido.append(nidx)
         elif nbr.GetAtomicNum() > 1:
             return None
-    if len(oxidanidyl) != 2:
+    if len(oxido) != 2:
         return None
     return _prefix_candidate(
-        "bis(oxidanidyl)phosphanyl",
-        {idx, *oxidanidyl},
+        "dioxidophosphanyl",
+        {idx, *oxido},
         idx,
         parent_idx,
-        "bis-oxidanidyl-phosphanyl",
+        "dioxidophosphanyl",
     )
 
 

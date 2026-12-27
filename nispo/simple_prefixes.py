@@ -122,7 +122,7 @@ def _simple_nitrile_oxide_prefix(mol, idx, parent_idx, order):
     ):
         return None
     return _prefix_candidate(
-        "((oxidanidyl)azaniumylidyne)methyl", {idx, nitrogen.GetIdx(), oxygen.GetIdx()},
+        "((oxido)azaniumylidyne)methyl", {idx, nitrogen.GetIdx(), oxygen.GetIdx()},
         idx, parent_idx, "nitrile-oxide",
     )
 

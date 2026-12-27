@@ -1763,8 +1763,41 @@ class Namer:
         text, atoms = mapped_branch(self.mol, self.Chem, start, parent)
         if (not text or atoms != scope or _REPLACEMENT.search(text)
                 or not _general_branch_stereo_is_cited(self.mol, self.Chem, atoms, text)):
-            raise Declined
+            text = '' if inside else self._configured_fragment_prefix(scope, start, parent, order)
+            if not text:
+                raise Declined
         return _preferred_prefix(text)
+
+    def _configured_fragment_prefix(self, scope, start, parent, order):
+        """The configured branch on a carbon atom in place of its charged parent, or ''."""
+        from .component_mapping import _general_branch_stereo_is_cited, mapped_branch
+        from .ring_frames import branch_prefix
+        Chem = self.Chem
+        graph = Chem.RWMol(self.mol)
+        Chem.Kekulize(graph, clearAromaticFlags=True)
+        cap = Chem.Atom(6)
+        cap.SetNumExplicitHs(4 - order)
+        cap.SetNoImplicit(True)
+        graph.ReplaceAtom(parent, cap)
+        for i in sorted(set(range(self.mol.GetNumAtoms())) - scope - {parent}, reverse=True):
+            graph.RemoveAtom(i)
+        index = {old: new for new, old in enumerate(sorted(scope | {parent}))}
+        branch = graph.GetMol()
+        try:
+            Chem.SanitizeMol(branch)
+            labels = _configuration(branch, Chem)
+        except (Declined, ValueError, RuntimeError):
+            return ''
+        # The carbon atom must not change the descriptors of the ion.
+        if labels != {frozenset(index[i] for i in unit): label for unit, label in self.labels.items()
+                      if unit <= scope}:
+            return ''
+        for writer in (mapped_branch, branch_prefix):
+            text, atoms = writer(branch, Chem, index[start], index[parent])
+            if (text and atoms == frozenset(index[i] for i in scope) and not _REPLACEMENT.search(text)
+                    and _general_branch_stereo_is_cited(branch, Chem, atoms, text)):
+                return text
+        return ''
 
     def _configured_acyl(self, scope, start, parent, order):
         """P-65.1.7: a configured acyl group, by the name of its acid."""

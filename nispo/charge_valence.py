@@ -20,9 +20,11 @@ def neutral_lambda_locant(atom, locant: int) -> str:
 
 
 def anionic_oxygen_prefix(parent_atom) -> str:
-    # Oxido may be interpreted as an oxide/double bond on these atoms. The
-    # substitutive oxidanidyl group fixes both the single bond and O(-1).
-    return "oxidanidyl" if parent_atom.GetSymbol() in {"B", "P", "S"} else "oxido"
+    # P-72.6.2: oxido. On a hydride centre such as >PH(O-)- it may be read as
+    # an oxide; there oxidanidyl fixes both the single bond and O(-1).
+    hydride = parent_atom.GetSymbol() in {"P", "S"} and parent_atom.GetTotalNumHs() and not any(
+        bond.GetBondTypeAsDouble() == 2 for bond in parent_atom.GetBonds())
+    return "oxidanidyl" if hydride else "oxido"
 
 
 def ring_substituent_charge_site(mol, ring):

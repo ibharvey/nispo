@@ -1,4 +1,4 @@
-"""Parent anions and cations that a general route cites as a prefix (P-41, P-72.6, P-73.6, P-73.7).
+"""Parent phosphates, anions and cations that a general route cites as a prefix (P-41, P-72.6, P-73.6, P-73.7).
 
 Anions (class 4) rank before zwitterions, cations (class 6) and every neutral
 class. An anionic phosphate or diphosphate ester is therefore the parent, and a
@@ -12,61 +12,216 @@ import re
 _ESTER_WORD = {1: 'phosphate', 2: 'diphosphate', 3: 'triphosphate'}
 _HYDROGEN = re.compile(r' (?P<open>(?:di|bis|tris|tetrakis)?\(?)(?:di|tri|tetra)hydrogen (?P<word>(?:di|tri)?phosphate\)?)$')
 _GUANIDINIUM = '[CX3;!R](=[NX3+;!R])([NX3+0;!R])[NX3+0;!R]'
+_CARBOXY = re.compile(r'carboxy(?!l)')
+_SPLIT_PREFIX = re.compile(r'(?<=(?:oxy|ino|oxo))-(?=[a-z])')
 _SHORT_VINYL = re.compile(r'^(1-[a-z]+)-ethenyl$')
 
 
-def _phosphate_chains(mol):
-    """[(organyl atom, ester oxygen, phosphorus atoms)] of fully ionized ester groups, or None for other anions."""
-    rows, owned = [], set()
+class _PhosphateChain:
+    """One (poly)phosphoric acid residue: arms [(organyl atom, ester oxygen, locant)] and terminal oxygen atoms."""
+
+    def __init__(self, phosphorus, arms, free):
+        self.phosphorus, self.arms, self.free = phosphorus, arms, free
+
+
+def _phosphate_chains(mol, charge, acyl=False):
+    """The linear phosphate, diphosphate ... ester groups whose every free -O- bears ``charge``, or None."""
+    rows, seen = [], set()
     for atom in mol.GetAtoms():
-        if atom.GetAtomicNum() != 15 or atom.IsInRing():
+        if atom.GetAtomicNum() != 15 or atom.GetIdx() in seen or atom.IsInRing():
             continue
-        links = [n for n in atom.GetNeighbors() if n.GetDegree() == 2 and n.GetAtomicNum() == 8]
-        roots = [(o, c) for o in links for c in o.GetNeighbors() if c.GetAtomicNum() == 6]
-        if not roots:
-            continue
-        chain, before = [atom.GetIdx()], roots[0][0].GetIdx()
-        here = atom
-        while True:
-            around = list(here.GetNeighbors())
-            onward = [n for n in around if n.GetDegree() == 2 and n.GetIdx() != before]
-            ends = [n for n in around if n.GetDegree() == 1]
-            if (here.GetAtomicNum() != 15 or len(around) != 4 or any(n.GetAtomicNum() != 8 for n in around)
-                    or len(onward) > 1 or len(onward) + len(ends) != 3
-                    or sorted(n.GetFormalCharge() for n in ends) != [-1] * (len(ends) - 1) + [0]
-                    or any(n.GetTotalNumHs() for n in ends)):
-                return None
-            owned |= {n.GetIdx() for n in ends}
-            if not onward:
+        near = [n for o in atom.GetNeighbors() if o.GetAtomicNum() == 8 for n in o.GetNeighbors()
+                if n.GetAtomicNum() == 15 and n.GetIdx() != atom.GetIdx()]
+        if len(near) > 1:
+            continue                        # inside a chain that is read from its end
+        chain, arms, free, here, before = [], [], set(), atom, None
+        while here is not None:
+            onward = None
+            around = [n for n in here.GetNeighbors() if n.GetIdx() != before]
+            if (here.GetDegree() != 4 or here.GetTotalValence() != 5 or here.GetIdx() in chain
+                    or any(n.GetAtomicNum() != 8 for n in around)):
                 break
-            before = onward[0].GetIdx()
-            here = next(n for n in onward[0].GetNeighbors() if n.GetIdx() != here.GetIdx())
-            if here.GetAtomicNum() != 15:
-                return None         # a diester of the acid
             chain.append(here.GetIdx())
-        rows.append((roots[0][1].GetIdx(), roots[0][0].GetIdx(), tuple(chain)))
-    from .acid_class_seniority import _nitro_charges
-    if {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge() < 0} - owned - _nitro_charges(mol):
-        return None
+            for oxygen in around:
+                beyond = [n for n in oxygen.GetNeighbors() if n.GetIdx() != here.GetIdx()]
+                if not beyond:
+                    if mol.GetBondBetweenAtoms(here.GetIdx(), oxygen.GetIdx()).GetBondTypeAsDouble() == 1:
+                        if oxygen.GetFormalCharge() != charge or oxygen.GetTotalNumHs() != 1 + charge:
+                            return None
+                        free.add(oxygen.GetIdx())
+                elif beyond[0].GetAtomicNum() == 6 and (acyl or beyond[0].IsInRing() or not any(
+                        b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(beyond[0]).GetAtomicNum() != 6
+                        for b in beyond[0].GetBonds())):        # an acyl group makes an anhydride (P-67.1.3.3)
+                    arms.append((beyond[0].GetIdx(), oxygen.GetIdx(), 2 * len(chain) - 1))
+                elif beyond[0].GetAtomicNum() == 15 and onward is None:
+                    onward, before = beyond[0], oxygen.GetIdx()
+                else:
+                    return None
+            here = onward
+        else:
+            seen |= set(chain)
+            rows.append(_PhosphateChain(chain, arms, free))
+            continue
+        if chain:
+            return None                     # a mixed anhydride or a branched acid
     return rows
 
 
-def _supported(mol, Chem):
-    return not (mol.GetNumHeavyAtoms() > 100 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1 or any(
+# P-72.7 (a): anions of these groups have one anionic centre on their parent.
+_ONE_CENTRE = ('[#6][CX3](=[OX1])[OX1-]', '[#6][SX4](=[OX1])(=[OX1])[OX1-]', '[OX2][SX4](=[OX1])(=[OX1])[OX1-]',
+               '[#6;!$([#6]=[O,S,N])][OX1-]')
+
+
+def _senior_phosphates(mol, charge):
+    """The equally senior phosphate groups that can be the parent of the acid or anion.
+
+    P-72.7 (a): the parent anion has the most anionic centres; then, as among the
+    free acids, a polyphosphoric acid ranks before phosphoric acid (P-42.4).
+    """
+    from .acid_class_seniority import _nitro_charges
+    from .class_followups import _matches
+    from .senior_inorganic_esters import _ACIDS
+
+    rows = _phosphate_chains(mol, charge)
+    if not rows or any(a.GetAtomicNum() == 15 and a.GetIdx() not in {i for row in rows for i in row.phosphorus}
+                       for a in mol.GetAtoms()):
+        return []
+    owned = {i for row in rows for i in row.free}
+    if charge:
+        others = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge() < 0} - owned - _nitro_charges(mol)
+        if others - {row[-1] for query in _ONE_CENTRE for row in _matches(mol, query)}:
+            return []
+    else:
+        if any(a.GetFormalCharge() for a in mol.GetAtoms() if a.GetIdx() not in _nitro_charges(mol)):
+            return []
+        phosphorus = {i for row in rows for i in row.phosphorus}
+        if any(row[0] not in phosphorus for query in _ACIDS for row in _matches(mol, query)):
+            return []
+        others = ()
+    rank = (lambda row: (len(row.free), len(row.phosphorus))) if charge else (
+        lambda row: (bool(row.free), len(row.phosphorus)))
+    best = max(map(rank, rows))
+    senior = [row for row in rows if rank(row) == best]
+    return senior if best[0] > len(others) and len(senior[0].phosphorus) in _ESTER_WORD else []
+
+
+def senior_phosphate_name(mol, Chem, name):
+    """P-67.2.5.2 and P-72.7: the ester of phosphoric or a polyphosphoric acid that ``name`` cites as a prefix, or ''."""
+    from .class_followups import _matches
+    from .prefix_presentation import normalize_enclosing_marks
+
+    if not name or not _supported(mol, Chem, 160) or not any(a.GetAtomicNum() == 15 for a in mol.GetAtoms()):
+        return ''
+    charge = -1 if any(a.GetFormalCharge() < 0 and a.GetNeighbors()[0].GetAtomicNum() == 15
+                       for a in mol.GetAtoms() if a.GetDegree()) else 0
+    rows = _senior_phosphates(mol, charge)
+    if len(rows) > 1 and charge and (text := _equal_anions(mol, Chem, rows)):
+        return text if text != name else ''
+    # An ester of the senior acid is the right class; -CH2-NH3(+) is still azaniumylmethyl in it (P-73.6).
+    if not rows or name.rpartition(' ')[2].strip('()[]{}') == _ESTER_WORD[len(rows[0].phosphorus)] and (
+            'azonia' not in name):
+        return ''
+    if len(rows[0].phosphorus) == 1 and _matches(mol, _AMINO_ACID):
+        return ''
+    # P-14.5: of esters that differ only in their organyl groups the first in alphanumerical order.
+    texts = [_phosphate_ester(mol, Chem, row, charge) for row in rows[:4]]
+    if len(rows) > 4 or not all(texts):
+        return ''
+    text = min(texts, key=lambda text: (re.sub('[^a-z]', '', _LABELS.sub('', text)),
+                                           re.sub("['\u2032]", '~', text)))     # P-14.3.5: 2 before 2'
+    return normalize_enclosing_marks(text)
+
+
+# P-103.1: the anion of an amino acid keeps the name of the acid beside a phosphate group.
+_AMINO_ACID = '[NX3,NX4+][CX4][CX3](=[OX1])[OX1-]'
+_LABELS = re.compile(r"\((?:\d*'*[RSEZrs],?)+\)-")
+
+
+def _neutral_form(mol, Chem):
+    """The acid of the anionic phosphates with the same configuration, or None."""
+    from .senior_class_repairs import _same_labels
+
+    neutral = Chem.RWMol(mol)
+    for atom in neutral.GetAtoms():
+        atom.SetIntProp('_source', atom.GetIdx())
+    for atom in neutral.GetAtoms():
+        if atom.GetFormalCharge() < 0 and atom.GetNeighbors()[0].GetAtomicNum() == 15:
+            atom.SetFormalCharge(0)
+            atom.SetNoImplicit(False)
+    related = neutral.GetMol()
+    if Chem.SanitizeMol(related, catchErrors=True) or not _same_labels(neutral, related, Chem, set()):
+        return None
+    return related
+
+
+def _equal_anions(mol, Chem, rows):
+    """P-65.6.3.3.4.1: '... bis(phosphate)' from the '... bis(hydrogen phosphate)' of the acid, or ''."""
+    from .class_followups import _name
+
+    if any(a.GetFormalCharge() > 0 or a.GetFormalCharge() < 0 and a.GetNeighbors()[0].GetAtomicNum() != 15
+           for a in mol.GetAtoms()):
+        return ''
+    related = _neutral_form(mol, Chem)
+    text = _name(Chem.RWMol(related), Chem) if related is not None else ''
+    found = re.search(r' (bis|tris|tetrakis)\((?:di|tri|tetra)?hydrogen ((?:di|tri)?phosphate)\)$', text)
+    if not found or {'bis': 2, 'tris': 3, 'tetrakis': 4}[found[1]] != len(rows) or 'phospho' in text[:found.start()]:
+        return ''
+    return f'{text[:found.start()]} {found[1]}({found[2]})'
+
+
+def _phosphate_ester(mol, Chem, row, charge):
+    """The functional class name of one phosphate group with its organyl groups, or ''."""
+    from .constants import MULT
+    from .formatting import enclose_name_unit, prefix_alphabetization_key
+
+    if not row.arms or any(mol.GetAtomWithIdx(link).IsInRing() for _root, link, _place in row.arms):
+        return ''
+    arms = {}
+    for root, link, place in row.arms:
+        text = _ion_arm(mol, Chem, root, link)
+        if not text:
+            return ''
+        arms.setdefault(text, []).append(place)
+    size = 2 * len(row.phosphorus)
+    order = sorted(arms, key=prefix_alphabetization_key)
+    # Low locants on the acid, first together and then in the order of citation.
+    ways = [[sorted(way(k) for k in arms[text]) for text in order] for way in (int, lambda k: size - k)]
+    places = min(ways, key=lambda way: (sorted(k for row in way for k in row), way))
+    numbered = len(row.arms) > 1 and len(row.phosphorus) > 1
+    words = []
+    for text, where in zip(order, places):
+        if len(where) > 1:
+            text = ('di' if len(where) == 2 else MULT[len(where)]) + text if text.isalpha() else (
+                {2: 'bis', 3: 'tris', 4: 'tetrakis'}.get(len(where), '') + enclose_name_unit(text))
+        elif numbered and not text.isalpha():
+            text = enclose_name_unit(text)
+        words.append((','.join(map(str, where)) + '-' if numbered else '') + text)
+    count = 0 if charge else len(row.free)
+    if count:
+        words.append(('' if count == 1 else MULT[count]) + 'hydrogen')
+    words.append(_ESTER_WORD[len(row.phosphorus)])
+    return ' '.join(words)
+
+
+def _supported(mol, Chem, limit=100):
+    return not (mol.GetNumHeavyAtoms() > limit or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1 or any(
         a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms()))
 
 
 def _ion_arm(mol, Chem, root, link):
-    """An organyl prefix; -NH3(+) on carbon is the prefix azaniumyl in it (P-73.6), never part of an 'a' chain."""
-    from .branch_rules import collect_subtree
+    """An organyl prefix; -NH3(+) on carbon is the prefix azaniumyl in it (P-73.6) and -COO(-) carboxylato, never part of an 'a' chain."""
+    from .branch_rules import branch_prefix, collect_subtree
     from .class_followups import _free_markers, _matches
+    from .component_mapping import _general_branch_stereo_is_cited
     from .senior_class_repairs import _same_labels, _swap
     from .senior_inorganic_esters import _arm
 
     branch, words = set(collect_subtree(mol, root, link)), {}
     ions = [row[0] for row in _matches(mol, '[NX4H3+][#6]') if row[0] in branch]
     free = _free_markers(mol)
-    if link in branch or root in ions or ions and not free:
+    acids = [row for row in _matches(mol, '[#6][CX3](=[OX1])[OX1-]') if row[1] in branch]
+    if (link in branch or root in ions or ions and not free
+            or acids and any(row[1] in branch for row in _matches(mol, '[#6][CX3](=[OX1])[OX2H1]'))):
         return ''
     copy = Chem.RWMol(mol)
     for atom in copy.GetAtoms():
@@ -80,15 +235,29 @@ def _ion_arm(mol, Chem, root, link):
         if i != link:
             atom.SetAtomicNum(free[0][0])
             words = {free[0][1]: ('azaniumyl', 1)}
-    # The arm on its link atom alone, so that nothing else of the ion changes its writer.
-    for i in sorted({a.GetIdx() for a in mol.GetAtoms()} - branch - {link}, reverse=True):
+    for *_acid, i in acids:                 # P-72.6.1: carboxylato, written as carboxy below
+        copy.GetAtomWithIdx(i).SetFormalCharge(0)
+        copy.GetAtomWithIdx(i).SetNoImplicit(False)
+    # The arm on its link and phosphorus atoms alone, so that nothing else of the ion changes its writer
+    # while the oxygen atom keeps its rank in the configuration of the arm (P-92.2).
+    cap = {n.GetIdx() for n in mol.GetAtomWithIdx(link).GetNeighbors() if n.GetAtomicNum() == 15}
+    for i in sorted({a.GetIdx() for a in mol.GetAtoms()} - branch - {link} - cap, reverse=True):
         copy.RemoveAtom(i)
     mol = copy.GetMol()
     if Chem.SanitizeMol(mol, catchErrors=True) or not _same_labels(source, mol, Chem, set()):
         return ''
     root, link = (next(a.GetIdx() for a in mol.GetAtoms() if a.GetIntProp('_source') == i) for i in (root, link))
     text = _SHORT_VINYL.sub(r'\1ethen-1-yl', _arm(mol, Chem, root, link))
+    if acids and 'carboxy' not in text:     # P-65.1.2.2.3: a chain end -COOH is carboxy, not hydroxy and oxo
+        text = _SPLIT_PREFIX.sub('', branch_prefix(mol, root, link) or '')
+        if ' ' in text or not _general_branch_stereo_is_cited(
+                mol, Chem, frozenset(collect_subtree(mol, root, link)), text):
+            return ''
     text = _swap(text, words) if words else text
+    if acids:
+        text, count = _CARBOXY.subn('carboxylato', text)
+        if not count or '-oxido-' in text:
+            return ''
     return '' if 'onia' in text or any(word in text for word in words) else text
 
 
@@ -98,28 +267,23 @@ def anionic_phosphate_name(mol, Chem, name):
     P-72.6: of several such groups one is the parent anion. The choice and the
     words are those of the hydrogen phosphates (P-65.6.3.3.4.2, P-67.1.3.2).
     """
+    from .acid_class_seniority import _nitro_charges
     from .class_followups import _name
-    from .senior_class_repairs import _same_labels
 
     if name.endswith(tuple(_ESTER_WORD.values())) and 'phosph' not in name.rpartition(' ')[0] or not _supported(mol, Chem):
         return ''
     if not any(a.GetAtomicNum() == 15 for a in mol.GetAtoms()):
         return ''
-    rows = _phosphate_chains(mol)
-    if not rows:
+    rows = _phosphate_chains(mol, -1, acyl=True)      # P-67.1.3.3: acetyl phosphate
+    if not rows or any(len(row.arms) != 1 for row in rows) or {
+            a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge() < 0} - {
+            i for row in rows for i in row.free} - _nitro_charges(mol):
         return ''
     from .prefix_presentation import normalize_enclosing_marks
-    if len(rows) > 1 and all(len(row[2]) == 1 for row in rows) and not any(
+    if len(rows) > 1 and all(len(row.phosphorus) == 1 for row in rows) and not any(
             a.GetFormalCharge() > 0 for a in mol.GetAtoms()):
-        neutral = Chem.RWMol(mol)
-        for atom in neutral.GetAtoms():
-            atom.SetIntProp('_source', atom.GetIdx())
-        for atom in neutral.GetAtoms():
-            if atom.GetFormalCharge() < 0 and atom.GetNeighbors()[0].GetAtomicNum() == 15:
-                atom.SetFormalCharge(0)
-                atom.SetNoImplicit(False)
-        related = neutral.GetMol()
-        if Chem.SanitizeMol(related, catchErrors=True) or not _same_labels(neutral, related, Chem, set()):
+        related = _neutral_form(mol, Chem)
+        if related is None:
             return ''
         text = _name(Chem.RWMol(related), Chem)
         if _HYDROGEN.search(text) and text.count('phosphonooxy') + (4 if ' tetrakis(' in text else 3 if (
@@ -127,11 +291,11 @@ def anionic_phosphate_name(mol, Chem, name):
             new = _HYDROGEN.sub(r' \g<open>\g<word>', text).replace('phosphonooxy', 'phosphonatooxy')
             return new if new != name else ''
         return ''
-    longest = max(len(row[2]) for row in rows)
-    senior = [row for row in rows if len(row[2]) == longest]
+    longest = max(len(row.phosphorus) for row in rows)
+    senior = [row for row in rows if len(row.phosphorus) == longest]
     if len(senior) != 1 or longest not in _ESTER_WORD:
         return ''
-    organyl = _ion_arm(mol, Chem, *senior[0][:2])
+    organyl = _ion_arm(mol, Chem, *senior[0].arms[0][:2])
     return normalize_enclosing_marks(f'{organyl} {_ESTER_WORD[longest]}') if organyl else ''
 
 

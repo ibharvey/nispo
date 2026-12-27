@@ -12019,7 +12019,7 @@ def _nitrile_oxide_names_from_prefix(prefix: str) -> list[str]:
         return ["fulminate"]
     # The charge-separated C#N(+)-O(-) group also has an explicit substitutive
     # form when a retained nitrile name is unavailable (e.g. an alkyl ligand).
-    names = [f"({prefix})((oxidanidyl)azaniumylidyne)methane"]
+    names = [f"({prefix})((oxido)azaniumylidyne)methane"]
     if prefix == "cyano":
         names.extend(["ethanedinitrile oxide", "cyanoformonitrile oxide"])
     if prefix == "phenyl":

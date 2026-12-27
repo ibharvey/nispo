@@ -145,7 +145,7 @@ def single_root_phosphorus_zwitterion(mol, Chem):
         return None
     prefixes = [(oxy_text, '[' + oxy_text + ']'),
                 (amino_text, '[' + amino_text + ']' if '(' in amino_text
-                 else '(' + amino_text + ')'), ('oxidanidyl', '(oxidanidyl)')]
+                 else '(' + amino_text + ')'), ('oxido', '(oxido)')]
     prefixes.sort(key=lambda item: prefix_alphabetization_key(item[0]))
     name = '{' + ''.join(text for _, text in prefixes) + '-lambda5-phosphanyl}oxidanide'
     ranks = tuple(Chem.CanonicalRankAtoms(mol, breakTies=True))
@@ -165,9 +165,6 @@ def single_root_phosphorus_zwitterion(mol, Chem):
             SelectionLimitation('anionic-parent', 'P-72.5.1.1/P-72.7',
                 'A singly rooted general name is mapped; multiplicative naming '
                 'of both equivalent anions and preferred-parent comparison remain unresolved.'),
-            SelectionLimitation('anionic-prefix', 'P-72.6.2/P-72.6.3',
-                'The systematic oxidanidyl prefix is used; the preselected oxido '
-                'alternative and its charge-preserving interpretation remain unresolved.'),
             SelectionLimitation('stereochemistry', 'P-91.2.1.2.1/P-91.3',
                 'The original graph lacks a complete preferred stereodescriptor '
                 'census or proof of descriptor omission.'),

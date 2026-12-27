@@ -1071,6 +1071,13 @@ class NamingEngine:
                 result_state, 'general:cyclic-amine-oxide', 'functional-class', 'P-62.5/P-74.2.1.2',
                 'The amine oxide is the principal class and every other group is a prefix.')
             return repaired
+        from .phospha_chain_parents import phospha_chain_name
+        repaired = phospha_chain_name(mol, self._Chem, name)
+        if repaired:
+            _record_general_construction(
+                result_state, 'general:phospha-chain', 'replacement', 'P-51.4.1.1/P-51.4.1.2',
+                'The chain with four or more heterounits is the parent of the acid, anion or aminium suffix.')
+            return repaired
         from .class_followups import repaired_name
         repaired = repaired_name(mol, self._Chem, name)
         if repaired:
@@ -1083,11 +1090,12 @@ class NamingEngine:
                                            ylidene_cyanamide_name, zwitterion_acid_name)
         from .polyol_ester_words import senior_polyester_name
         from .senior_inorganic_esters import senior_ester_name
-        from .senior_ion_parents import anionic_phosphate_name, guanidinium_name
+        from .senior_ion_parents import anionic_phosphate_name, guanidinium_name, senior_phosphate_name
         from .group_count_parents import (assembly_ester_name, configured_ring_name, equal_alkanone_name,
                                            group_count_name)
         repaired = (senior_ester_name(mol, self._Chem, name)
                     or anionic_phosphate_name(mol, self._Chem, name)
+                    or senior_phosphate_name(mol, self._Chem, name)
                     or guanidinium_name(mol, self._Chem, name)
                     or group_count_name(mol, self._Chem, name)
                     or configured_ring_name(mol, self._Chem, name)

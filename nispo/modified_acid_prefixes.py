@@ -670,7 +670,7 @@ def acid_amido_prefix(mol, Chem, root, blocked, atoms):
     from .branch_rules import collect_subtree
     atom, host = mol.GetAtomWithIdx(root), mol.GetAtomWithIdx(blocked)
     if (atom.GetAtomicNum() != 7 or atom.IsInRing() or atom.GetFormalCharge() or atom.GetTotalValence() != 3
-            or host.GetAtomicNum() != 6 or order(mol, root, blocked) != 1 or len(atoms) > 60
+            or host.GetAtomicNum() != 6 or order(mol, root, blocked) != 1 or len(atoms) > 120
             or not _simple_scope(mol, atoms, configured=True)):
         return ''
     arms = _others(mol, atom, blocked)
