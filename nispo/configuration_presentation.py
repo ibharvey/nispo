@@ -33,7 +33,7 @@ _RING_ROOT = "|".join(sorted((root for size, root in ROOTS.items() if size >= 3)
                              key=len, reverse=True))
 _CYCLE = re.compile(rf"(?<!bi)(?<!tri)(?<!spiro)cyclo({_RING_ROOT})(?=an|yl)")
 # P-29.2: cyclohexyl, also with a nuclide. A second free valence keeps locants.
-_CYCLOALKYL = re.compile(rf"(?<=\))(cyclo(?:{_RING_ROOT}))an-1-yl(?=[)\]}} ]|oxy|$)")
+_CYCLOALKYL = re.compile(rf"(?<=[a-z)])(?<!bi)(cyclo(?:{_RING_ROOT}))an-1-yl(?=[)\]}} ]|oxy|$)")
 _RING_SIZE = {root: size for size, root in ROOTS.items()}
 
 

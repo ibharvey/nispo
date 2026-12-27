@@ -961,12 +961,22 @@ def _suffix_on_chain(mol, Chem):
     return method.name if method is not None else ''
 
 
+_RING_BELOW_CHAIN_ACID = re.compile(r'yl[)\]}]formate$|oxycarbonyl.*(?<!carboxyl)(?<!benzo)ate$')
+
+
 def fused_ester_name(mol, Chem, name):
     """An ester whose ring part has a fusion name in place of its von Baeyer name, or ''.
 
     P-52.2.4.1: the ring system has one name, as acid or organyl part of an ester as elsewhere.
     """
-    if 'cyclo[' not in name or not name.endswith('ate') or mol.GetNumHeavyAtoms() > 100:
+    if not name.endswith('ate') or mol.GetNumHeavyAtoms() > 100 or not mol.GetRingInfo().NumRings():
+        return ''
+    if _RING_BELOW_CHAIN_ACID.search(name):
+        # P-65.1.2.2.2 and P-44.1.2.2: the acid group on a ring is the suffix, before a chain acid.
+        new = _ester_on_polycycle(mol, Chem)
+        if new.endswith('carboxylate'):
+            return new
+    if 'cyclo[' not in name:
         return ''
     new = _ester_on_polycycle(mol, Chem)
     return new if new.count('cyclo[') < name.count('cyclo[') else ''

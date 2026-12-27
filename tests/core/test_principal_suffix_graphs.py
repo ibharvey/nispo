@@ -185,6 +185,8 @@ FAMILIES = {
         "CCOP(=O)(OCC)OP(=O)(O)OCC", "CCOP(=O)(O)OP(=O)(O)OP(=O)(O)O", "CC(C)=CCOP(=O)(O)OP(=O)(O)OC[C@H](O)CO",
         "CCOP(=O)(O)NP(=O)(O)OC"),
     "repeated-azoles": ("O=C(O)C(n1cccn1)n1cccn1", "S=C(n1cccc1)n1cccc1", "OC(c1c[nH]cn1)c1c[nH]cn1"),
+    "ring-acids-beside-chain-acids": (
+        "CC1OC2(C)CC(=O)C3CCOC2(O3)C1C(=O)OC", "COC(=O)C12C(O)=C(C)C(=O)C1(C)C(C)=CC1C2(C)CCC2C1(C)CCC(=O)C2(C)C"),
     "ring-amine-oxides": ("[O-][N+]12CCCC1CCC2", "OC(=O)c1cc[n+]([O-])c(C)c1", "CCOC(=O)c1c[n+]([O-])ccc1Cl",
                           "CC[N+]1([O-])CCN(C)CC1", "C1CC[N+]2([O-])CCCC1C2", "NC(=O)c1cc[n+]([O-])cc1",
                           "O=C1CC[N+](C)([O-])CC1", "CC1=[N+]([O-])CCC1C(=O)O",
@@ -398,3 +400,17 @@ def test_configuration_only_adds_descriptors(naming, structure):
     configured, plain = naming.names((structure, flat))
     bare = re.sub(r"\((?:\d*[a-z]?[RSrsEZ],?)+\)-", "", configured)
     assert re.sub(r"[-()\[\]{}]", "", bare) == re.sub(r"[-()\[\]{}]", "", plain)
+
+
+@pytest.mark.parametrize("structure", (
+    *FAMILIES["ring-acids-beside-chain-acids"],
+    # OPSIN cannot read the interior locant 3a^1 of this ring system.
+    "COC(=O)C12OCC34C1C(OC(=O)CC(C)C)C(=O)OC3CC1C(C)=CC(=O)C(O)C1(C)C4C(O)C2O"))
+def test_acid_on_a_ring_is_the_suffix(naming, structure):
+    # P-65.1.2.2.2 and P-44.1.2.2: neither a formate nor a chain ester has the ring as its substituent.
+    assert naming.names((structure,))[0].endswith("carboxylate")
+
+
+def test_ring_prefix_with_one_free_valence_has_no_locant_in_its_ending(naming):
+    name, = naming.names(("CC(=O)OC[C@H]1C[C@@H](n2ccc3c(NC4CCc5ccccc54)ncnc32)C[C@@H]1O",))
+    assert name and "an-1-yl]methyl" not in name
