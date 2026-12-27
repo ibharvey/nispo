@@ -101,6 +101,9 @@ class Skeleton:
     seniority: tuple = ()
     numbered: bool = True
     acid: str = ''                  # name of a mononuclear acid anion parent
+    mancude: bool = False           # a ring that takes hydro prefixes instead of ene
+    beside: tuple = ()              # added hydrogen locants for a suffix
+    hydrogen_rank: tuple = (False, 0)
 
 
 @dataclass
@@ -781,6 +784,14 @@ class Namer:
             if skeleton.kind == 'chain' and any(self.z(a) != 6 for a in atoms) \
                     and any(s.nitrogen for s in group):
                 continue
+            if kind == 'iminium' and skeleton.mancude and not inside:
+                from .iminium_hydrogen import with_suffix_hydrogen
+                eligible, adjacent, paired = self._pi_atoms(atoms)
+                bonds = {i: sum(n in atoms for n in self.neighbours[i]) for i in atoms}
+                states = with_suffix_hydrogen(skeleton, frozenset(sites), eligible, adjacent, paired, bonds)
+                if states:
+                    yield from (Candidate(state, atoms, tuple(group)) for state in states)
+                    continue
             if sites:
                 yield Candidate(skeleton, atoms, tuple(group))
 
@@ -790,7 +801,7 @@ class Namer:
                 and centre is not None and centre.ium and not centre.yl
                 and n not in self.ring_atoms
                 and all(self.z(m) == 6 and not self._acyl_carbon(m) for m in self.neighbours[n])
-                and all(self.z(m) == 6 for m in self.neighbours[site] if m != n)):
+                and all(self.z(m) == 6 or {site, m} <= self.ring_atoms for m in self.neighbours[site] if m != n)):
             return Suffix('iminium', frozenset({n}), site, n, True, True)
         if self.order(site, n) != 1:
             return None
@@ -1123,6 +1134,7 @@ class Namer:
                 continue
             if any(c not in self.raised and not self._raised_cation(c) for c in lam):
                 continue
+            base['mancude'] = True
             retained = self._retained_ylium(name, core)
             for state in self._hydrogen_states(base, core, locants, root):
                 if retained and not (state.indicated or state.added or state.hydro):
@@ -1141,7 +1153,8 @@ class Namer:
     def _ring_valence(self, idx, core):
         return sum(self.order(idx, n) for n in self.neighbours[idx] if n in core)
 
-    def _hydrogen_states(self, base, core, locants, root):
+    def _pi_atoms(self, core):
+        """(ring atoms that can hold a double bond of the ring, their neighbours of this kind, those that do)."""
         # A pnictogen shared by two rings has no hydrogen or double bond to give.
         eligible = {i for i in core if self.z(i) in (6, 7, 14, 15, 33, 5, 32, 50, 51, 82, 83)
                     and not (self.z(i) in (7, 15, 33, 51, 83) and self._ring_valence(i, core) == 3
@@ -1152,6 +1165,10 @@ class Namer:
                      and sum(n in core for n in self.neighbours[i]) < 4}
         adjacent = {i: [n for n in self.neighbours[i] if n in eligible] for i in eligible}
         paired = {i for i in eligible for n in adjacent[i] if self.order(i, n) == 2}
+        return eligible, adjacent, paired
+
+    def _hydrogen_states(self, base, core, locants, root):
+        eligible, adjacent, paired = self._pi_atoms(core)
         free = eligible - paired
         maximum = _matching(adjacent)
         indicated = len(eligible) - 2 * maximum
@@ -1539,22 +1556,26 @@ class Namer:
                               prefixes, atoms, root, link is not None)
         configuration = []
         if self.labels:
-            if any(unit & owned - set(atoms) for unit in self.labels):
+            # The double bond of an iminium suffix belongs to its carbon atom (P-62.3.1.1, P-93.5.1.4.2.1).
+            imines = {frozenset((s.site, s.centre)) for s in candidate.suffixes if s.kind == 'iminium'}
+            if any(unit & owned - set(atoms) for unit in self.labels if unit not in imines):
                 raise Declined      # configured nitrogen or acid suffixes
             configuration = self._descriptors(atoms, locants, blocked)
             if configuration:
-                if skeleton.kind == 'mono' or not skeleton.numbered:
+                if skeleton.kind == 'mono' or not skeleton.numbered or (
+                        candidate.suffixes and skeleton.kind == 'chain' and text.endswith('ethaniminium')
+                        and len(atoms) == 2 and len(configuration) == 1):
                     if len(configuration) > 1:
                         raise Declined
                     text = f'({configuration[0][1]})-{text}'
                 else:
                     text = '(' + ','.join(w + d for w, d in configuration) + ')-' + text
         centres = [l for k in ops for l in ops[k]]
-        key = (_set_key(skeleton.indicated), _set_key(centres), _set_key(ops['yl']),
+        key = (skeleton.hydrogen_rank, _set_key(skeleton.indicated), _set_key(centres), _set_key(ops['yl']),
                _set_key(ops['ide'] + ops['uide']), _set_key(ops['ide']), _set_key(ops['ylium']),
                _set_key(ops['ium']), _set_key(suffix_locants),
                _set_key((skeleton.added,) if skeleton.added else ()),
-               _set_key(skeleton.hydro + skeleton.unsaturated),
+               _set_key(skeleton.hydro + skeleton.beside + skeleton.unsaturated), _set_key(skeleton.beside),
                -len(prefixes), _set_key(w for w, _ in prefixes),
                tuple(_loc_key(w) for w, _ in sorted(
                    prefixes, key=lambda p: (prefix_alphabetization_key(p[1]), _loc_key(p[0])))),
@@ -1635,7 +1656,7 @@ class Namer:
             hydro = ','.join(skeleton.hydro) + '-' + _COUNT[len(skeleton.hydro)] + 'hydro'
         body = indicated + text
         if hydro:
-            body = hydro + ('-' if body[0].isdigit() else '') + body
+            body = hydro + ('-' if body[0].isdigit() or body.startswith(('s-', 'as-')) else '') + body
         if not cited:
             return body
         if body == 'oxyl' and cited[0] in '([{' and len(prefixes) == 1:
@@ -1722,7 +1743,8 @@ class Namer:
         if size == 1 and not total and count == 1 or plain and (size < 3 and skeleton.kind == 'chain'
                       or skeleton.kind == 'ring' and skeleton.contraction):
             return text + unit
-        return f'{text}-{",".join(_loc_list(where))}-{unit}'
+        beside = f"({'H,'.join(skeleton.beside)}H)" if skeleton.beside else ''
+        return f'{text}-{",".join(_loc_list(where))}{beside}-{unit}'
 
     def _substitutable(self, skeleton, atoms, suffixes, root, prefixes):
         return sum(self.hydrogens(i) for i in atoms) + sum(

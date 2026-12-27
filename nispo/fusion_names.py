@@ -19,6 +19,7 @@ _FIRST = (7, 9, 17, 35, 53, 8, 16, 34, 52, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13
 _CITED = (9, 17, 35, 53, 8, 16, 34, 52, 7, *_FIRST[9:])
 _MAX_FACES = 12
 _MAX_CHOICES = 60_000
+_STRICT = 2
 _MULTIPLE = {1: ('', ''), 2: ('di', 'bis'), 3: ('tri', 'tris'), 4: ('tetra', 'tetrakis'),
              5: ('penta', 'pentakis'), 6: ('hexa', 'hexakis')}
 _PREFIXES = {'anthracene': 'anthra', 'naphthalene': 'naphtho', 'benzene': 'benzo',
@@ -580,6 +581,11 @@ def _whole_units(system, parts, parents, chain=frozenset(), whole=False, held=Fa
                 and not (whole and _held(system, owner, part, parts))
                 for owner in system.owners[part]):
             return False
+        if whole == _STRICT and part not in parents and any(
+                parent <= owner <= part | parent for owner in system.owners.get(part, ()) for parent in parents):
+            # P-25.3.5: a benzene ring that makes quinoline with a parent component is no part of a
+            # benzo heterocycle.
+            return False
     for subset, component in system.components.items():
         if len(subset) < 2:
             continue
@@ -1103,7 +1109,8 @@ def fusion_name(numbers, edges, faces):
     P-52.2.4.4: a heterocycle whose attached components would have to be broken
     has no fusion name when the hydrocarbon has one that takes 'a' prefixes.
     """
-    name = _fusion_name(numbers, edges, faces, True)
+    name = (_fusion_name(numbers, edges, faces, _STRICT) if len(faces) > 3 else '') or _fusion_name(
+        numbers, edges, faces, True)
     if name or len(faces) < 4:
         return name
     if set(numbers) != {6} and _fusion_name((6,) * len(numbers), edges, faces, False):
@@ -1121,7 +1128,7 @@ def _fusion_name(numbers, edges, faces, whole):
     hetero = whole and set(numbers) != {6}
     # P-52.2.4.4.1.2: a benzo heterocycle is one component, which permits names that its rings and
     # the retained components apart do not. It gives way to any parent with a name (P-25.3.5.4).
-    held = [(*row, True) for row in _parents(system, held=True)] if whole else []
+    held = [(*row, True) for row in _parents(system, held=True)] if whole and whole != _STRICT else []
     for subsets, least, late in [(*row, False) for row in _parents(system)] + held:
         if hetero and all(system.carbocyclic(face) for face in subsets[0]):
             continue  # The parent component holds a heteroatom (P-25.3.1.3).

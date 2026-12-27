@@ -637,10 +637,33 @@ def branch_prefix(mol, Chem, root, host):
         text = configured_ylidene_chain(mol, Chem, root, host)
         return (text, frozenset(collect_subtree(mol, root, host))) if text else ('', frozenset())
     if not text:
+        text, atoms = _ammonium_prefix(mol, root, host)
+    if not text:
         text, atoms = _ring_link_prefix(mol, Chem, root, host)
     if not text:
         return _alkylimino_prefix(mol, Chem, root, host)
     return text, atoms
+
+
+def ylidene_ammonium(atom):
+    """Whether the atom is =NH2(+), =NHR(+) or =NR2(+) on a ring, a prefix like imino (P-73.6)."""
+    return (atom.GetAtomicNum() == 7 and atom.GetFormalCharge() == 1 and not atom.IsInRing()
+            and atom.GetTotalValence() == 4 and any(
+                bond.GetBondTypeAsDouble() == 2 and bond.GetOtherAtom(atom).IsInRing()
+                and bond.GetOtherAtom(atom).GetAtomicNum() == 6 for bond in atom.GetBonds())
+            and all(n.GetAtomicNum() in (1, 6) for n in atom.GetNeighbors()))
+
+
+def _ammonium_prefix(mol, root, host):
+    """P-73.6: azaniumylidene or methanaminiumylidene on a ring atom, without a descriptor of its own."""
+    from .branch.functional_groups import collect_subtree
+    from .cationic_prefixes import aminiumylidene_prefix
+
+    atom = mol.GetAtomWithIdx(root)
+    if not ylidene_ammonium(atom) or atom.GetIsotope() or mol.GetBondBetweenAtoms(root, host).GetStereo():
+        return '', frozenset()
+    text = aminiumylidene_prefix(mol, root, host) if atom.GetDegree() > 1 else 'azaniumylidene'
+    return (text, frozenset(collect_subtree(mol, root, host))) if text else ('', frozenset())
 
 
 def _ring_link_prefix(mol, Chem, root, host):
@@ -798,12 +821,27 @@ def ranked_row(mol, Chem, skeleton, frames, groups=(), *, free=None, blocked=Non
         if lowest[1]:
             full = keep(full, lambda r: crowded[r[3].indicated])
         # P-58.2.3.1.3 (1): else a single one takes that nonfusion atom, whatever hydrogen has to be added.
+        if sites and any(len(state.indicated) > 1 for state in states):
+            # Of several, the first is as low as possible and the others serve suffixes (P-58.2.3.1.3 (2)):
+            # 4,4a-dihydro-2H,5H-benzo[1,2-b:4,3-c']dipyran-5,6(6aH)-dione. The lowest ones stand where
+            # nothing has to be added to them: 1H,5H-pyrido[3,2,1-ij]quinoline-6,8-dione (P-58.2.3.1.4).
+            indicated = [_low(r[2][i] for i in r[3].indicated) for r in full]
+            low = min(indicated)
+            if all(r[3].added for r, value in zip(full, indicated) if value == low):
+                full = keep(full, lambda r: min(r[2][i] for i in r[3].indicated))
+                full = keep(full, lambda r: -len(sites.intersection(r[3].indicated)))
     full = keep(full, lambda r: _low(r[2][i] for i in r[3].indicated))
     ions = lambda r: _low(r[2][site] for site, _ in chemistry.charges)
     ends = lambda r: _low(r[2][site] for _, site in chemistry.suffix)
     # P-73.6: free valences are low before the cationic centres of a prefix, P-74.1.2: those before other suffixes.
     for low in (ions, ends) if free is None else (ends, ions):
         full = keep(full, low)
+    if any(state.added for state in states):
+        # P-58.2.2.2: added hydrogen belongs to peripheral atoms when there is a choice.
+        whole = [ring for ring in mol.GetRingInfo().AtomRings()
+                 if skeleton.mancude.issuperset(ring) and skeleton.bridge.isdisjoint(ring)]
+        inner = {i for i in skeleton.mancude if sum(i in ring for ring in whole) > 2}
+        full = keep(full, lambda r: len(inner.intersection(r[3].added)))
     expanded = []
     for frame, located, key, state in full:
         after = _sequence(frame.locants)

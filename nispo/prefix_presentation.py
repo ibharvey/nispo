@@ -51,8 +51,12 @@ _BIPHENYL = re.compile(
 _PLAIN_BIPHENYL_LIGAND = re.compile(r"\(([2-6]-phenylphenyl)\)(?=amino\b)")
 _PHENYLALKYL = re.compile(r"(?<![\w,'])(?:2-\(phenyl\)ethyl|3-\(phenyl\)propyl)\b")
 _FIXED_HYDROGEN = re.compile(r"[0-9]+'*[a-z]?(?:,[0-9]+'*[a-z]?)*H")
-_FUSION_SIDE = r"(?:[a-z]{1,4}'*|[a-z][1-9][0-9]*)"
-_PERIPHERAL_FUSION = re.compile(r"[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*(?::[0-9]+'*(?:,[0-9]+'*)*-[a-z]{1,4}'*)*")
+# Fused sides of one component; more than four are successive letters, as in [1,10,9,8-opqra] (P-25.3.1.3).
+_LONG_RUN = "|".join("abcdefghijklmnopqrstuvwxyz"[k:k + size] + "(?:ab?)?" for size in range(9, 3, -1) for k in range(27 - size))
+_FUSION_LETTERS = rf"(?:(?:[a-z]'+)+|{_LONG_RUN}|[a-z]{{1,4}})'*"
+_FUSION_SIDE = rf"(?:{_FUSION_LETTERS}|[a-z][1-9][0-9]*)"
+_PERIPHERAL_FUSION = re.compile(rf"[0-9]+'*(?:,[0-9]+'*)*-{_FUSION_LETTERS}(?::[0-9]+'*(?:,[0-9]+'*)*-{_FUSION_LETTERS})*")
+_LOCATED_SIDES = re.compile(rf"[0-9,.'^:;\-]+(?:{_FUSION_LETTERS}(?:[0-9,.'^:;\-]+{_FUSION_LETTERS})*)?")
 # P-25.3.4.1.1: a second-order descriptor with fusion locants, as in [6a',1':5,6].
 _FUSION_LOCANTS = r"[0-9]+[a-z]?'*(?:,[0-9]+[a-z]?'*)*"
 _HIGHER_FUSION = re.compile(rf"{_FUSION_LOCANTS}:{_FUSION_LOCANTS}(?:;{_FUSION_LOCANTS}:{_FUSION_LOCANTS})*")
@@ -352,8 +356,7 @@ def _structural_bracket(raw, before):
     if _FUSION_SIDES.fullmatch(raw) and re.search(r"[a-z]$", before):
         return True
     if (re.search(r"[a-z]$", before)
-            and re.fullmatch(r"[0-9,.'^:;\-]+(?:[a-z]{1,4}'*(?:[0-9,.'^:;\-]+[a-z]{1,4}'*)*)?",
-                             raw)):
+            and _LOCATED_SIDES.fullmatch(raw)):
         return True
     if re.search(r"[a-z]$", before) and _HIGHER_FUSION.fullmatch(raw):
         return True
