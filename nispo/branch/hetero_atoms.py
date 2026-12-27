@@ -1009,6 +1009,9 @@ def _nitrogen_prefix(mol, idx: int, parent_idx: int) -> str:
         amido = acid_amido_prefix(mol, Chem, idx, parent_idx, collect_subtree(mol, idx, parent_idx))
         if amido:
             return amido
+    hydrazinyl = _organyl_hydrazinyl(mol, idx, parent_idx, heavy)
+    if hydrazinyl:
+        return hydrazinyl
     names = []
     for nidx in heavy:
         name = _nitrogen_ligand_prefix(mol, nidx, idx)
@@ -1016,6 +1019,34 @@ def _nitrogen_prefix(mol, idx: int, parent_idx: int) -> str:
             return ""
         names.append(name)
     return _amino_prefix_from_ligands(mol, idx, parent_idx, names)
+
+
+def _organyl_hydrazinyl(mol, idx: int, parent_idx: int, heavy) -> str:
+    """P-68.3.1.2.1: -NR-NR2 with organyl groups is hydrazin-1-yl, not amino on amino."""
+    from ..formatting import format_prefixes
+
+    beyond = [n for n in heavy if mol.GetAtomWithIdx(n).GetAtomicNum() == 7]
+    if len(beyond) != 1:
+        return ""
+    rows = []
+    for place, end, gone in (("1", idx, {parent_idx, beyond[0]}), ("2", beyond[0], {idx})):
+        atom = mol.GetAtomWithIdx(end)
+        if atom.IsInRing() or atom.GetFormalCharge() or atom.GetIsotope() or any(
+                b.GetBondTypeAsDouble() != 1 for b in atom.GetBonds()):
+            return ""
+        for n in atom.GetNeighbors():
+            if n.GetIdx() in gone or n.GetAtomicNum() == 1:
+                continue
+            if n.GetAtomicNum() != 6 or any(
+                    b.GetBondTypeAsDouble() > 1 and b.GetOtherAtom(n).GetAtomicNum() not in (6, 7)
+                    or b.GetBondType() == Chem.BondType.DOUBLE and b.GetOtherAtom(n).GetAtomicNum() == 7
+                    or b.GetBondTypeAsDouble() == 3 for b in n.GetBonds()):
+                return ""               # hydrazides, amidrazones and cyanamides have prefixes of their own
+            text = _nitrogen_ligand_prefix(mol, n.GetIdx(), end)
+            if not text:
+                return ""
+            rows.append((place, text))
+    return format_prefixes(rows, hierarchical_enclosures=True) + "hydrazin-1-yl" if rows else ""
 
 
 def _terminal_chain_hydrazinyl(mol, idx: int, parent_idx: int) -> str:

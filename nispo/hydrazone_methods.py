@@ -2,11 +2,13 @@
 
 from dataclasses import dataclass
 from functools import lru_cache
+import re
 
 from .functional_class_queries import hydrazone_query
 
 from .molecule_iteration import iter_atoms, iter_bonds
 from .naming_methods import MethodDecision
+from .prefix_only_groups import nitro_charge, prefix_only_atoms
 
 
 RULE = "P-41/P-44/P-45/P-68.3.1.2.1/P-68.3.1.2.2/P-16.9/P-82/P-91.3/P-93.4"
@@ -37,7 +39,7 @@ def _sites(mol):
             continue
         n2 = imine_ns[0]
         if any(a.GetAtomicNum() not in {1, 6} for a in carbon.GetNeighbors()
-               if a.GetIdx() != n2.GetIdx()):
+               if a.GetIdx() != n2.GetIdx() and not (a.GetFormalCharge() and nitro_charge(a))):
             continue  # Hydrazides and amidrazones have distinct functional parents.
         terminal_ns = [a for a in n2.GetNeighbors()
                        if a.GetAtomicNum() == 7 and _order(mol, n2.GetIdx(), a.GetIdx()) == 1]
@@ -334,6 +336,9 @@ def mapped_ylidene_prefix(mol, Chem, carbon, nitrogen, terminal_nitrogen=None, *
     return _ylidene_geometry(mol, Chem, site, name, locant)
 
 
+_SIMPLE_YLIDENE = re.compile(r'(?:\((?:\d+[RSEZ],?)+\)-|\([EZ]\)-)?(?!.*(?:fluoro|chloro|bromo|iodo|oxy|amino|nitro|azido|phenylm))[a-z]+(?:-\d+-[a-z]*)*ylidene')
+
+
 def _azine_decision(mol, Chem, sites):
     """Name a bounded neutral acyclic azine by its two hydrazine ylidene groups."""
     from .component_mapping import MappedComponent, decorate_component, hydrogen_bindings
@@ -348,9 +353,9 @@ def _azine_decision(mol, Chem, sites):
             and left.imine_nitrogen != right.imine_nitrogen
             and left.carbon != right.carbon):
         return None
-    if any(a.GetFormalCharge() or a.GetNumRadicalElectrons() for a in iter_atoms(mol)):
+    if _unlike_charge(mol):
         return None
-    if any(a.GetAtomicNum() not in {1, 6, 7} for a in iter_atoms(mol)):
+    if _ring_nitrogen(mol) or not _principal_substituents(mol, {left.imine_nitrogen, right.imine_nitrogen}):
         return None
     if any(a.GetIsotope() for a in iter_atoms(mol)
            if a.GetAtomicNum() == 7):
@@ -380,12 +385,6 @@ def _azine_decision(mol, Chem, sites):
     carbon_atoms = set().union(*(set(item[1]) for item in components))
     if carbon_atoms & nitrogen_atoms:
         return None
-    if any(a.GetAtomicNum() == 6 and a.GetIdx() not in carbon_atoms
-           for a in iter_atoms(mol)):
-        return None
-    if any(a.GetAtomicNum() == 7 and a.GetIdx() not in nitrogen_atoms
-           for a in iter_atoms(mol)):
-        return None
     # Symmetrical azines use the source's di(prefix) hydrazine construction;
     # unlike groups are both enclosed and cited as separate prefixes.
     same_name = components[0][0] == components[1][0]
@@ -402,12 +401,16 @@ def _azine_decision(mol, Chem, sites):
         # symmetric acetone azine example. Compound and descriptor-bearing
         # units retain the enclosure required by P-16.5.
         if "(" in yname or "[" in yname or "-" in yname:
-            prefix_text = "di" + enclose_name_unit(yname)
+            # P-16.3.5: a substituted unit takes bis, a simple one di.
+            simple = _SIMPLE_YLIDENE.fullmatch(yname[1:-1] if yname[0] == "(" and yname[-1] == ")" else yname)
+            prefix_text = ("di" if simple else "bis") + enclose_name_unit(yname)
         else:
             prefix_text = "di" + yname
     else:
         ordered = sorted(components, key=lambda item: prefix_alphabetization_key(item[0]))
-        prefix_text = "".join(enclose_name_unit(item[0]) for item in ordered)
+        # P-16.5.1: no marks around a simple prefix at the front of the name.
+        words = [item[0] for item in ordered]
+        prefix_text = (words[0] if words[0].isalpha() else enclose_name_unit(words[0])) + enclose_name_unit(words[1])
     if not prefix_text:
         return None
     name = prefix_text + "hydrazine"
@@ -454,9 +457,22 @@ def _azine_decision(mol, Chem, sites):
                           tuple(locants), (), tuple(roles))
 
 
+def _ring_nitrogen(mol):
+    """P-41, class 21: a nitrogen heterocycle is senior to hydrazine."""
+    return any(a.GetAtomicNum() == 7 and a.IsInRing() for a in iter_atoms(mol))
+
+
+def _unlike_charge(mol):
+    """A radical, or a charge outside the nitro, azido and like groups."""
+    charged = [a.GetIdx() for a in iter_atoms(mol) if a.GetFormalCharge()]
+    return (any(a.GetNumRadicalElectrons() for a in iter_atoms(mol))
+            or bool(charged) and not prefix_only_atoms(mol).issuperset(charged))
+
+
 def _principal_substituents(mol, n_atoms):
     # Halogens, ethers and aromatic heteroatoms can occur in a substituent.
     # Other characteristic groups require their own seniority comparison.
+    n_atoms = n_atoms | prefix_only_atoms(mol)
     for atom in iter_atoms(mol):
         if atom.GetIdx() in n_atoms or atom.GetAtomicNum() in {1, 6, 9, 17, 35, 53}:
             continue
@@ -540,7 +556,7 @@ def _bis_hydrazone_decision(mol, Chem, sites):
     centers = frozenset(site.carbon for site in sites)
     if (len(nitrogens) != 4 or len(centers) != 2 or mol.GetStereoGroups()
             or not _principal_substituents(mol, nitrogens)
-            or any(a.GetFormalCharge() or a.GetNumRadicalElectrons() for a in iter_atoms(mol))):
+            or _unlike_charge(mol)):
         return None
     ends = [_hydrazine_end(mol, Chem, site, 'hydrazine') for site in sites]
     if (not all(ends) or ends[0][0] != ends[1][0] or ends[0][1] & ends[1][1]
@@ -629,6 +645,11 @@ def hydrazone_parent_decision(mol, Chem):
     decision = hydrazone_decision(mol, Chem, sites=sites)
     if decision is not None or not mol.GetRingInfo().NumRings():
         return decision
+    if _ring_nitrogen(mol) and _principal_substituents(mol, {
+            i for site in sites for i in (site.imine_nitrogen, site.terminal_nitrogen)}):
+        from .ring_parents import ring_parent_decision
+
+        return ring_parent_decision(mol, Chem, None)
     from .extended_inventory import selection_inventory
     from .mapped_ring_parents import records
 
@@ -664,13 +685,14 @@ def hydrazone_decision(mol, Chem, *, sites=None):
         return None
     site = sites[0]
     n_atoms = {site.imine_nitrogen, site.terminal_nitrogen}
-    if any(a.GetFormalCharge() or a.GetNumRadicalElectrons() for a in iter_atoms(mol)):
+    if _unlike_charge(mol):
         return None
-    if not _principal_substituents(mol, n_atoms):
+    if _ring_nitrogen(mol) or not _principal_substituents(mol, n_atoms):
         return None
     # Exactly one C=N-N centre remains after the bounded two-arm azine
     # operation above; connected higher hydrazone families remain separate.
-    if sum(1 for a in iter_atoms(mol) if a.GetAtomicNum() == 7 and any(
+    outside = prefix_only_atoms(mol)
+    if sum(1 for a in iter_atoms(mol) if a.GetAtomicNum() == 7 and a.GetIdx() not in outside and any(
             b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(a).GetAtomicNum() == 6
             for b in a.GetBonds())) != 1:
         return None

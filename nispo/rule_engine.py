@@ -849,7 +849,7 @@ class NamingEngine:
                     if assembly is not None:
                         return _commit_general_method(assembly, 'equivalent-cyclic-imide-arms',
                             telemetry=telemetry, result_state=result_state)
-            if name and not depth and (recovery_graph.GetNumAtoms() > 4 or 'iumylidene' in name
+            if name and not depth and (recovery_graph.GetNumAtoms() > 3 or 'iumylidene' in name
                                                 or name.endswith('formamidinium')):
                 repaired = self._senior_class_repair(recovery_graph, name, result_state)
                 if repaired:
@@ -1108,6 +1108,8 @@ class NamingEngine:
         from .ring_parents import fused_ester_name, von_baeyer_suffix_name
         from .senior_class_repairs import (equal_ester_name, fused_ring_name, senior_class_name,
                                            ylidene_cyanamide_name, zwitterion_acid_name)
+        from .cited_ester_parents import central_diester_name, cited_ester_name, phane_arm_name
+        from .nitrogen_class_repairs import nitrogen_class_name
         from .parent_class_repairs import senior_parent_name
         from .spiro_component_spelling import spiro_component_name
         from .polyol_ester_words import senior_polyester_name
@@ -1119,7 +1121,11 @@ class NamingEngine:
         from .group_count_parents import (assembly_ester_name, configured_ring_name, equal_alkanone_name,
                                            group_count_name)
         from .ring_system_agreement import agreed_ring_name
-        repaired = (senior_ester_name(mol, self._Chem, name)
+        from .replacement_chain_amides import replacement_amide_name
+        from .small_carbon_classes import small_carbon_name
+        repaired = (small_carbon_name(mol, self._Chem, name)
+                    or central_diester_name(mol, self._Chem, name)
+                    or senior_ester_name(mol, self._Chem, name)
                     or anionic_phosphate_name(mol, self._Chem, name)
                     or senior_phosphate_name(mol, self._Chem, name)
                     or anionic_diester_name(mol, self._Chem, name)
@@ -1140,7 +1146,11 @@ class NamingEngine:
                     or equal_ester_name(mol, self._Chem, name)
                     or senior_parent_name(mol, self._Chem, name)
                     or agreed_ring_name(mol, self._Chem, name)
-                    or spiro_component_name(mol, self._Chem, name))
+                    or spiro_component_name(mol, self._Chem, name)
+                    or cited_ester_name(mol, self._Chem, name)
+                    or nitrogen_class_name(mol, self._Chem, name)
+                    or replacement_amide_name(mol, self._Chem, name)
+                    or ('phane' in name and phane_arm_name(mol, self._Chem, name)))
         if repaired:
             _record_general_construction(
                 result_state, 'general:senior-class', 'functional-class', 'P-41',

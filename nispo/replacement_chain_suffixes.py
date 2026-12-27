@@ -20,7 +20,7 @@ _CHAIN = (6, 7, 8, 16)
 
 
 def terminal_chain_name(mol, Chem, _numbers):
-    if not _plain(mol, Chem, {1, *_CHAIN, *_HALIDE}, configured=True) or any(
+    if not _plain(mol, Chem, {1, *_CHAIN, *_HALIDE}, configured=True, limit=150) or any(
             a.GetAtomicNum() == 16 and a.GetTotalValence() != 2 or a.GetAtomicNum() == 7 and a.GetTotalValence() != 3
             for a in mol.GetAtoms()):
         return ''

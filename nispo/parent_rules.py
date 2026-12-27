@@ -2399,6 +2399,8 @@ class HydrazineParentRule:
         bond = mol.GetBondBetweenAtoms(left_idx, right_idx)
         if bond is None or bond.GetBondType() != self._Chem.BondType.SINGLE:
             return
+        if any(a.GetAtomicNum() == 7 and a.IsInRing() for a in mol.GetAtoms()):
+            return                  # P-41, class 21: a nitrogen heterocycle is senior to hydrazine
         if left.GetTotalNumHs() + right.GetTotalNumHs() + left.GetDegree() + right.GetDegree() != 6:
             return
         names_by_side: list[tuple[str, list[str]]] = []
@@ -2466,7 +2468,14 @@ def _hydrazine_parent_name(names_by_side: Sequence[tuple[str, Sequence[str]]]) -
         return "hydrazine"
     if len(occupied) == 1 and occupied[0][0] == "2":
         occupied = [("1", occupied[0][1])]
-    from .formatting import format_prefixes
+    from .formatting import format_prefixes, prefix_alphabetization_key
+    # P-14.4: lowest locants, then for the prefix cited first.
+    def numbering(rows):
+        cited = sorted((prefix_alphabetization_key(_strip_outer_parentheses(name)), locant)
+                       for locant, names in rows for name in names)
+        return sorted(locant for _key, locant in cited), [locant for _key, locant in cited]
+
+    occupied = min((occupied, [(str(3 - int(locant)), names) for locant, names in occupied]), key=numbering)
     # A hydrazine attachment locant precedes the complete substituent. Its
     # own stereodescriptors, locants and internal substituents must stay
     # enclosed together; stripping them produced 1-(3R)-...ylhydrazine.

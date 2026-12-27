@@ -448,8 +448,8 @@ def ring_n_attached_ester_ethyl_prefix(mol, root_idx, parent_idx):
     return mol_cache_set(mol, key, result)
 
 
-def configured_ring_carbonyl(mol, carbonyl_idx, parent_idx):
-    """P-65.1.7.4.2: a configured ring-CO- prefix, by the name of its carboxylic acid, or ''."""
+def configured_ring_carbonyl(mol, carbonyl_idx, parent_idx, *, plain=False):
+    """P-65.1.7.4.2: a configured (or ``plain``) ring-CO- prefix, by the name of its carboxylic acid, or ''."""
     from rdkit import Chem
 
     from ..analogue_configuration import _ORIGIN, mark_origins, with_original_descriptors
@@ -467,7 +467,7 @@ def configured_ring_carbonyl(mol, carbonyl_idx, parent_idx):
             carbonyl_idx, parent_idx).GetBondTypeAsDouble() != 1:
         return ''
     scope = frozenset(collect_subtree(mol, carbonyl_idx, parent_idx))
-    if parent_idx in scope or not has_annotations(mol, scope) or mol.GetStereoGroups() or any(
+    if parent_idx in scope or not (plain or has_annotations(mol, scope)) or mol.GetStereoGroups() or any(
             a.GetIsotope() or a.GetFormalCharge() or a.GetNumRadicalElectrons()
             for a in map(mol.GetAtomWithIdx, scope)):
         return ''

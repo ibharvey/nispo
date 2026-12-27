@@ -2314,6 +2314,18 @@ def _carbonyl_substituent_prefix(mol, idx: int, parent_idx: int) -> str:
         chain = alkanoyl_from_alkyl(name, locants=mol.GetAtomWithIdx(parent_idx).GetAtomicNum() == 7)
         if chain:
             return chain
+        if re.search(r'(?:oxa|aza|thia|sila)[a-z]+-\d+-yl$', name):
+            # P-65.1.7.4.1: an 'a' chain that ends in the acyl group changes '-oic acid' to '-oyl'.
+            from ..modified_acid_prefixes import _acyl_acid_name
+            acid = _acyl_acid_name(mol, frozenset(collect_subtree(mol, idx, parent_idx)), idx)
+            if re.search(r'(?:an|en|yn)-\d+-oic acid$', acid):
+                return acid[:-len('ic acid')] + 'yl'
+    if mol.GetAtomWithIdx(distal).IsInRing() and mol.GetAtomWithIdx(distal).GetAtomicNum() == 6:
+        # P-65.1.7.4.2: the prefix is formed from the name of the carboxylic acid of the ring.
+        from .preferred_acyl import configured_ring_carbonyl
+        ring_acyl = configured_ring_carbonyl(mol, idx, parent_idx, plain=True)
+        if ring_acyl:
+            return ring_acyl
     # The complete organyl is attached to carbonyl. An internal enclosure
     # does not bind its other substituents to that organyl free valence.
     branched_attachment = sum(n.GetAtomicNum() > 1 and n.GetIdx() != idx

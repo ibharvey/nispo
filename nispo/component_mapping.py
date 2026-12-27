@@ -1373,13 +1373,23 @@ def mapped_general_branch(mol, Chem, root, blocked):
             text, atoms = _isolated_configured_branch(mol, Chem, root, blocked, general=True)
         if not text:
             text, atoms = _mapped_general_branch(mol, Chem, root, blocked)
-        if not text:
+        if not text or _uncited_ring_ylidene(mol, Chem, root, atoms, text):
             from .ylidene_configuration import configured_chain_prefix
-            text, atoms = configured_chain_prefix(mol, Chem, root, blocked)
+            again = configured_chain_prefix(mol, Chem, root, blocked)
+            text, atoms = again if again[0] or not text else (text, atoms)
         if not text:
             text, atoms = _configured_alkoxy(mol, Chem, root, blocked)
         cache[key] = (acyl_from_oxoalkyl(mol, root, blocked, text) if text else text), atoms
     return cache[key]
+
+
+def _uncited_ring_ylidene(mol, Chem, root, atoms, text):
+    """Whether ``text`` leaves out the configuration of a double bond between its chain and a ring (P-93.5.1.4)."""
+    if mol.GetAtomWithIdx(root).IsInRing():
+        return False
+    return any(bond.GetStereo() and {bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()} <= atoms
+               and bond.GetBeginAtom().IsInRing() != bond.GetEndAtom().IsInRing() for bond in mol.GetBonds()
+               ) and not _general_branch_stereo_is_cited(mol, Chem, atoms, text)
 
 
 def _configured_alkoxy(mol, Chem, root, blocked):

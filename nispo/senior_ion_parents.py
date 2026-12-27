@@ -83,8 +83,9 @@ def _senior_phosphates(mol, charge):
     from .senior_inorganic_esters import _ACIDS
 
     rows = _phosphate_chains(mol, charge)
+    # A phosphorus atom in a ring belongs to a heterocycle, a class below esters (P-41), and is no acid.
     if not rows or any(a.GetAtomicNum() == 15 and a.GetIdx() not in {i for row in rows for i in row.phosphorus}
-                       for a in mol.GetAtoms()):
+                       and (charge or not a.IsInRing()) for a in mol.GetAtoms()):
         return []
     owned = {i for row in rows for i in row.free}
     if charge:
@@ -95,6 +96,7 @@ def _senior_phosphates(mol, charge):
         if any(a.GetFormalCharge() for a in mol.GetAtoms() if a.GetIdx() not in _nitro_charges(mol)):
             return []
         phosphorus = {i for row in rows for i in row.phosphorus}
+        phosphorus |= {a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() == 15 and a.IsInRing()}
         if any(row[0] not in phosphorus for query in _ACIDS for row in _matches(mol, query)):
             return []
         others = ()
