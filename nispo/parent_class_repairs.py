@@ -11,6 +11,7 @@ import re
 from .class_followups import _ester_words, _matches, _name, _side
 from .constants import ROOTS
 from .modified_acid_names import arm_text, split_prefixes
+from .sulfo_group_prefixes import acid_with_sulfo_groups_name
 
 _ESTER = '[#6;!$(C=[O,S,N])][OX2;!R][CX3;!R](=[OX1])[#6]'
 _RING_ACID = '[P;X4;R;$(P[O,N,S;R])](=[OX1])[OX2H1]'
@@ -319,7 +320,7 @@ def ring_oxime_name(mol, Chem, name):
     return _swap(related, {marker: (texts.pop(), 1)}) if related.endswith('imine') else ''
 
 
-_CHECKS = (ring_oxime_name, isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
+_CHECKS = (acid_with_sulfo_groups_name, ring_oxime_name, isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
            longer_acid_chain_name, ester_of_fuller_acid_name)
 
 
