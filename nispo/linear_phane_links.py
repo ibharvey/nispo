@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 
+from .configuration_census import cited_labels
 from .constants import MULT
 
 
@@ -52,8 +54,7 @@ def phane_bridge(mol, Chem, joints, labels=None, record=None):
     if match is None:
         return ''
     if record is not None:
-        wanted = sorted([*record.atoms.values(), *record.bonds.values()])
-        if sorted(re.findall(r'(?<=\d)[RSEZrs](?=[,)])', match[1])) != wanted:
+        if cited_labels(match[1])[0] != Counter([*record.atoms.values(), *record.bonds.values()]):
             return ''
         record.cited |= set(record.atoms) | set(record.bonds)
     return f'{match[1]}-{many}yl'

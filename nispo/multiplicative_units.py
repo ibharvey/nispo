@@ -30,7 +30,9 @@ _FUSED = re.compile(r"\[(?:[\d,:']+-)?[a-z][a-z,:'\d-]*\]")
 _KINDS = frozenset({'acid', 'sulfonic-acid', 'sulfinic-acid', 'phosphonic-acid', 'amide', 'sulfonamide', 'nitrile',
                     'aldehyde', 'ketone', 'alcohol', 'phenol', 'thiol', 'selenol', 'amine', 'hydrazide', 'urea', 'lactam',
                     'lactone', 'ammonium'})
+_MOST_UNITS, _MOST_ATOMS = 12, 160
 _NITROGEN_KINDS = frozenset({'amide', 'sulfonamide', 'hydrazide', 'urea'})
+_ONES = frozenset({'ketone', 'lactone', 'lactam'})      # one suffix of a ring for these, P-65.6.3.5.1
 _MARKER = {9: 'fluoro', 17: 'chloro', 35: 'bromo', 53: 'iodo'}
 
 
@@ -116,7 +118,7 @@ def _joints(mol, Chem, inventory, systems):
             if len(exits) == 1:
                 joints.append(exits[0])
         return joints if len({_ring_core(mol, Chem, s) for s in top}) == 1 else None
-    if len({g.kind for g in groups}) != 1:
+    if len({'one' if g.kind in _ONES else g.kind for g in groups}) != 1:
         return None
     amines = groups[0].kind == 'amine'
     if amines:
@@ -210,7 +212,7 @@ def _nitrogen_joints(mol, inventory):
     """Amides, hydrazides and ureas joined through their outermost nitrogen atoms:
     N,N′-(ethane-1,2-diyl)diacetamide."""
     groups = inventory.principal
-    if len({g.kind for g in groups}) != 1 or groups[0].kind not in _NITROGEN_KINDS or not 2 <= len(groups) <= 4:
+    if len({g.kind for g in groups}) != 1 or groups[0].kind not in _NITROGEN_KINDS or not 2 <= len(groups) <= _MOST_UNITS:
         return None
     centers = [g.center for g in groups]
     joints = []
@@ -358,7 +360,7 @@ def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
         rest = name[len(word):]
         if rest in {'methanol', 'methanamine', 'methanethiol', 'methaneselenol'}:
             return rest, '', False  # P-14.3.4.6: a mononuclear parent hydride has no locants
-        return (rest, '2', False) if rest in {'acetic acid', 'acetonitrile'} else None
+        return (rest, '2', False) if rest in _ONE_PLACE else None
     split = split_prefixes(name)
     if split is None:
         return None
@@ -373,6 +375,8 @@ def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
     return head + ('-' if head and parent[:1].isdigit() else '') + parent, joints[0], bool(rest)
 
 
+# P-14.3.4.3: the parents whose hydrogen atoms are all alike take one prefix without a locant.
+_ONE_PLACE = frozenset({'acetic acid', 'acetonitrile', 'propanedioic acid', 'butanedioic acid'})
 _DETACHABLE = frozenset(_MARKER.values())
 
 
@@ -560,6 +564,35 @@ def _flip_chain(unit, last):
                            hierarchical_enclosures=True) + parent
 
 
+def _acyl_chain_word(mol, Chem, path, before, after):
+    """A segment with one carbonyl end, -CO-CH2- as 2-oxoethane-2,1-diyl: locant 1 towards the unit (P-15.3.1.2.2.4)."""
+    from .modified_acid_names import arm_text
+
+    size, rows, located = len(path), [], {}
+    if size not in ROOTS or any(order(mol, a, b) != 1 for a, b in zip((before, *path), (*path, after))):
+        return ''
+    for place, idx in zip(range(size, 0, -1), path):
+        located[idx] = str(place)
+        atom = mol.GetAtomWithIdx(idx)
+        if atom.IsInRing():
+            return ''
+        for n in atom.GetNeighbors():
+            if n.GetIdx() in {before, after, *path}:
+                continue
+            if order(mol, idx, n.GetIdx()) == 2:
+                text = 'oxo' if n.GetAtomicNum() == 8 else ''
+            elif idx in (path[0], path[-1]) and n.GetAtomicNum() == 6 and not n.IsInRing():
+                return ''           # the chain of the segment would go on there
+            else:
+                text = arm_text(mol, Chem, n.GetIdx(), idx)
+            if not text:
+                return ''
+            rows.append((str(place), text))
+    unit = f'{format_prefixes(rows, hierarchical_enclosures=True)}{ROOTS[size]}ane-{size},1-diyl'
+    record = _LINKER.get()
+    return unit if record is None else record.write(mol, unit, located, _own(mol, [path[0], path[-1]], before, after))
+
+
 def _key(locant):
     match = re.match(r'(\d*)(.*)', str(locant))
     return int(match[1] or 0), match[2]
@@ -573,8 +606,11 @@ def _word(mol, Chem, segment, before, after, central=False):
         return _hetero_word(mol, Chem, atoms, before, after)
     if kind == 'acyl' and len(atoms) == 1:
         return 'carbonyl'
-    if kind in {'acyl', 'mixed'}:
-        return ''
+    ends = [_oxo(mol, mol.GetAtomWithIdx(i)) for i in (atoms[0], atoms[-1])]
+    if kind == 'acyl' or all(ends):
+        return _acyl_core(mol, Chem, atoms, before, after)
+    if any(ends):
+        return _acyl_chain_word(mol, Chem, atoms, before, after)
     return _carbon_word(mol, Chem, atoms[0], atoms[-1], before, after)
 
 
@@ -889,7 +925,10 @@ def _outward(center, words, count):
     parts = []
     for word in words:
         plain = split_front(word)[1]
-        bare = _plain_word(plain) or re.fullmatch(r"[a-z]+-[\d,']+-[a-z]+", plain) or plain[0].isdigit()
+        rows = split_prefixes(plain)
+        # P-15.3.1.2.2.4: a substituted segment is enclosed, bis[(1-chloroethane-2,1-diyl)oxy].
+        bare = _plain_word(plain) or re.fullmatch(r"[a-z]+-[\d,']+-[a-z]+", plain) or plain[0].isdigit() and (
+            len(words) == 1 or not rows or not rows[0])
         parts.append(word if bare else enclose_name_unit(word))
     text = parts[0]
     for before, part in zip(parts, parts[1:]):
@@ -1180,9 +1219,18 @@ def _marked_locants(mol, Chem, atoms, markers):
     return {root: row[0] for root, row in found.items()} if all(len(row) == 1 for row in found.values()) else None
 
 
+def _heterounits(mol, atoms):
+    """P-51.4.1.1: the number of heterounits, among which -SS-, -OO- and -N=N- count once."""
+    rows = {i for i in atoms if mol.GetAtomWithIdx(i).GetAtomicNum() not in {1, 6, *_HALOGENS}
+            and not mol.GetAtomWithIdx(i).IsInRing()}
+    pairs = [b for b in mol.GetBonds() if {b.GetBeginAtomIdx(), b.GetEndAtomIdx()} <= rows
+             and b.GetBeginAtom().GetAtomicNum() == b.GetEndAtom().GetAtomicNum()]
+    return len(rows) - len(pairs)
+
+
 def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
     """(rank, ..., name) of the multiplicative name with these joints, or None."""
-    if not joints or not 2 <= len(joints) <= 6:
+    if not joints or not 2 <= len(joints) <= _MOST_UNITS:
         return None
     units = []
     for root, connector in joints:
@@ -1212,13 +1260,12 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
     if unit is None:
         return None
     between = {i for (a, _c), (b, _d) in combinations(joints, 2) for i in Chem.GetShortestPath(mol, a, b)}
-    hetero = [i for i in linker & between if mol.GetAtomWithIdx(i).GetAtomicNum() not in {1, 6, *_HALOGENS}
-              and not mol.GetAtomWithIdx(i).IsInRing()]
+    hetero = _heterounits(mol, linker & between)
     from .linear_phane_links import held_by_a_phane, phane_bridge
     # The nitrogen atom of an amine suffix is no node of a phane.
     phane = len(systems) >= 4 and _phane_chain(
         mol, Chem, systems, frozenset(g.center for g in inventory.principal if g.kind == 'amine'))
-    if not phane and len(hetero) >= 4 and not any(joints[0][0] in s for s in systems):
+    if not phane and hetero >= 4 and not any(joints[0][0] in s for s in systems):
         return None  # P-51.4: a replacement chain is formed instead
     if phane and not held_by_a_phane(mol, systems, inventory, linker):
         return None
@@ -1296,7 +1343,7 @@ def _chain_aminium_only(mol):
 
 def multiplicative_decision(mol, Chem):
     from .shape_stereochemistry import has_shape
-    if (not 8 <= mol.GetNumHeavyAtoms() <= 110 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
+    if (not 8 <= mol.GetNumHeavyAtoms() <= _MOST_ATOMS or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
             or _unmodelled(mol) and not _nitro_only(mol) and not _chain_aminium_only(mol)
             or has_shape(mol)):
         return None
@@ -1320,7 +1367,7 @@ def multiplicative_decision(mol, Chem):
         return None
     if not inventory.principal and len(set(ranks)) == len(ranks) and mol.GetRingInfo().NumRings() < 2:
         return None
-    if inventory.principal and not 2 <= len(inventory.principal) <= 8:
+    if inventory.principal and not 2 <= len(inventory.principal) <= _MOST_UNITS:
         return None
     if any(g.kind not in _KINDS for g in inventory.principal):
         return None

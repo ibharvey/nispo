@@ -17,7 +17,7 @@ from .multiplicative_units import (_KINDS, _NITROGEN_KINDS, _assembled, _joints,
 
 # The class of the suffix, and the prefix that states the same group elsewhere in the name.
 _REPEATED = re.compile(r'amid[oe]|carboxy|hydroxy|amino|cyano|carbamoyl|sulfam|sulfanyl|oxo|formyl|sulfo')
-_MAX_CORES, _MAX_CHOICES = 10, 60
+_MAX_CORES, _MAX_CHOICES = 12, 16     # choices for each number of units
 
 
 def equal_units_name(mol, Chem, name):
@@ -43,7 +43,7 @@ def equal_units_name(mol, Chem, name):
         Chem.RemoveStereochemistry(mol)
     inventory = selection_inventory(mol)
     groups = inventory.principal
-    if not inventory.supported or len(groups) < 3 or any(g.kind not in _KINDS for g in groups):
+    if not inventory.supported or len(groups) < 2 or any(g.kind not in _KINDS for g in groups):
         return ''
     systems = _ring_systems(mol)
     found = []
@@ -69,9 +69,28 @@ def _viable(mol, Chem, groups, systems, stem):
         part = SimpleNamespace(supported=True, principal=chosen)
         for writer in _writers(chosen[0].kind):
             joints = writer(mol, Chem, part, systems)
-            if joints and len(joints) > 1 and _alike(mol, Chem, joints, stem, stems) and _on_one_link(
-                    mol, Chem, joints, systems):
-                yield chosen, joints
+            while joints and len(joints) > 1:
+                if _alike(mol, Chem, joints, stem, stems):
+                    if _on_one_link(mol, Chem, joints, systems):
+                        yield chosen, joints
+                    break
+                joints = _nearer(mol, Chem, chosen, joints)
+
+
+def _nearer(mol, Chem, chosen, joints):
+    """The joints one chain atom nearer to the suffix groups, or ().
+
+    The way to the link may leave the parent chain: in HOOC-CH(CH2-CH3)-CO-O- the unit is butanoic acid.
+    """
+    rows = []
+    for root, connector in joints:
+        ways = [Chem.GetShortestPath(mol, root, g.center) for g in chosen]
+        way = min((way for way in ways if connector not in way), key=len, default=())
+        if len(way) < 3 or mol.GetAtomWithIdx(way[1]).GetAtomicNum() != 6 or any(
+                mol.GetAtomWithIdx(i).IsInRing() for i in way[:2]):
+            return ()
+        rows.append((way[1], root))
+    return rows
 
 
 def _written(mol, Chem, groups, chosen, joints, systems, labels):
@@ -161,17 +180,26 @@ def _choices(mol, Chem, groups, systems):
         host = ring_of.get(group.center) or next((ring_of[n.GetIdx()] for n in mol.GetAtomWithIdx(
             group.center).GetNeighbors() if n.GetIdx() in ring_of), None)
         cores.setdefault(host or frozenset({group.center}), []).append(group)
-    if not 3 <= len(cores) <= _MAX_CORES and not (len(cores) == 2 and len(groups) > 3):
+    if not 2 <= len(cores) <= _MAX_CORES:
         return
     alike = {}
     for core, held in cores.items():
         key = (Chem.MolFragmentToSmiles(mol, atomsToUse=sorted(core)), tuple(sorted(g.kind for g in held)))
         alike.setdefault(key, []).append(held)
-    rows = [chosen for held in alike.values() for size in range(2, min(len(held), 6) + 1)
-            for chosen in combinations(held, size)]
-    rows.sort(key=lambda chosen: -len(chosen))
-    for chosen in rows[:_MAX_CHOICES]:
-        yield tuple(group for held in chosen for group in held)
+    around = {group.center: _surroundings(mol, Chem, group.center) for group in groups}
+    for size in range(max(map(len, alike.values())), 1, -1):
+        rows = [chosen for held in alike.values() for chosen in combinations(held, size)]
+        rows.sort(key=lambda chosen: len({tuple(sorted(around[g.center] for g in held)) for held in chosen}))
+        for chosen in rows[:_MAX_CHOICES]:
+            yield tuple(group for held in chosen for group in held)
+
+
+def _surroundings(mol, Chem, center):
+    """The atoms within three bonds of a group: units that are equal agree in most of them."""
+    near = {center}
+    for _step in range(3):
+        near |= {n.GetIdx() for i in near for n in mol.GetAtomWithIdx(i).GetNeighbors()}
+    return Chem.MolFragmentToSmiles(mol, atomsToUse=sorted(near), rootedAtAtom=center)
 
 
 def _alike(mol, Chem, joints, stem, stems):
