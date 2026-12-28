@@ -31,7 +31,7 @@ _LINKED_CHAIN = re.compile(r"(?P<unit>\d[\d,]*-[a-z][a-z\d,-]*[a-z]yl)oxy")
 _CONTRACTED = re.compile(r"(?P<stem>.*(?:meth|(?<!m)eth|(?<!cyclo)(?:prop|but)|phen))yl")
 _ENCLOSED_SIMPLE = re.compile(r"\((?P<unit>tert-butoxy)\)carbonyl")
 _ONE_NITROGEN = re.compile(r"(?:carbamo(?:yl|thioyl|selenoyl|telluroyl)|sulfamoyl)")
-_ONE_CARBON = re.compile(r"\(1(?P<label>[RSrsEZ])\)-(?P<rest>[^\d]*meth(?:yl|oxy|anol|anethiol))")
+_ONE_CARBON = re.compile(r"\(1[RSrsEZ]\)-[^\d]*meth(?:yl|oxy|anol|anethiol)")
 # Position 1, or 4 beside N-1, holds the only suffix or free valence, so i and 8 - i are alike.
 _SYMMETRIC = re.compile(
     r"phen(?:yl|oxy|ol|olate|oxide)|benz(?:oyl|oate|oic acid|amide|amido|aldehyde|onitrile)|anilin[eo]|"
@@ -54,7 +54,7 @@ def _cited(unit):
 
 def _first_low(unit):
     """``unit`` numbered in the direction that gives the prefix cited first the lowest locant."""
-    if not unit[:1].isdigit() or "," in unit[:2]:
+    if not _LOCANTS.match(unit) or not _SYMMETRIC.search(unit):
         return unit
     rows, parent = split_prefixes(unit) or ((), "")
     if len(rows) < 2 or not _SYMMETRIC.fullmatch(parent):
@@ -129,7 +129,7 @@ def _on_one_nitrogen(unit):
 def _bare_after_descriptor(unit):
     end = _enclosed_end(unit, 0) + 1
     rest = unit[end:]
-    if "(1-" in rest:       # an isotope locant of the same atom, as in (1-2H1)
+    if re.search(r"\(1-\d+[A-Z]", rest):     # an isotope locant of the same atom, as in (1-2H1)
         return ""
     return unit[:end] + (_bare(rest) or "")
 
@@ -150,7 +150,7 @@ def _ordered(unit):
             if word is None:
                 break
             first += len(word)
-        if unit[first:first + 1] in _CLOSING and unit[first:first + 1]:
+        if unit[first:first + 1] in _CLOSING:
             end = _enclosed_end(unit, first)
             text = unit[first + 1:end - 1]
         else:
