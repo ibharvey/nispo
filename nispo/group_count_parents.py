@@ -47,7 +47,9 @@ def _supported(mol, Chem):
 
 def group_count_name(mol, Chem, name):
     """The name on the parent that bears more principal groups than the parent of ``name``, or ''."""
+    from .component_mapping import mapped_general_branch
     from .extended_inventory import selection_inventory
+    from .mapped_principal_general import mapped_principal_decision
     from .polyol_ester_words import _chain_groups
     from .prefix_presentation import normalize_enclosing_marks
     from .ring_parents import ring_parent_name
@@ -74,6 +76,11 @@ def group_count_name(mol, Chem, name):
     cuts = _ring_arms(mol, best)
     new = normalize_enclosing_marks(_exchanged_name(mol, Chem, cuts, [])) if cuts else ''
     found = _cited(new)
+    if found is None or found[0] != cited[0] or found[1] <= cited[1]:
+        # An arm bound by a double bond is a prefix of the shorter chain.
+        method = mapped_principal_decision(mol, Chem, carbon_branch_resolver=mapped_general_branch)
+        new = normalize_enclosing_marks(method.name) if method is not None else ''
+        found = _cited(new)
     return new if found is not None and found[0] == cited[0] and found[1] > cited[1] else ''
 
 

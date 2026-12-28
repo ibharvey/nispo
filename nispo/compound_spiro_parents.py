@@ -12,6 +12,8 @@ from .formatting import prefix_alphabetization_key
 from .parent_selection import locant_key
 from .spiro_component_spelling import misplaced_hydrogen
 
+_TERMS = {8: 'oxa', 16: 'thia', 7: 'aza'}
+
 
 @dataclass(frozen=True, slots=True)
 class _SpiroHydrideState:
@@ -24,6 +26,27 @@ def skeletons(graph, Chem):
 
 def unsaturated_skeletons(graph, Chem):
     yield from _skeletons(graph, Chem, allow_unsaturated=True)
+
+
+def _carbon_numbered(submol, Chem, spiro):
+    """Components with the numberings of the hydrocarbon and an 'a' prefix for each heteroatom.
+
+    P-24.5.2 and P-24.5.4: the spiro atom has the low locant before the heteroatoms.
+    """
+    from .spiro_component_rules import _proved_hydride_component_names
+
+    terms = {a.GetIdx(): _TERMS[a.GetAtomicNum()] for a in submol.GetAtoms() if a.GetAtomicNum() != 6}
+    copy = Chem.RWMol(submol)
+    for i in terms:
+        copy.GetAtomWithIdx(i).SetAtomicNum(6)
+        copy.GetAtomWithIdx(i).SetNoImplicit(False)
+    carbon = copy.GetMol()
+    if Chem.SanitizeMol(carbon, catchErrors=True):
+        return []
+    components = [c for c in _proved_hydride_component_names(carbon, Chem, spiro) if not c.replacement_prefixes]
+    for component in components:
+        component.replacement_prefixes = tuple((component.locants[i], term) for i, term in terms.items())
+    return components
 
 
 def _skeletons(graph, Chem, *, allow_unsaturated):
@@ -63,6 +86,8 @@ def _skeletons(graph, Chem, *, allow_unsaturated):
         components = _proved_hydride_component_names(submol, Chem, to_sub[junction])
         if rank > 1 and not allow_unsaturated:
             components = [c for c in components if c.parent_name.startswith('bicyclo[')]
+        if not allow_unsaturated and any(c.replacement_prefixes for c in components):
+            components = _carbon_numbered(submol, Chem, to_sub[junction])
         if allow_unsaturated:
             components = [c for c in components if c.junction_proved]
         if not components:
@@ -78,8 +103,6 @@ def _skeletons(graph, Chem, *, allow_unsaturated):
         second, second_map = ordered[1]
         # P-24.5 fixed component numbering precedes decorations. Compare
         # spiro locants only between these same intrinsic component names.
-        fixed = ((first.parent_name, second.parent_name),
-                 locant_key(first.spiro_locant), locant_key(second.spiro_locant))
         mapping = {first_map[i]: loc for i, loc in first.locants.items()}
         for i, loc in second.locants.items():
             mapping.setdefault(second_map[i], _prime_locant(loc))
@@ -87,17 +110,23 @@ def _skeletons(graph, Chem, *, allow_unsaturated):
             continue
         replacements = list(first.replacement_prefixes)
         replacements.extend((_prime_locant(loc), term) for loc, term in second.replacement_prefixes)
+        # P-24.5.2: then low locants for all heteroatoms together, and for O before S before N.
+        fixed = ((first.parent_name, second.parent_name),
+                 locant_key(first.spiro_locant), locant_key(second.spiro_locant),
+                 tuple(sorted(locant_key(loc) for loc, _term in replacements)),
+                 tuple(tuple(sorted(locant_key(loc) for loc, word in replacements if word == term))
+                       for term in _TERMS.values()))
         # Skeletal replacement citation follows O > S > N, independently
         # of alphabetization of detachable characteristic prefixes.
         parts = []
-        for term in ('oxa', 'thia', 'aza'):
+        for term in _TERMS.values():
             locations = sorted((loc for loc, word in replacements if word == term), key=locant_key)
             if locations:
                 count = len(locations)
                 if count > 1 and count not in MULT:
                     return
                 parts.append(','.join(locations)+'-'+(MULT[count] if count > 1 else '')+term)
-        if any(term not in {'oxa', 'thia', 'aza'} for _, term in replacements):
+        if any(term not in _TERMS.values() for _, term in replacements):
             continue
         parent = '-'.join(parts) + (
             f"spiro[{first.parent_name}-{first.spiro_locant},"
