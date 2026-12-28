@@ -1131,7 +1131,9 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
         pyrrolic = []
     best = ""
     best_key = None
-    cited = [idx for idx, _text in sorted(raw_subs, key=lambda row: prefix_alphabetization_key(row[1])[0])]
+    cited = {}
+    for idx, text in sorted(raw_subs, key=lambda row: prefix_alphabetization_key(row[1])):
+        cited.setdefault(text, []).append(idx)
     for parent_name, seq in candidates:
         parent_name = _azole_hydride_parent(mol, parent_name, seq)
         if not parent_name:
@@ -1158,7 +1160,8 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
         # valence takes the low locant, before multiple bonds and prefixes;
         # last, criterion (g), the prefix cited first.
         numbering_key = (tuple(pos[i] for i in pyrrolic), loc,
-                         tuple(sorted(multiple)), tuple(sorted(double)), tuple(locants), tuple(pos[i] for i in cited))
+                         tuple(sorted(multiple)), tuple(sorted(double)), tuple(locants),
+                         tuple(tuple(sorted(pos[i] for i in group)) for group in cited.values()))
         # The rendered text is only the final tie breaker. Keep every tied
         # numbering, including its stereo descriptors, in the original order.
         if best_key is not None and numbering_key > best_key[:len(numbering_key)]:
