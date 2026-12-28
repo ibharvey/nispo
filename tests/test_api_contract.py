@@ -4170,7 +4170,6 @@ def test_large_acyclic_parent_ranker_switches_beat_generated_fused_aliases(input
     "input_smiles",
     [
         "O=c1occoc2cccc(c2)oc(=O)c2cccc1c2",
-        "CC(C)(C)c1ccc2c(C(C)(C)C)c1Cc1c(C(C)(C)C)ccc(c1C(C)(C)C)OOP(=O)([O-])OO2",
     ],
 )
 def test_early_kekulized_polycycle_ranker_switches_beat_late_orientations(input_smiles):
@@ -4713,13 +4712,15 @@ def test_large_hetero_kekulized_bridge_polycycle_orientation_roundtrips(input_sm
 
 
 def test_macrocycles_of_separate_rings_are_cyclic_phanes():
-    # P-52.2.5.1: OPSIN 2.9 reads no such name; the Blue Book suite holds both with their OPSIN 2.10 structures.
-    acid, anion = (smiles_to_iupac(structure) for structure in (
+    # P-52.2.5.1: OPSIN 2.9 reads no such name; the Blue Book suite holds them with their OPSIN 2.10 structures.
+    acid, anion, ester = (smiles_to_iupac(structure) for structure in (
         "CC(C)(CN1CCCCCCc2ccccc2-c2nc(sc2I)NS(=O)(=O)c2cccc1n2)C(=O)O",
         "O=C1Oc2ccccc2-c2ccc(cc2)-c2ccccc2OC(=O)c2ccc1cc2C(=O)[O-]",
+        "CC(C)(C)c1ccc2c(C(C)(C)C)c1Cc1c(C(C)(C)C)ccc(c1C(C)(C)C)OOP(=O)([O-])OO2",
     ))
     assert "cyclododecaphan-6-yl]" in acid and acid.endswith("propanoic acid")
     assert "tetrabenzenacyclooctaphane-6" in anion and anion.endswith("-carboxylate")
+    assert "dibenzenacyclooctaphan-6-" in ester and ester.endswith("olate")
 
 
 @pytest.mark.parametrize(
