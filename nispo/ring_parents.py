@@ -931,6 +931,25 @@ def _chain_group_count(mol, groups):
     return most
 
 
+def _amides_apart(mol, groups):
+    """P-66.1.1.3: amide groups joined only through their nitrogen atoms, each on a chain or ring of its own."""
+    centers = {g.center for g in groups}
+    return all(g.kind == 'amide' and g.owner is not None and g.owner >= 0 for g in groups) and not any(
+        centers & _carbon_part(mol, i) != {i} for i in centers)
+
+
+def _carbon_part(mol, start):
+    """The acyclic carbon atoms joined to ``start`` without a heteroatom between them."""
+    part, stack = set(), [start]
+    while stack:
+        i = stack.pop()
+        if i not in part:
+            part.add(i)
+            stack += [n.GetIdx() for n in mol.GetAtomWithIdx(i).GetNeighbors()
+                      if n.GetAtomicNum() == 6 and not n.IsInRing()]
+    return part
+
+
 def _most_on_a_chain(mol, groups):
     """The most principal groups on one acyclic part of the structure, no less than on any chain."""
     part = {}
@@ -1023,8 +1042,8 @@ def ring_parent_name(mol, Chem, accept=in_scope, *, last_resort=False, onium_gro
                 _peptide_end(mol, group) for group in groups)):
             return ''
     elif groups and (not count or len(groups) - count >= count and len(groups) != count
-                  and (any(row[2] == 'phane' for row in winners) or _chain_group_count(mol, groups) > count
-                       or _apart(winners))
+                  and ((_chain_group_count(mol, groups) > count or any(row[2] == 'phane' for row in winners))
+                       and not _amides_apart(mol, groups) or _apart(winners))
                   and not ((has_shape(mol) or last_resort) and 2 * count == len(groups))):
         return ''
     if any(system is None and phane is None and not any(atoms <= row[1].atoms for row in winners)
