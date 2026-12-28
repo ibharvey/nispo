@@ -12,7 +12,7 @@ _MOST_GROUPS = 6
 _ACID_END = re.compile(r'(?:oic acid|(?<=acet)ic acid|(?<=carboxyl)ic acid)$')
 
 
-def _groups(mol, acids):
+def groups_on_one_parent(mol, acids):
     """The ``acids`` [(atom that bears the group, acyl atom)] that lie on one ring system or one carbon chain."""
     from .polyol_ester_words import _chain_groups, _ring_system
 
@@ -32,7 +32,7 @@ def senior_group_name(mol, acids, name_on):
 
     if not 2 <= len(acids) <= _MOST_GROUPS:
         return ''
-    groups = _groups(mol, acids)
+    groups = groups_on_one_parent(mol, acids)
     most = max(map(len, groups), default=0)
     groups = [group for group in groups if len(group) == most]
     if not groups or most == len(acids):

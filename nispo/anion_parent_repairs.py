@@ -97,6 +97,11 @@ def _seniors(mol, rows):
         return acids                        # P-103.1: an amino acid keeps its parent beside a phosphate group
     if max(centres for centres, _kind in kinds) == 2:
         double = [key for key in kinds if key[0] == 2]
+        if len(acids) > 1:
+            from .senior_of_equal_acids import groups_on_one_parent
+            most = max(groups_on_one_parent(mol, [row.atoms[:2] for row in acids]), key=len)
+            if len(most) > 1:               # two centres on one parent, and (e) the senior suffix
+                return [row for row in acids if row.atoms[:2] in most]
         most = max(len(group) for key, group in kinds.items() if key[0] == 1) if len(kinds) > len(double) else 0
         return kinds[min(double, key=lambda key: key[1])] if most < 2 else []
     return kinds[min(kinds, key=lambda key: key[1])]
@@ -252,11 +257,11 @@ def _labelled(source, related, Chem, ignored):
     found = {place[i]: label for i, label in _configuration(related, Chem).items() if place.get(i) in wanted}
     if found.keys() != wanted.keys():
         return None
-    if any({found[i], label} != {'R', 'S'} for i, label in wanted.items() if found[i] != label):
+    if any({found[i], label} not in ({'R', 'S'}, {'r', 's'}) for i, label in wanted.items() if found[i] != label):
         return None
     # The centres of a ring rank each other: turning one can change the label of the next.
     wrong = [i for i, label in wanted.items() if found[i] != label]
-    others = [i for i in wanted if i not in wrong and wanted[i] in 'RS']
+    others = [i for i in wanted if i not in wrong]
     pool = (wrong + others)[:max(8, len(wrong))]
     for turned in [wrong, *(row for size in range(1, len(pool) + 1) for row in combinations(pool, size))][:257]:
         copy = Chem.RWMol(related)
@@ -495,7 +500,8 @@ def _name_on(mol, Chem, name, rows, seniors, kept):
                 ways += ((cuts + others + acids, _ON_RING),)
             ways += ((cuts + others + acids, True),) * (seniors[0].kind == _OLATE)
     else:
-        ways = ((cuts, False), (cuts + others + acids, True))
+        # The acid of a carboxylate on a ring cation would be a prefix of the cation.
+        ways = ((cuts, False), (cuts + others + acids, True), (cuts + others + acids, False))
     for group, neutral in ways:
         if not neutral and not group and not chains:
             continue

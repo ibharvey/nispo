@@ -81,6 +81,17 @@ _ONE_CENTRE = ('[#6][CX3](=[OX1])[OX1-]', '[#6][SX4](=[OX1])(=[OX1])[OX1-]', '[O
                '[#6;!$([#6]=[O,S,N])][OX1-]')
 
 
+def _centres_on_one_parent(mol, oxygens):
+    """P-72.7 (a): how many of the anionic ``oxygens`` belong to one parent; an olate or sulfonate may count with any."""
+    from .class_followups import _matches
+    from .senior_of_equal_acids import groups_on_one_parent
+
+    acids = [row[:2] for row in _matches(mol, _ONE_CENTRE[0]) if row[3] in oxygens]
+    groups = groups_on_one_parent(mol, acids) if acids else []
+    sulfates = [row[-1] for row in _matches(mol, _ONE_CENTRE[2]) if row[-1] in oxygens]
+    return max(max(map(len, groups), default=0) + len(oxygens) - len(acids) - len(sulfates), bool(sulfates))
+
+
 def _senior_phosphates(mol, charge):
     """The equally senior phosphate groups that can be the parent of the acid or anion.
 
@@ -113,7 +124,7 @@ def _senior_phosphates(mol, charge):
         lambda row: (bool(row.free), len(row.phosphorus)))
     best = max(map(rank, rows))
     senior = [row for row in rows if rank(row) == best]
-    return senior if best[0] > len(others) and len(senior[0].phosphorus) in _ESTER_WORD else []
+    return senior if best[0] > (_centres_on_one_parent(mol, others) if others else 0) and len(senior[0].phosphorus) in _ESTER_WORD else []
 
 
 def senior_phosphate_name(mol, Chem, name):
