@@ -605,8 +605,8 @@ def name_centre(mol, Chem, centre):
     retained = ''
     if (number == 16 and rank < AMIDE and len(centre.of('oxo')) == 2 and centre.of('amide')
             and not any(row.word for row in centre.of('oxo'))):
-        if [row.word for row in centre.of('halide')] != [row.word for row in centre.of('halide')
-                                                         if row.word in _HALIDE_ORDER][:1]:
+        halides = [row.word for row in centre.of('halide')]
+        if rank != HALIDE or len(halides) != 1 or halides[0] not in _HALIDE_ORDER:
             raise Declined                   # the retained sulfamic acid
         retained = 'sulfamoyl'               # P-67.1.2.5.1: its acid halides
     if number == 5 and rank >= HALIDE or number == 14 and rank >= HALIDE:
@@ -655,7 +655,7 @@ def name_centre(mol, Chem, centre):
     elif rank == ANHYDRIDE:
         name = _anhydride(mol, Chem, centre, used, word, lower)
     elif rank == HALIDE:
-        name = f"{prefix}{retained} {centre.of('halide')[0].word}e" if retained else _halide(
+        name = f"{prefix}{retained} {halides[0]}e" if retained else _halide(
             number, centre, word, lower, prefix, replaced)
     else:
         kind = 'amide' if rank == AMIDE else 'hydrazide'
