@@ -92,6 +92,8 @@ def test_indicated_hydrogen_avoids_fusion_atoms(naming):
 def test_a_double_bond_at_a_ring_is_part_of_a_phane(naming):
     for name in naming.names(YLIDENE_PHANES):
         assert re.search(r'phan(?:e-.*di|-.*)en', name) and 'ylidene' not in name
+    porphyrin = 'C1=Cc2cc3ccc([nH]3)cc3nc(cc4ccc(cc1n2)[nH]4)C=C3'
+    assert 'phan' not in naming.name(porphyrin)     # a mancude ring has no double bond to the chain
     configured = [f'O=C1NC(=O)S/C1=C{bond}c1ccc(OCc2ccc(-c3ccccc3)cc2)cc1' for bond in '/\\']
     assert [name[:9] for name in naming.names(configured)] == ['[6(7^5)E]', '[6(7^5)Z]']
 

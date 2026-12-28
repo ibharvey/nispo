@@ -150,7 +150,10 @@ def _phane(mol, near, groups, cyclic, rings):
             if i > j:
                 continue
             bond = mol.GetBondBetweenAtoms(i, j)
-            if (isinstance(node, tuple) or isinstance(other, tuple)) and bond.GetBondTypeAsDouble() not in (1, 2):
+            # P-31.1.6.1: 6(7^5)-ene. A mancude ring has no such bond.
+            mancude_end = any(isinstance(end, tuple) and units[end[1]][0].mancude for end in (node, other))
+            if (isinstance(node, tuple) or isinstance(other, tuple)) and bond.GetBondTypeAsDouble() not in (
+                    (1,) if mancude_end else (1, 2)):
                 return None
             links.append((i, j))
     skeleton = Skeleton(frozenset(atoms), frozenset(mancude), dict(degree), bonding, numbers,
