@@ -81,18 +81,18 @@ the model used (a gamma-Poisson fit to how often each cause was seen) guesses lo
 
 ### The round of fixes after the scan
 
-The sample and the scan gave 98 separate points to check. Checked once more against the book:
+The sample and the scan gave 108 compounds to check. Checked once more against the book:
 
-| Area | Points | Fixed | Claim rejected | Open |
+| Area | Compounds | Fixed | Claim rejected | Open |
 |---|---:|---:|---:|---:|
 | Spelling, marks and order of prefixes | 15 | 15 | 0 | 0 |
 | Parents and suffixes | 24 | 24 | 0 | 0 |
-| Ring names | 25 | 12 | 7 | 6 |
+| Ring names | 25 | 12 | 8 | 5 |
 | Ions and missing names | 28 | 25 | 0 | 3 |
 | Multiplied names and esters | 16 | 15 | 1 | 0 |
 
-A few points stand in two areas. Eight of the claims, each made by one reader and upheld by a
-second, did not survive a reading of the rule: check a claim before coding it.
+Nine of the claimed faults did not survive a last reading of the rule: check a claim
+before coding it.
 Of 13,590 compounds from all samples, 511 names changed, 349 of them through the
 phospholipid ruling. No changed name that OPSIN reads describes another structure;
 OPSIN cannot read the esters of two different, numbered acids.
