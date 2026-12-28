@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from .class_followups import _ester_words, _matches, _name, _side
+from .class_followups import _HALIDE, _ester_words, _matches, _name, _side
 from .constants import ROOTS
 from .modified_acid_names import arm_text, split_prefixes
 from .sulfo_group_prefixes import acid_with_sulfo_groups_name
@@ -287,6 +287,23 @@ def isocyano_hydride_name(mol, Chem, name):
     return related.replace('isocyanato', 'isocyano') if related.count('isocyanato') == 1 and ' ' not in related else ''
 
 
+_ACYL_HALIDE = '[$([CX3;!R](=[OX1])[#6,$([NX3;R])]),$([SX4;!R](=[OX1])(=[OX1])[NX3;R])][F,Cl,Br,I;X1]'
+
+
+def acyl_halide_name(mol, Chem, name):
+    """P-65.5.1.1: an acid halide on a carbon chain or ring, or on a ring nitrogen atom, takes the name of its acid."""
+    rows = _matches(mol, _ACYL_HALIDE)
+    if len(rows) != 1 or name.endswith(('ide', 'acid', 'ate')) or _matches(mol, '[C,S,P](=[OX1])[OX2,OX1-]'):
+        return ''
+    halogen = rows[0][1]
+    word = _HALIDE[mol.GetAtomWithIdx(halogen).GetAtomicNum()]
+    acid = _related_name(mol, Chem, lambda copy: copy.GetAtomWithIdx(halogen).SetAtomicNum(8) or ())
+    for old, new in (('carboxylic acid', 'carbonyl '), ('ic acid', 'yl ')):
+        if acid.endswith(old):
+            return acid.removesuffix(old) + new + word
+    return ''
+
+
 _RING_OXIME = '[#6;R]=[NX2;!R][OX2;!R]'
 
 
@@ -357,7 +374,7 @@ def carbamate_chain_name(mol, Chem, name):
     return f"{organyl} {text.removesuffix('-1-oic acid')}-1-oate" if text.endswith('-1-oic acid') else ''
 
 
-_CHECKS = (carbamate_chain_name, ring_thioamide_name, acid_with_sulfo_groups_name, ring_oxime_name,
+_CHECKS = (acyl_halide_name, carbamate_chain_name, ring_thioamide_name, acid_with_sulfo_groups_name, ring_oxime_name,
            isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name,
            thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name, longer_acid_chain_name,
            ester_of_fuller_acid_name)
