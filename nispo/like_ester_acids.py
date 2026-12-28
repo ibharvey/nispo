@@ -95,6 +95,24 @@ def _acids(mol, Chem, sites):
     return keys, anions
 
 
+def _apart(mol, sites, tied):
+    """The one senior acid group of a compound whose acid groups are on two parents of one component, or ().
+
+    Methyl 2-[3-(methoxycarbonyl)benzoyl]benzoate has two monobasic acids, not one dibasic acid.
+    """
+    from .polyester_names import _components
+    from .polyol_ester_words import _ring_system
+
+    owner, _parts = _components(mol, sites)
+    hosts = [next((n.GetIdx() for n in mol.GetAtomWithIdx(site.acyl).GetNeighbors() if n.GetAtomicNum() == 6), None)
+             for site in sites]
+    if len(tied) != 1 or any(host is None or not mol.GetAtomWithIdx(host).IsInRing() for host in hosts) or len(
+            {frozenset(_ring_system(mol, host)) for host in hosts}) != len(sites):
+        return ()
+    site, = tied
+    return (site,) if sum(owner[other.oxygen] == owner[site.oxygen] for other in sites) == 1 else ()
+
+
 def senior_acid_ester_name(mol, Chem, name):
     """The name of the ester on its senior acid when ``name`` cites a junior acid of the same class, or ''."""
     from .like_ring_parents import _presented, spelling_key
@@ -114,16 +132,17 @@ def senior_acid_ester_name(mol, Chem, name):
     keys, anions = found
     best = min(key[:2] for key in keys.values())
     tied = {site for site in keys if keys[site][:2] == best}
+    junior = (max(key[:2] for key in keys.values()), 1)
+    group = _chosen_group(mol, sites, keys={site: (keys[site][:2], 0) if site in keys else junior for site in sites})
+    if len(group) > 1:
+        return _polyvalent_ester(mol, Chem, group)      # P-65.6.3.3.3: every ester group of the one polyol
     # P-45.5 would compare the complete names; the alcoholic component, too, has its order of seniority.
     here = spelling_key(cited)[0]
     if any(spelling_key(_presented(anions[site]))[0] == here for site in tied) or not any(
             text and spelling_key(_presented(text))[0] == here for text in (
                 anions.get(site) or _anion(mol, Chem, site) for site in sites if site not in tied)):
         return ''
-    junior = (max(key[:2] for key in keys.values()), 1)
-    group = _chosen_group(mol, sites, keys={site: (keys[site][:2], 0) if site in keys else junior for site in sites})
-    if len(group) > 1:
-        return _polyvalent_ester(mol, Chem, group)
+    group = group or _apart(mol, sites, tied)
     if not group:
         return ''
     organyl = _arm(mol, Chem, group[0].root, group[0].oxygen)

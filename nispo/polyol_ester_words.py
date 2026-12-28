@@ -16,7 +16,7 @@ import re
 from itertools import combinations
 
 from .constants import MULT, ROOTS
-from .formatting import enclose_name_unit, prefix_alphabetization_key
+from .formatting import COMPLEX_MULT, enclose_name_unit, prefix_alphabetization_key
 from .naming_methods import MethodDecision
 
 RULE = 'P-65.6.3.3.3.2/P-65.6.3.3.4.2'
@@ -301,7 +301,7 @@ def _multivalent_text(name, count):
     """(prefix, locants) of the multivalent group with the free valences of a polysulfonic acid."""
     # P-14.3.4.2 (a) omits the locants of methanedisulfonic acid.
     name = re.sub(r'methane(?=(?:di|tri|tetra)sulfonic acid$)', lambda m: f"methane-{','.join('1' * count)}-", name)
-    match = re.search(rf'-({_LOCANT}(?:,{_LOCANT})*)-{MULT.get(count, "?")}sulfonic acid$', name)
+    match = re.search(rf'-({_LOCANT}(?:,{_LOCANT})*)(\([^()]+H\))?-{MULT.get(count, "?")}sulfonic acid$', name)
     if match is None or re.search(r'sulfo(?!oxy|nyl|no)|hydroxysulfonyl', name[:match.start()]):
         return '', ()
     stem, locants = name[:match.start()], match[1].split(',')
@@ -313,7 +313,8 @@ def _multivalent_text(name, count):
     if stem.endswith('benzene') and count == 2:
         head = stem.removesuffix('benzene')
         return f"{head}{'-' if head else ''}{match[1]}-phenylene", locants
-    return f'{stem}-{match[1]}-{MULT[count]}yl', locants
+    # P-31.1.4.3.4: added hydrogen follows the locants, isoquinoline-4a,8a(2H,3H)-diyl.
+    return f"{stem}-{match[1]}{match[2] or ''}-{MULT[count]}yl", locants
 
 
 def _site_locants(unit, Chem, name, hosts, locants, others=()):
@@ -499,6 +500,26 @@ def polyol_ester_words_decision(mol, Chem):
     heavy = frozenset(a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1)
     return MethodDecision(name, 'functional-class', frozenset(s.acyl for s in group), heavy, RULE,
                           component_roles=(('source-functional-graph', heavy, ()),))
+
+
+def equal_arm_ester_name(mol, Chem, name):
+    """Like sulfonates or sulfates on equal arms, 'cyclohexane-1,4-diylbis(methylene) bis(hydrogen sulfate)', or ''."""
+    from .multiplicative_units import joining_unit
+    from .noncarbon_acids import _cites_configuration
+    from .prefix_presentation import normalize_enclosing_marks
+
+    if not re.search(r'(?:sulfonate| hydrogen sulfate)$', name) or not re.search(r'sulfooxy|sulfonyl\)oxy', name):
+        return ''
+    sites = _sites(mol, Chem) or ()
+    if len(sites) < 2 or any(mol.GetAtomWithIdx(s.acyl).GetAtomicNum() != 16 for s in sites) or len(
+            {_acid_smiles(mol, Chem, s) for s in sites}) != 1:
+        return ''
+    anion, text = _anion(mol, Chem, sites[0]), joining_unit(mol, Chem, [(s.oxygen, s.root) for s in sites])
+    if not anion or not text:
+        return ''
+    many = f'{COMPLEX_MULT[len(sites)]}({anion})' if ' ' in anion else _multiplied(anion, len(sites))
+    name = normalize_enclosing_marks(f'{text} {many}') if many else ''
+    return name if name and _cites_configuration(mol, Chem, name) else ''
 
 
 def senior_polyester_name(mol, Chem, name):

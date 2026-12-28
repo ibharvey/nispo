@@ -859,7 +859,11 @@ def joining_unit(mol, Chem, cuts):
     if not name:
         systems = _ring_systems(mol)
         name = _linker_name(mol, Chem, cuts, scope, _paired(mol, Chem, scope, systems), True)
-    # In front of the class name the substituted centre needs no marks: 2-methylpropane-1,3-diylbis(oxy...).
+    return before_the_anion(name)
+
+
+def before_the_anion(name):
+    """P-65.6.3.3.4.2: in front of the anion the substituted centre has no marks, 2-methylpropane-1,3-diylbis(oxy...)."""
     end = _enclosed_end(name, 0) if name[:1] in {'(', '[', '{'} else 0
     if end and name[1:end - 1][-1:] == 'l' and re.search(r'-\d+(?:,\d+)+-[a-z]+yl$', name[1:end - 1]):
         name = name[1:end - 1] + name[end:]
