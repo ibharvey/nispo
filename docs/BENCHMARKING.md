@@ -99,6 +99,43 @@ OPSIN cannot read the esters of two different, numbered acids.
 No new random sample has been scored since, so the failure rate after this round is
 not known.
 
+## Watching the choice of parent
+
+Wrong parents are the kind of fault that came back most often. `nispo/parent_decision.py` decides the
+parent from the structure alone (P-41 to P-44.4.1.2, P-51.4, P-52.2). **It only watches: no naming route
+calls it.** `tools/parent_watch.py` compares it with the parent that OPSIN 2.10 finds in a finished name:
+
+    python tools/parent_watch.py --self-check
+    python tools/parent_watch.py names.tsv --classpath '<folder with the OPSIN 2.10 jars>/*' --out rows.json
+
+It has nothing to say about names that OPSIN cannot read (many phanes), most ions, several components,
+metals, anhydrides, acid halides and some acids of phosphorus, sulfur and nitrogen. It gives several
+answers where peptide names, 'a' chains or phanes are not settled. Everything else about a name (numbering,
+stereo, spelling, order of prefixes) is outside its scope. A difference is a question for the book, not a fault.
+
+| Names | Judged | Parent agrees | Differs | Faults of the name after reading the rule |
+|---|---:|---:|---:|---:|
+| The book's own names, from the test suite | 5,012 | 4,952 | 60 | – (limits of the watcher) |
+| nispo, the 13,590 compounds sampled before | 11,573 | 11,530 | 43 | 26 |
+| nispo, 3,250 new ChEBI compounds without undefined groups | 2,495 | 2,462 | 33 | 28 |
+
+About half of the 60 differences on the book's names are sugars, lipids, nucleotides and peptides, whose
+names in P-10 do not follow the general order. The faults were read once, by one reader, not twice as the
+procedure above asks. The older compounds had led to fixes, so only the last row estimates a rate: about 1.1%
+of the judged names have a wrong parent. It is 6 of 1,341 where ChEBI gives an IUPAC name and 22 of 1,154
+where it gives none. All samples before were drawn from the first kind, so their failure rates are
+probably too low for ChEBI as a whole.
+
+Where the 28 come from:
+
+- 13 have no recorded route in `smiles_to_iupac_result`: an old last-resort writer that cites the senior
+  group as a prefix. Only 4 of 300 names with an agreeing parent have no route.
+- 9 come from `general:` and similar routes that miss the senior group, the senior ring or the longer chain.
+- 6 have a carboxamide on a ring nitrogen atom next to another amide.
+
+Found on the way, and open: of 241 inputs with an undefined group (`*`), 162 got a name, although a
+name cannot describe them. OPSIN reads 147 of these names, and every one leaves the group out.
+
 ## ChEBI's names against the same rules
 
 Figures from the last two draws from ChEBI: 5,085 compounds, one fixed nispo
