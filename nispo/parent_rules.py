@@ -14288,11 +14288,24 @@ def _generic_acyl_functional_parent_path_name(
         stereo = _generic_path_stereo_prefix(mol, Chem, path, start=2, allowed_atoms=acyl_atoms)
     else:
         stereo = _generic_acyl_ester_stereo_prefix(mol, Chem, path)
+        if stereo is None and suffix == "acid" and _branches_cite_their_stereo(mol, Chem, path, carbonyl_idx, prefixes):
+            stereo = _generic_path_stereo_prefix(mol, Chem, path, start=2, allowed_atoms=path)
     if stereo is None:
         return ""
     if stereo:
         core = f"({stereo})-{core}"
     return core
+
+
+def _branches_cite_their_stereo(mol, Chem, path, carbonyl_idx, prefixes):
+    """Whether the prefix of every configured branch of the chain states the descriptors of that branch (P-91.3)."""
+    from .branch_rules import collect_subtree
+    from .component_mapping import _general_branch_stereo_is_cited
+
+    chain, texts = {carbonyl_idx, *path}, iter(prefixes)
+    return all(_general_branch_stereo_is_cited(mol, Chem, frozenset(collect_subtree(mol, nbr.GetIdx(), idx)), next(texts)[1])
+               for idx in path for nbr in mol.GetAtomWithIdx(idx).GetNeighbors()
+               if nbr.GetIdx() not in chain and nbr.GetAtomicNum() > 1)
 
 
 def _generic_acyl_functional_parent_text(mol, Chem, root: str, path: Sequence[int], suffix: str) -> str:

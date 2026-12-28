@@ -375,19 +375,38 @@ def exchanged_name(mol, Chem, cuts):
     return _related(mol, Chem, cuts, [], [], False)
 
 
+def _carboxylato_arm(mol, Chem, root, host):
+    """P-72.6.1: the arm written with -COOH for its carboxylate groups and then with carboxylato, or ''."""
+    from .branch_rules import collect_subtree
+    from .class_followups import _matches
+    from .senior_class_repairs import _same_labels
+    from .senior_inorganic_esters import _arm
+
+    branch = set(collect_subtree(mol, root, host))
+    groups = [row for row in _matches(mol, '[#6][CX3](=[OX1])[OX1-]') if row[1] in branch]
+    if not groups or any(row[1] in branch for row in _matches(mol, _ACID)):
+        return ''
+    copy = Chem.RWMol(mol)
+    for atom in copy.GetAtoms():
+        atom.SetIntProp('_source', atom.GetIdx())
+    source = Chem.Mol(copy)
+    for *_group, oxygen in groups:
+        copy.GetAtomWithIdx(oxygen).SetFormalCharge(0)
+        copy.GetAtomWithIdx(oxygen).SetNoImplicit(False)
+    acid = copy.GetMol()
+    if Chem.SanitizeMol(acid, catchErrors=True) or not _same_labels(source, acid, Chem, set()):
+        return ''
+    text, count = _CARBOXY.subn('carboxylato', _arm(acid, Chem, root, host))
+    return text if count and 'hydroxy-1-oxo' not in text else ''
+
+
 def _settled(name):
     return bool(name) and _ENDING.search(name) is not None and not _DOUBTFUL.search(name)
 
 
 def anion_parent_name(mol, Chem, name):
     """P-74.0 and P-72.6: the name on the senior anion when ``name`` lacks it or misspells its groups, or ''."""
-    from .branch_rules import collect_subtree
     from .class_followups import _matches
-    from .modified_acid_names import _enclosed_end
-    from .phane_ring_ions import cationic_phane_arm
-    from .prefix_presentation import normalize_enclosing_marks
-    from .ring_onium_names import needs_onium_prefix, onium_ring_prefix
-    from .senior_inorganic_esters import _arm
 
     if not any(a.GetFormalCharge() < 0 for a in mol.GetAtoms()):
         return ''
@@ -402,12 +421,30 @@ def anion_parent_name(mol, Chem, name):
         return ''
     rows = _anions(mol)
     seniors = _seniors(mol, rows) if rows else []
-    found = _cation_cuts(mol, Chem, seniors) if seniors else None
+    kept = _settled(name) and not chain and not junior and not re.search('phosphonato(?!oxy)', name)
+    text = _name_on(mol, Chem, name, rows, seniors, kept) if seniors else ''
+    if not text and not _settled(name) and len(seniors) > 1 and all(row.kind == _CARBOXYLATE for row in seniors):
+        from .senior_of_equal_acids import senior_carboxylate_name
+        text = senior_carboxylate_name(mol, Chem, seniors, lambda group: _name_on(mol, Chem, name, rows, group, False))
+    return text if text != name else ''
+
+
+def _name_on(mol, Chem, name, rows, seniors, kept):
+    """The name on the anionic groups ``seniors`` of ``rows``, or ''; ``kept`` spares a name that is not a phane."""
+    from .branch_rules import collect_subtree
+    from .class_followups import _matches
+    from .modified_acid_names import _enclosed_end
+    from .phane_ring_ions import cationic_phane_arm
+    from .prefix_presentation import normalize_enclosing_marks
+    from .ring_onium_names import needs_onium_prefix, onium_ring_prefix
+    from .senior_inorganic_esters import _arm
+
+    found = _cation_cuts(mol, Chem, seniors)
     if found is None:
         return ''
     cations, chains = found
     phane = cationic_phane_arm(mol, Chem, seniors[0].atoms[1])
-    if phane is None and _settled(name) and not chain and not junior and not re.search('phosphonato(?!oxy)', name):
+    if phane is None and kept:
         return ''
     if phane and phane[0] not in {i for row in seniors for i in row.atoms[1:]} and not chains:
         within = set(collect_subtree(mol, phane[1], phane[0]))      # P-52.2.5.3: one phane with its centres
@@ -426,13 +463,16 @@ def anion_parent_name(mol, Chem, name):
             text = ring_branch_prefix(mol, Chem, root, host, None, last_resort=True)[0] or text     # P-31.1.4.3.4
         if needs_onium_prefix(text):
             text = onium_ring_prefix(mol, Chem, root, host)[0] or text
+        if _DOUBTFUL.search(text):
+            text = _carboxylato_arm(mol, Chem, root, host) or text
         if not text or _DOUBTFUL.search(text):
             from .ionic_acyl_arms import ionic_acyl_arm, ionic_arm
             text = ionic_acyl_arm(mol, Chem, root, host) or text or ionic_arm(mol, Chem, root, host)
         cuts.append((host, root, text))
     if not all(text for *_bond, text in cuts) or any(_DOUBTFUL.search(text) for *_bond, text in cuts):
         return ''
-    others = [(row.atoms[0], row.atoms[1], row.word) for row in rows if row not in seniors]
+    within = {i for host, root, _text in cuts for i in collect_subtree(mol, root, host)}
+    others = [(row.atoms[0], row.atoms[1], row.word) for row in rows if row not in seniors and row.atoms[1] not in within]
     acids = [(atoms[0], atoms[1], 'carboxy') for atoms in _matches(mol, _ACID)]
     acids += [(atoms[0], atoms[1], 'sulfo') for atoms in _matches(mol, _SULFONIC)]
     if seniors[0].kind in {_OLATE, _THIOLATE}:

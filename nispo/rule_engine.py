@@ -1261,8 +1261,10 @@ class NamingEngine:
         from .ring_system_agreement import agreed_ring_name
         from .replacement_chain_amides import replacement_amide_name
         from .replacement_chain_functions import functional_chain_name
+        from .senior_of_equal_acids import senior_acid_name
         from .small_carbon_classes import small_carbon_name
         repaired = (small_carbon_name(mol, self._Chem, name)
+                    or senior_acid_name(mol, self._Chem, name)
                     or central_diester_name(mol, self._Chem, name)
                     or polycarbonate_name(mol, self._Chem, name)
                     or senior_ester_name(mol, self._Chem, name)
