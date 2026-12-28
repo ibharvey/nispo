@@ -11158,7 +11158,7 @@ def _thiooxo_ester_owner_text(owner_names: Sequence[str]) -> str:
     from .formatting import multiply_component
     pieces = []
     counts = Counter(owner_names)
-    for owner in sorted(counts):
+    for owner in sorted(counts, key=lambda name: _prefix_alphabetization_key(_strip_outer_parentheses(name))):
         count = counts[owner]
         if count == 1:
             pieces.append(_parenthesized_if_complex(owner))
@@ -15851,7 +15851,16 @@ def _allowed_sulfonamide_base_substituent(substituent: str) -> bool:
 def _join_retained_sulfonamide_parent(prefix: str, base: str) -> str:
     if not prefix:
         return base
-    return f"{prefix}-{base}" if base[:1].isdigit() else prefix + base
+    if not base[:1].isdigit():
+        return prefix + base
+    from .modified_acid_names import split_prefixes
+
+    name = f"{prefix}-{base}"
+    rows, parent = split_prefixes(name) or ((), "")
+    if parent != "benzenesulfonamide":
+        return name
+    # P-14.5 and P-31.1.4: one alphabetical order for N and the ring, whose suffix is at C-1.
+    return _format_prefixes(rows) + "benzene-1-sulfonamide"
 
 
 def _sulfonimidamide_base_name(mol, sulfur_idx: int, substituent_idx: int | None) -> str:
