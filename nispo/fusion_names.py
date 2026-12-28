@@ -76,7 +76,8 @@ def _locant_key(text):
 
 
 def _set_key(locants):
-    return tuple(sorted(map(_locant_key, locants)))
+    """The locants in the form that the criteria of the retained components have."""
+    return tuple(sorted((1, *_locant_key(text), 0) for text in locants))
 
 
 class _System:
@@ -286,7 +287,7 @@ class _System:
         locants = dict(rows[0])
         name = (','.join(sorted((locants[i] for i in nitrogen), key=_locant_key))
                 + ('-naphthyridine' if len(subset) == 2 else '-phenanthroline'))
-        return Component(_bracketed(name), self._key(subset, rows[0], len(subset)), rows)
+        return Component(_bracketed(name), self._key(subset, rows[0], 2), rows)     # P-25.3.2.4 (h): a bent row
 
     def _dibenzo(self, subset):
         """P-25.2.2.2 and .3: silanthrene, phenoxaphosphinine and others."""
