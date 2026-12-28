@@ -145,7 +145,7 @@ def _assembly_name(parent, locant, bridge, count=2, *, mononuclear=False, stereo
         complex_parent = True
     if parent.endswith(('silane','phosphane','azane','sulfane','oxidane','hydroxylamine')):
         complex_parent = True
-    enclosed = complex_parent or numeral_stem or re.match(r'cyclo.*carboxamide$', parent) or any(c.isdigit() or c in '()[]' for c in parent)
+    enclosed = complex_parent or numeral_stem or re.match(r'(?:cyclo|benzene).*carbo(?:x|thio)amide$', parent) or any(c.isdigit() or c in '()[]' for c in parent)
     multiplier = COMPLEX_MULT[count] if complex_parent else MULT[count]
     suffix = multiplier + (enclose_name_unit(parent) if enclosed else parent)
     simple = {'methylene', 'carbonyl', 'carbonothioyl', 'carbonoselenoyl',

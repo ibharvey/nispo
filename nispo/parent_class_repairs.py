@@ -320,7 +320,31 @@ def ring_oxime_name(mol, Chem, name):
     return _swap(related, {marker: (texts.pop(), 1)}) if related.endswith('imine') else ''
 
 
-_CHECKS = (acid_with_sulfo_groups_name, ring_oxime_name, isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
+def ring_thioamide_name(mol, Chem, name):
+    """P-66.1.4.1.1: a thioamide group on a ring is the suffix carbothioamide, not a substituted methanethioamide.
+
+    The amide lends the name; every sulfur atom that is exchanged is C=S."""
+    from .senior_class_repairs import _swap
+
+    if not name.endswith('methanethioamide') or not _matches(mol, '[#6;R][CX3;!R](=[SX1])[NX3]') or _matches(
+            mol, '[#6]=[OX1]'):
+        return ''
+
+    def change(copy):
+        for _carbon, sulfur in _matches(mol, '[#6]=[SX1]'):
+            copy.GetAtomWithIdx(sulfur).SetAtomicNum(8)
+        return ()
+    text = _related_name(mol, Chem, change)
+    for old, new in (('carboxamide', 'carbothioamide'), ('benzamide', 'benzenecarbothioamide')):
+        if text.endswith(old):
+            text = _swap(text, {'oxo': ('sulfanylidene', 1)}) if 'oxo' in text else text
+            if old == 'benzamide' and any(locant[:1].isdigit() for locant, _text in _prefixes(text)):
+                new = 'benzene-1-carbothioamide'
+            return text[:-len(old)] + new if text and 'oxo' not in text else ''
+    return ''
+
+
+_CHECKS = (ring_thioamide_name, acid_with_sulfo_groups_name, ring_oxime_name, isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
            longer_acid_chain_name, ester_of_fuller_acid_name)
 
 
