@@ -20,6 +20,11 @@ EQUAL_UNITS = {
         "NC(=O)CC1CCC2C(O)CCCC2(C1)SC12CCCC(O)C1CCC(CC(N)=O)C2", "CNC(=O)CC1CCN(CN2CCC(CC(=O)NC)C2)C1",
         "NCCc1ccc2oc(Sc3cc4cc(CCN)ccc4o3)cc2c1", "[NH3+]CCc1ccc2oc(Sc3cc4cc(CC[NH3+])ccc4o3)cc2c1",
         "C[N+](C)(C)CCc1ccc2oc(Sc3cc4cc(CC[N+](C)(C)C)ccc4o3)cc2c1"),
+    # Two amide groups in each unit: the joint is the nitrogen atom of the suffix, never of an amino prefix.
+    "two-amides-in-each-unit": (
+        "CC(=O)NCC(=O)NC1CCC(CC1)NC(=O)CNC(C)=O", "CC(=O)NCCC(=O)NCCOCCNC(=O)CCNC(C)=O",
+        "O=C(NCC(=O)Nc1ccc(cc1)NC(=O)CNC(=O)c1ccccc1)c1ccccc1", "CC(=O)N(C)CC(=O)NCCCNC(=O)CN(C)C(C)=O",
+        "CC(=O)N[C@@H](C)C(=O)NCCNC(=O)[C@H](C)NC(C)=O", "CC(O)C(=O)NCCC(=O)NCCSSCCNC(=O)CCNC(=O)C(C)O"),
     "esters": (
         "COC(=O)Cc1cc2ccccc2n1Cn1c(CC(=O)OC)cc2ccccc12", "CC(=O)OCc1cc2ccccc2n1Cn1c(COC(C)=O)cc2ccccc12",
         "CC(=O)OCC1CC2CCCCC2(C1)OC12CCCCC1CC(COC(C)=O)C2", "[O-]C(=O)Cc1ccc2oc(Oc3cc4cc(CC(=O)[O-])ccc4o3)cc2c1"),

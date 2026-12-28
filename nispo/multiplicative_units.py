@@ -288,6 +288,25 @@ def _heterone(mol, atoms):
     return bool(_ring_heterones(mol, frozenset(i for i in atoms if mol.GetAtomWithIdx(i).IsInRing())))
 
 
+def _amide_at_joint(mol, Chem, atoms, root, labels):
+    """P-15.3.2.1: the unit whose suffix nitrogen atom is the joint, for a unit with further nitrogen atoms, or ''.
+
+    N-(2-amino-2-oxoethyl)acetamide names CH3-CO-NH-CH2-CO-NH2 without its joint. When that is the NH2 group,
+    the unit is 2-acetamidoacetamide: a halogen atom at the joint has a locant N of the parent only there.
+    """
+    from .modified_acid_prefixes import _named as name_smiles
+
+    present = {a.GetAtomicNum() for a in mol.GetAtoms()}
+    marker = next((z for z in _HALOGENS if z not in present), 0)
+    smiles = _fragment(mol, Chem, atoms, root, marker, labels) if marker else ''
+    split = split_prefixes(split_front(name_smiles(smiles))[1]) if smiles else None
+    if split is None or split[0].count(('N', _MARKER[marker])) != 1:
+        return ''
+    rest = [row for row in split[0] if row != ('N', _MARKER[marker])]
+    head = format_prefixes(rest, hierarchical_enclosures=True)
+    return head + ('-' if head and split[1][:1].isdigit() else '') + split[1]
+
+
 def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
     """(parent text, joint locant, substituted) of one unit."""
     from .modified_acid_prefixes import _named as name_smiles
@@ -310,6 +329,12 @@ def _unit_name(mol, Chem, atoms, root, has_group, labels=None, front=None):
             return None if any(loc[0] == 'N' for loc in locants) else (name, 'N′', bool(split[0]))
         if name.endswith('urea') and name != 'urea':
             return None
+        if name.endswith('amide') and sum(mol.GetAtomWithIdx(i).GetAtomicNum() == 7 for i in atoms) > 1:
+            marked = _amide_at_joint(mol, Chem, atoms, root, labels)
+            if not marked:
+                return None
+            if marked != name:
+                name, split = marked, split_prefixes(marked)
         return name, 'N′′' if name.endswith('urea') else 'N', bool(split[0])
     if not has_group and not _heterone(mol, atoms):
         name = _named(_fragment(mol, Chem, atoms, root, 16, labels))
