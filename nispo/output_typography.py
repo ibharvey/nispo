@@ -238,6 +238,10 @@ def _tidy(name):
                 "hydrazin-1-ylidene", "hydrazinylidene")
         if "sulf" in name:
             name = _COMPOUND_SULFONYL.sub(r"(\g<unit>)", name)
+    if "(" in name:
+        from .unit_spelling import spelled_units
+
+        name = spelled_units(name)
     if "dimethylethyl)imino" in name:  # P-29.6.1: tert-butyl is the preferred prefix
         name = name.replace("[(1,1-dimethylethyl)imino]", "(tert-butylimino)")
     if "phosphanyl" in name and "oxophosphanyl" in name:  # P-14.1: the bonding number is cited
