@@ -148,7 +148,7 @@ def _parent(name):
 def _writers(kind):
     rows = [lambda mol, Chem, part, systems: _joints(mol, Chem, part, systems)]
     if kind in _NITROGEN_KINDS:
-        rows.insert(0, lambda mol, Chem, part, systems: _nitrogen_joints(mol, part))
+        rows.insert(0, lambda mol, Chem, part, systems: _nitrogen_joints(mol, part.principal))
     if kind in {'alcohol', 'thiol', 'selenol', 'amine'}:
         rows.append(lambda mol, Chem, part, systems: _short_chain_joints(mol, part, systems))
     return rows

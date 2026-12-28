@@ -206,6 +206,14 @@ def _amine_joints(mol, groups, ring_of):
     return joints
 
 
+def _unit_on_ring(mol, root):
+    """Whether the joint of a unit is a ring atom, or the nitrogen atom of an amide group on a ring."""
+    atom = mol.GetAtomWithIdx(root)
+    return atom.IsInRing() or atom.GetAtomicNum() == 7 and any(
+        n.GetAtomicNum() == 6 and any(b.GetBondTypeAsDouble() == 2 for b in n.GetBonds())
+        and any(x.IsInRing() and x.GetAtomicNum() == 6 for x in n.GetNeighbors()) for n in atom.GetNeighbors())
+
+
 def _ring_amides(mol, inventory):
     """P-44.1.2.2: the amide groups on rings, when a chain between them has further amide groups, or ()."""
     groups = inventory.principal
@@ -1259,7 +1267,7 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
     # The nitrogen atom of an amine suffix is no node of a phane.
     phane = len(systems) >= 4 and _phane_chain(
         mol, Chem, systems, frozenset(g.center for g in inventory.principal if g.kind == 'amine'))
-    if not phane and len(hetero) >= 4 and not any(joints[0][0] in s for s in systems) and unit[1] != 'N':
+    if not phane and len(hetero) >= 4 and not _unit_on_ring(mol, joints[0][0]):
         return None  # P-51.4: a replacement chain is formed instead
     if phane and not held_by_a_phane(mol, systems, inventory, linker):
         return None
