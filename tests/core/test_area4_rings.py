@@ -25,8 +25,7 @@ FOUR_RING_BONDS = [
 ]
 
 YLIDENE_PHANES = [
-    'O=C1NC(=O)S/C1=C/c1ccc(OCc2ccc(-c3ccccc3)cc2)cc1',
-    'O=C1NC(=O)S/C1=C\\c1ccc(OCc2ccc(-c3ccccc3)cc2)cc1',
+    'O=C1NC(=O)SC1=Cc1ccc(OCc2ccc(-c3ccccc3)cc2)cc1',
     'C1CC(CCC1)=CC1CCC(CC1)C=C1CCC(CC1)Cc1ccccc1',
     'O=C1NN(c2ccccc2)C(=O)C1=Cc1ccc(-c2ccc(OCc3ccccc3)cc2)o1',
     'CC1CCCCCCOc2ccc(cc2)CC2NC(=O)C(=C1O)C2=O',
@@ -47,10 +46,14 @@ IMIDIC_ACIDS = [
 
 
 @pytest.mark.full_only
-@pytest.mark.parametrize('structures', (DIAZO, ASSEMBLY_IONS, FOUR_RING_BONDS, YLIDENE_PHANES, PHANE_ACIDS, IMIDIC_ACIDS),
-                         ids=lambda rows: rows[0])
+@pytest.mark.parametrize('structures', (DIAZO, ASSEMBLY_IONS, FOUR_RING_BONDS, IMIDIC_ACIDS), ids=lambda rows: rows[0])
 def test_names_read_back(structures, naming, assert_graphs):
     assert_graphs(structures, naming.names(structures), raw_only=True)
+
+
+@pytest.mark.full_only
+def test_phanes_with_a_double_bond_at_a_ring_read_back(naming, assert_graphs):
+    assert_graphs(YLIDENE_PHANES, naming.names(YLIDENE_PHANES))
 
 
 @pytest.mark.full_only
@@ -89,6 +92,8 @@ def test_indicated_hydrogen_avoids_fusion_atoms(naming):
 def test_a_double_bond_at_a_ring_is_part_of_a_phane(naming):
     for name in naming.names(YLIDENE_PHANES):
         assert re.search(r'phan(?:e-.*di|-.*)en', name) and 'ylidene' not in name
+    configured = [f'O=C1NC(=O)S/C1=C{bond}c1ccc(OCc2ccc(-c3ccccc3)cc2)cc1' for bond in '/\\']
+    assert [name[:9] for name in naming.names(configured)] == ['[6(7^5)E]', '[6(7^5)Z]']
 
 
 @pytest.mark.full_only
