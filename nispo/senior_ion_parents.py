@@ -500,6 +500,8 @@ def guanidinium_name(mol, Chem, name):
         return ''
     rows = {row[0]: row for row in _matches(mol, _GUANIDINIUM)}
     charged = [a for a in mol.GetAtoms() if a.GetFormalCharge()]
+    if len(rows) == len(charged) == 2:
+        return _two_guanidinium_ions(mol, Chem, list(rows.values()))
     if len(rows) != 1 or len(charged) > 2 or any(a.GetFormalCharge() != 1 for a in charged):
         return ''
     (centre, *nitrogens), = rows.values()
@@ -520,3 +522,40 @@ def guanidinium_name(mol, Chem, name):
     best = min(choices, key=lambda row: row[:2])[2]
     return normalize_enclosing_marks(
         format_prefixes([(marks[k], text) for text, k in best], hierarchical_enclosures=True) + 'guanidinium')
+
+
+def _two_guanidinium_ions(mol, Chem, rows):
+    """P-73.5.1.2: '...bis(guanidinium)' read from the multiplicative name of the guanidines, or one ion as the parent."""
+    from .anion_parent_repairs import exchanged_name
+    from .class_followups import _name, _side
+    from .prefix_presentation import normalize_enclosing_marks
+    from .senior_class_repairs import _same_labels
+    from .senior_inorganic_esters import _arm
+
+    if any(mol.GetAtomWithIdx(row[1]).GetDegree() != 1 or mol.GetAtomWithIdx(row[1]).GetFormalCharge() != 1 for row in rows):
+        return ''
+    copy = Chem.RWMol(mol)
+    for atom in copy.GetAtoms():
+        atom.SetIntProp('_source', atom.GetIdx())
+    source = Chem.Mol(copy)
+    for _centre, imine, *_amines in rows:
+        copy.GetAtomWithIdx(imine).SetFormalCharge(0)
+        copy.GetAtomWithIdx(imine).SetNumExplicitHs(0)
+        copy.GetAtomWithIdx(imine).SetNoImplicit(False)
+    base = copy.GetMol()
+    if Chem.SanitizeMol(base, catchErrors=True) or not _same_labels(source, base, Chem, set()):
+        return ''
+    text = _name(Chem.RWMol(base), Chem)
+    if text.endswith('diguanidine'):
+        return text.removesuffix('diguanidine') + 'bis(guanidinium)'
+    if re.search(r"bis[(\[{](?:N(?:,N)?|N['′](?:,N['′])?)-[^\"]*guanidine[)\]}]$", text):
+        return text[:-2] + 'ium' + text[-1]
+    names = []
+    for (kept, *_other), (centre, _imine, *amines) in (rows, rows[::-1]):
+        root = next((i for i in amines if kept in _side(mol, i, centre)), None)
+        beyond = [n.GetIdx() for n in mol.GetAtomWithIdx(root).GetNeighbors() if n.GetIdx() != centre] if root is not None else []
+        arm = _arm(mol, Chem, root, beyond[0]) if len(beyond) == 1 else ''
+        text = exchanged_name(mol, Chem, [(beyond[0], root, arm)]) if arm else ''
+        if text.endswith('guanidinium'):
+            names.append(normalize_enclosing_marks(text))
+    return min(names, default='')
