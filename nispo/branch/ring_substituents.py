@@ -199,7 +199,7 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
     elif not prefix or _VON_BAEYER_OR_TRIVIAL.search(prefix):
         # P-52.2.4: a fused name is senior to a von Baeyer name, as in a parent.
         fused = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0]
-        if fused and not _VON_BAEYER_OR_TRIVIAL.search(fused):
+        if fused and (not prefix or not _VON_BAEYER_OR_TRIVIAL.search(fused)):
             prefix = fused
     else:
         prefix = _with_stated_hydrogen(mol, attachment_idx, parent_idx, prefix)
