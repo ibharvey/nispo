@@ -517,7 +517,9 @@ def isotopic_sulfanyl_acid(mol,Chem):
 
 def chalcone_parent(mol,Chem):
     # Ring substitution below ketone is admitted; the retained parent itself
-    # specifies E, so unspecified or Z inputs cannot enter this route.
+    # specifies E, so unspecified or Z inputs cannot enter this route. A ring
+    # in a substituent, such as a glycosyloxy group, is part of its prefix.
+    from .component_mapping import _general_branch_stereo_is_cited, mapped_general_branch
     probe=Chem.Mol(mol)
     for a in mol.GetAtoms():
         if not a.GetFormalCharge():
@@ -531,13 +533,14 @@ def chalcone_parent(mol,Chem):
                   and a.GetNeighbors()[0].GetAtomicNum()==7 and a.GetNeighbors()[0].GetFormalCharge()==1):
             return None
         probe.GetAtomWithIdx(a.GetIdx()).SetFormalCharge(0)
-    for b in probe.GetBonds():
-        b.SetStereo(Chem.BondStereo.STEREONONE); b.SetBondDir(Chem.BondDir.NONE)
+    Chem.RemoveStereochemistry(probe)
     if not _plain(probe,Chem,{6,7,8,9,16,17,35,53}):
         return None
-    rings=tuple(map(tuple,mol.GetRingInfo().AtomRings()))
-    if len(rings)!=2 or any(len(r)!=6 or any(mol.GetAtomWithIdx(i).GetAtomicNum()!=6
-        or not mol.GetAtomWithIdx(i).GetIsAromatic() for i in r) for r in rings) or set(rings[0])&set(rings[1]):
+    ring_info=mol.GetRingInfo()
+    rings=tuple(tuple(r) for r in ring_info.AtomRings() if len(r)==6 and all(
+        mol.GetAtomWithIdx(i).GetAtomicNum()==6 and mol.GetAtomWithIdx(i).GetIsAromatic()
+        and ring_info.NumAtomRings(i)==1 for i in r))
+    if len(rings)<2:
         return None
     from .extended_inventory import selection_inventory
     inventory=selection_inventory(mol)
@@ -563,7 +566,9 @@ def chalcone_parent(mol,Chem):
     fixed={c.GetIdx(),oxos[0].GetIdx(),a.GetIdx(),b.GetIdx()}
     options=[]
     for root,prime in ((ends[0].GetIdx(),''),(aryl[0].GetIdx(),"'")):
-        ring=next(r for r in rings if root in r)
+        ring=next((r for r in rings if root in r),None)
+        if ring is None:
+            return None
         rows=[]
         for direction in (ring,ring[::-1]):
             start=direction.index(root); seq=direction[start:]+direction[:start]
@@ -573,7 +578,9 @@ def chalcone_parent(mol,Chem):
                     if n.GetIdx() in ring or n.GetIdx() in fixed:
                         continue
                     text,atoms=mapped_branch(mol,Chem,n.GetIdx(),i)
-                    if not text or atoms&used:
+                    if not text:
+                        text,atoms=mapped_general_branch(mol,Chem,n.GetIdx(),i)
+                    if not text or atoms&used or not _general_branch_stereo_is_cited(mol,Chem,atoms,text):
                         break
                     # Lower-class substituents: carbon, halogen, ether,
                     # alcohol, amine and nitro. Any further carbonyl or
@@ -627,7 +634,7 @@ def select(mol, Chem, numbers):
     producers = []
     if numbers[16] and numbers[8] >= 2 and any(a.GetIsotope() for a in mol.GetAtoms()):
         producers.append(isotopic_sulfanyl_acid)
-    if numbers[8] and mol.GetRingInfo().NumRings()==2 and numbers[6]>=15:
+    if numbers[8] and mol.GetRingInfo().NumRings()>=2 and numbers[6]>=15:
         producers.append(chalcone_parent)
     if mol.GetRingInfo().NumRings()==2 and any(numbers[e] for e in (34,52)):
         producers.append(mancude_two_face_fusion)
