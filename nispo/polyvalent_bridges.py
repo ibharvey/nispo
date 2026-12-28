@@ -165,21 +165,30 @@ def _linked(mol, core, path, outer):
 
 
 def linked_chain(mol, core, path, one, two):
-    """Simple parts and one carbon atom with a double bond outwards: (epoxymetheno), (methanooxymetheno)."""
+    """Simple parts and one atom with a double bond outwards: (epoxymetheno), (epoxybut[2]enoazeno), (azenoethano)."""
+    from .extended_fused_bridges import _carbon_word
+
     order, first, last = (path, one, two) if _order(mol, path[-1], two) == 2 else (path[::-1], two, one)
-    joints = [_order(mol, a, b) for a, b in zip(order, order[1:])]
-    if len(order) < 2 or core.numbers[order[-1]] != 6 or core.numbers[order[-2]] not in _LINKS or max(joints) > 1:
+    joints = {_order(mol, a, b) for a, b in zip(order, order[1:]) if core.numbers[a] != 6 or core.numbers[b] != 6}
+    end = {6: 'metheno', 7: 'azeno'}.get(core.numbers[order[-1]])
+    if len(order) < 2 or end is None or core.numbers[order[-2]] == core.numbers[order[-1]] or joints != {1}:
         return []
-    words = []
-    for number, run in groupby(order[:-1], key=core.numbers.get):
-        count = len(list(run))
-        if number == 6 and count in ROOTS:
-            words.append(ROOTS[count] + 'ano')
-        elif number in _LINKS and count == 1:
+    runs = [(number, tuple(run)) for number, run in groupby(order[:-1], key=core.numbers.get)]
+    # P-25.4.2.3.1: the senior simple bridge comes first, and nitrogen is senior to carbon.
+    turned = end == 'azeno' and runs[0][0] == 6
+    words = ['azeno'] if turned else []
+    for number, run in runs[::-1] if turned else runs:
+        if number == 6:
+            words.append(_carbon_word(mol, [mol.GetAtomWithIdx(i) for i in (run[::-1] if turned else run)]))
+        elif number in _LINKS and len(run) == 1:
             words.append(_LINKS[number][2:] if words and number == 8 else _LINKS[number])
         else:
             return []
-    return [_bridge(f"({''.join(words)}metheno)", order, [first, last], [1, 1], ((first,), (last,)), [last])]
+    if not all(words) or turned and len(order) == 3 and words[1] == 'etheno':
+        return []                 # -CH=CH-N= has the name of the example in P-25.4.3.2.3
+    if turned:
+        return [_bridge(f"({''.join(words)})", order[::-1], [last, first], [1, 1], ((last,), (first,)), [last])]
+    return [_bridge(f"({''.join(words)}{end})", order, [first, last], [1, 1], ((first,), (last,)), [last])]
 
 
 def _benzene(mol, group, near, outer):
