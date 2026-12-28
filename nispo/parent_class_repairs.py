@@ -344,8 +344,23 @@ def ring_thioamide_name(mol, Chem, name):
     return ''
 
 
-_CHECKS = (ring_thioamide_name, acid_with_sulfo_groups_name, ring_oxime_name, isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
-           longer_acid_chain_name, ester_of_fuller_acid_name)
+def carbamate_chain_name(mol, Chem, name):
+    """P-51.4.1.1, P-51.4.1.3: a carbamic ester on a chain with four or more heterounits is an ester of the 'a' acid.
+
+    The nitrogen atom beside the acid carbon atom counts, as it does in the 'a' names of the acids and amides."""
+    rows = _matches(mol, '[#6][OX2;!R][CX3;!R](=[OX1])[NX3;!R]')
+    organyl, _space, acid = name.partition(' ')
+    if len(rows) != 1 or not name.endswith('carbamate') or ' ' in acid:
+        return ''
+    root, oxygen, *_rest = rows[0]
+    text = _related_name(mol, Chem, lambda copy: _side(mol, root, oxygen))
+    return f"{organyl} {text.removesuffix('-1-oic acid')}-1-oate" if text.endswith('-1-oic acid') else ''
+
+
+_CHECKS = (carbamate_chain_name, ring_thioamide_name, acid_with_sulfo_groups_name, ring_oxime_name,
+           isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name,
+           thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name, longer_acid_chain_name,
+           ester_of_fuller_acid_name)
 
 
 def senior_parent_name(mol, Chem, name):
