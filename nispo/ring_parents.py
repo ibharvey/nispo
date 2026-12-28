@@ -632,9 +632,22 @@ def ring_formyl_groups(mol):
     return tuple(found)
 
 
+def _imidic_carbon(atom):
+    """The carbon atom of an acyclic carboximidic acid, C-C(=N)-OH."""
+    if atom.GetAtomicNum() != 6 or atom.IsInRing() or atom.GetDegree() != 3:
+        return False
+    bonds = {(b.GetOtherAtom(atom).GetAtomicNum(), b.GetBondTypeAsDouble(), b.GetOtherAtom(atom).GetDegree() > 1)
+             for b in atom.GetBonds()}
+    return (8, 1, False) in bonds and any(number == 6 for number, _, _ in bonds) and any(
+        number == 7 and order == 2 for number, order, _ in bonds)
+
+
 def principal_groups(mol, ring_atoms):
     """Principal characteristic groups, or None when they are not settled."""
     groups, formyl = _principal_groups(mol, ring_atoms), ring_formyl_groups(mol)
+    if groups and any(map(_imidic_carbon, mol.GetAtoms())) and not any(
+            g.kind == 'acid' and mol.GetAtomWithIdx(g.center).GetAtomicNum() == 6 for g in groups):
+        return None                 # P-65.1.3.1: a carboximidic acid, which no inventory counts here
     if groups is None or not formyl:
         return groups
     # P-41: aldehydes are class 15, before the ketones, pseudoketones and all lower classes.

@@ -150,7 +150,7 @@ def _phane(mol, near, groups, cyclic, rings):
             if i > j:
                 continue
             bond = mol.GetBondBetweenAtoms(i, j)
-            if (isinstance(node, tuple) or isinstance(other, tuple)) and bond.GetBondTypeAsDouble() != 1:
+            if (isinstance(node, tuple) or isinstance(other, tuple)) and bond.GetBondTypeAsDouble() not in (1, 2):
                 return None
             links.append((i, j))
     skeleton = Skeleton(frozenset(atoms), frozenset(mancude), dict(degree), bonding, numbers,
@@ -291,7 +291,7 @@ def _terminal_paths(mol, near):
     def joined(node, other):
         if not isinstance(node, tuple) and not isinstance(other, tuple):
             return True
-        return mol.GetBondBetweenAtoms(near[node][other], near[other][node]).GetBondTypeAsDouble() == 1
+        return mol.GetBondBetweenAtoms(near[node][other], near[other][node]).GetBondTypeAsDouble() in (1, 2)
 
     for start in units:
         stack = [((start,), 1)]
