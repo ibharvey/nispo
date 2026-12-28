@@ -31,13 +31,15 @@ def _plain(mol, Chem, atoms=140):
             and not any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms()))
 
 
-def _keep_side(copy, end, old, new):
+def _keep_side(copy, Chem, end, old, new):
     """Let ``new`` take the place of ``old`` as the reference atom of the double bond at ``end``."""
     for bond in copy.GetAtomWithIdx(end).GetBonds():
         atoms = list(bond.GetStereoAtoms())
         if old in atoms:
             atoms[atoms.index(old)] = new
-            label = bond.GetStereo()
+            stereo = Chem.BondStereo
+            label = {stereo.STEREOE: stereo.STEREOTRANS, stereo.STEREOZ: stereo.STEREOCIS}.get(
+                bond.GetStereo(), bond.GetStereo())     # the reference atoms of E and Z are the senior ones
             bond.SetStereoAtoms(*atoms)
             bond.SetStereo(label)
 
@@ -56,7 +58,11 @@ def _related_name(mol, Chem, change):
         if not atom.HasProp('_source'):
             atom.SetIntProp('_source', -1)
     related = copy.GetMol()
-    if Chem.SanitizeMol(related, catchErrors=True) or not _same_labels(source, related, Chem, {-1}):
+    if Chem.SanitizeMol(related, catchErrors=True):
+        return ''
+    if any(b.GetStereo() for b in related.GetBonds()):
+        Chem.SetDoubleBondNeighborDirections(related)       # a new ligand has no direction yet
+    if not _same_labels(source, related, Chem, {-1}):
         return ''
     return _name(Chem.RWMol(related), Chem)
 
@@ -290,7 +296,7 @@ def ring_oxime_name(mol, Chem, name):
     """
     from .senior_class_repairs import _swap
 
-    if 'oxyimino' not in name or 'cyclo[' not in name or name.endswith(('acid', 'ate', 'one', 'amide', 'ol', 'amine')):
+    if not re.search(r'oxy[)\]}]*imino', name) or 'cyclo[' not in name or name.endswith(('acid', 'ate', 'one', 'amide', 'ol', 'amine')):
         return ''
     rows = _matches(mol, _RING_OXIME)
     texts = {arm_text(mol, Chem, oxygen, nitrogen) for _carbon, nitrogen, oxygen in rows}
@@ -307,7 +313,7 @@ def ring_oxime_name(mol, Chem, name):
             for a, b in zip(ring, ring[1:] + ring[:1]):
                 copy.AddBond(a, b, Chem.BondType.SINGLE)
             copy.AddBond(nitrogen, ring[0], Chem.BondType.SINGLE)
-            _keep_side(copy, nitrogen, oxygen, ring[0])
+            _keep_side(copy, Chem, nitrogen, oxygen, ring[0])
         return gone
     related = _related_name(mol, Chem, change)
     return _swap(related, {marker: (texts.pop(), 1)}) if related.endswith('imine') else ''
