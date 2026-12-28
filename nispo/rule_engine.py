@@ -903,7 +903,7 @@ class NamingEngine:
                         return _commit_general_method(assembly, 'equivalent-cyclic-imide-arms',
                             telemetry=telemetry, result_state=result_state)
             if name and not depth and (recovery_graph.GetNumAtoms() > 3 or 'iumylidene' in name
-                                                or name.endswith('formamidinium')):
+                                                or name.endswith(('formamidinium', ' isocyanide'))):
                 repaired = self._senior_class_repair(recovery_graph, name, result_state)
                 if repaired:
                     return repaired

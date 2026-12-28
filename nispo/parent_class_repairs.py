@@ -19,6 +19,7 @@ _BEFORE_ESTERS = ('[CX3](=[OX1])[OX2H1,OX1-]', '[P,S,As,Se,Te,B;!R][O,S;H1,-1]',
                   '[CX3;!R](=[OX1])[OX2][CX3,P,S,N]', '[#6;+,-]', '[CX3;!R](=[O,S])[S,Se,Te]', '[CX3;!R](=[S,Se,Te])[O,S]')
 _CARBONYL = frozenset({'ketone', 'pseudoketone', 'lactam', 'lactone'})
 _STAND_INS = (('piperidin-1-yl', 'N1CCCCC1'), ('morpholin-4-yl', 'N1CCOCC1'), ('azepan-1-yl', 'N1CCCCCC1'))
+_CHALCOGEN_HYDRIDE = {16: 'sulfane', 34: 'selane', 52: 'tellane'}
 _FRONT = re.compile(r"\((?:[0-9a-z'′]*[RSrsEZ],?)+\)-")
 _CHAIN_ACID = re.compile(r"(?P<stem>[a-z]+?)(?:an?)?(?:-[0-9,]+-(?:di|tri|tetra|penta|hexa)?(?:en|yn)|en)*(?:oic acid|oate)$")
 _COMPOUND_METHYL = re.compile(r'methyl[)\]}]')
@@ -244,7 +245,31 @@ def small_hydrazide_name(mol, Chem, name):
     return text.removesuffix('acetohydrazide') + word if text.endswith('acetohydrazide') and ' ' not in text else ''
 
 
-_CHECKS = (small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
+_ISOCYANO_HYDRIDE = '[Si,Ge,Sn,Pb,B,$([SX2H1]),$([SeX2H1]),$([TeX2H1]);!R][NX2+]#[CX1-]'
+
+
+def isocyano_hydride_name(mol, Chem, name):
+    """P-61.9: isocyano is a prefix on the parent hydride of its atom, placed as isocyanato is."""
+    if not name.endswith(' isocyanide'):
+        return ''
+    rows = _matches(mol, _ISOCYANO_HYDRIDE)
+    if len(rows) != 1:
+        return ''
+    host, nitrogen, carbon = rows[0]
+    if mol.GetAtomWithIdx(host).GetAtomicNum() in _CHALCOGEN_HYDRIDE:
+        return 'isocyano' + _CHALCOGEN_HYDRIDE[mol.GetAtomWithIdx(host).GetAtomicNum()]
+
+    def change(copy):
+        for i in (nitrogen, carbon):
+            copy.GetAtomWithIdx(i).SetFormalCharge(0)
+        copy.GetBondBetweenAtoms(nitrogen, carbon).SetBondType(Chem.BondType.DOUBLE)
+        copy.AddBond(carbon, copy.AddAtom(Chem.Atom(8)), Chem.BondType.DOUBLE)
+        return ()
+    related = _related_name(mol, Chem, change)
+    return related.replace('isocyanato', 'isocyano') if related.count('isocyanato') == 1 and ' ' not in related else ''
+
+
+_CHECKS = (isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
            longer_acid_chain_name, ester_of_fuller_acid_name)
 
 
