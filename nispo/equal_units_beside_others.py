@@ -12,7 +12,7 @@ from itertools import combinations
 from types import SimpleNamespace
 
 from .multiplicative_configuration import Labels, split_front
-from .multiplicative_units import (_KINDS, _NITROGEN_KINDS, _assembled, _joints, _nitrogen_joints, _ring_systems,
+from .multiplicative_units import (_KINDS, _NITROGEN_KINDS, _ONE_PLACE, _assembled, _joints, _nitrogen_joints, _ring_systems,
                                    _short_chain_joints, _signature, _unit_name)
 
 # The class of the suffix, and the prefix that states the same group elsewhere in the name.
@@ -84,7 +84,7 @@ def _nearer(mol, Chem, chosen, joints):
     """
     rows = []
     for root, connector in joints:
-        ways = [Chem.GetShortestPath(mol, root, g.center) for g in chosen]
+        ways = [Chem.GetShortestPath(mol, root, g.center) for g in chosen if g.center != root]
         way = min((way for way in ways if connector not in way), key=len, default=())
         if len(way) < 3 or mol.GetAtomWithIdx(way[1]).GetAtomicNum() != 6 or any(
                 mol.GetAtomWithIdx(i).IsInRing() for i in way[:2]):
@@ -161,6 +161,10 @@ def _parent(name):
     from .modified_acid_names import split_prefixes
 
     split = split_prefixes(split_front(name)[1])
+    if split and not split[0]:
+        alone = next((parent for parent in _ONE_PLACE if split[1].endswith(parent)), '')
+        if alone:
+            return alone
     return re.sub(r'^(cyclo[a-z]+ane)-1-(?=[a-z]+(?: acid)?$)', r'\1', split[1]) if split else ''  # P-14.3.4.2
 
 
