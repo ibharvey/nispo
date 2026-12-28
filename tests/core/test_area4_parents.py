@@ -108,3 +108,10 @@ def test_unlisted_trivial_names_are_not_written(naming):
     """A trivial name is preferred only when the recommendations list it."""
     for structure, name in zip(UNLISTED, naming.names(UNLISTED)):
         assert not name or not UNLISTED_WORDS.search(name), (structure, name)
+
+
+@pytest.mark.full_only
+def test_configured_acyl_arms_stay_amido_prefixes(naming):
+    """P-66.1.1.4.3: the descriptor of an ylidene bond does not turn an amido prefix into acylamino."""
+    for structure in ("OC(=O)CNC(=O)C/C=C1/CCCOC1", "OC(=O)C(C)NC(=O)/C=C1/CCCOC1"):
+        assert "amido" in naming.name(structure), structure

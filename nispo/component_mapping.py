@@ -1655,6 +1655,8 @@ def _mapped_secondary_amino_branch(mol, Chem, root, blocked, atoms):
             name = ring_carbonyl_prefix(mol, child.GetIdx(), root, allow_azido=True)
             if name:
                 return enclose_name_unit(name) + 'amino'
+        if any(b.GetBondTypeAsDouble() > 1 and b.GetOtherAtom(child).GetAtomicNum() != 6 for b in child.GetBonds()):
+            return ''           # P-66.1.1.4.3: an acyl group on nitrogen makes an amido prefix
         if any(b.GetStereo() > Chem.BondStereo.STEREOANY and {b.GetBeginAtomIdx(), b.GetEndAtomIdx()} <= scope
                and b.GetBeginAtom().IsInRing() != b.GetEndAtom().IsInRing() for b in mol.GetBonds()):
             # P-93.4.2.1: the ylidene bond of the arm has a descriptor, as it has on carbon or oxygen.
