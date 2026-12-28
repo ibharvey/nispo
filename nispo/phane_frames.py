@@ -144,14 +144,16 @@ def _phane(mol, near, groups, cyclic, rings):
         atoms.add(node)
         # P-73.4: 'ium' is added to the phane with the neutral atom in its chain.
         numbers[node], bonding[node] = number, atom.GetTotalValence() - atom.HasProp(RING_ONIUM)
+    pyrroles = cyclic and len(units) == 4 and all(
+        sorted(core.numbers.values()) == [6, 6, 6, 6, 7] and len(core.edges) == 5 for _unit, core in units)
     for node, row in near.items():
         for other, i in row.items():
             j = near[other][node]
             if i > j:
                 continue
             bond = mol.GetBondBetweenAtoms(i, j)
-            # P-31.1.6.1: 6(7^5)-ene. A mancude ring has no such bond.
-            mancude_end = any(isinstance(end, tuple) and units[end[1]][0].mancude for end in (node, other))
+            # P-31.1.6.1: 6(7^5)-ene. A mancude ring has no such bond; hydrogenated tetrapyrroles keep other names.
+            mancude_end = pyrroles or any(isinstance(end, tuple) and units[end[1]][0].mancude for end in (node, other))
             if (isinstance(node, tuple) or isinstance(other, tuple)) and bond.GetBondTypeAsDouble() not in (
                     (1,) if mancude_end else (1, 2)):
                 return None
