@@ -337,7 +337,8 @@ _PREFIX_ANION = {
     'sulfonic': ((r'(?<![a-z])((?:di|tri|tetra|bis\(|tris\()?)hydroxysulfonyl', r'\1sulfonato'),
                  (r'(?<![a-z])((?:di|tri|tetra|bis\(|tris\()?)sulfo(?![nx])', r'\1sulfonato')),
     'ol': ((r'(?<![a-z])((?:di|tri|tetra|bis\(|tris\()?)hydroxy(?!l)', r'\1oxido'),),
-    'thiol': ((r'(?<![a-z])((?:di|tri|tetra|bis\(|tris\()?)sulfanyl(?![a-z])', r'\1sulfido'),),
+    # '(...)sulfanyl' is a thioether and 'disulfanyl' a chain of two sulfur atoms; only -SH itself loses a hydron.
+    'thiol': ((r'(?<![a-z)\]}])((?:bis\(|tris\()?)sulfanyl(?!id|sulf)', r'\1sulfido'),),
 }
 
 

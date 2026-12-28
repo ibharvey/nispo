@@ -438,6 +438,7 @@ def _settled(name):
 def anion_parent_name(mol, Chem, name):
     """P-74.0 and P-72.6: the name on the senior anion when ``name`` lacks it or misspells its groups, or ''."""
     from .class_followups import _matches
+    from .phospha_chain_parents import phospha_chain_name
 
     if not any(a.GetFormalCharge() < 0 for a in mol.GetAtoms()):
         return ''
@@ -452,6 +453,8 @@ def anion_parent_name(mol, Chem, name):
         return ''
     rows = _anions(mol)
     seniors = _seniors(mol, rows) if rows else []
+    if any(row.kind == _DIESTER for row in rows or ()) and phospha_chain_name(mol, Chem, name):
+        return ''           # P-51.4.1.1: the chain through the ester groups has four or more heterounits
     kept = _settled(name) and not chain and not junior and not re.search('phosphonato(?!oxy)', name)
     text = _name_on(mol, Chem, name, rows, seniors, kept) if seniors else ''
     if not text and not _settled(name) and len(seniors) > 1 and all(row.kind == _CARBOXYLATE for row in seniors):

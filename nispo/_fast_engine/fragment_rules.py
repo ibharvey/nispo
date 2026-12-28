@@ -2640,10 +2640,10 @@ def _pseudohalide_name(mol, Chem) -> str:
         return "cyanide" if _has_bond(mol, Chem, "C", "N", Chem.BondType.TRIPLE) else ""
     if counts == {"N": 3}:
         return "azide" if any(atom.GetDegree() == 2 for atom in mol.GetAtoms()) else ""
+    if isocyano := _isocyano_chalcogenide_name(mol, Chem):
+        return isocyano
     if counts == {"C": 1, "N": 1, "O": 1}:
         if _has_bond(mol, Chem, "C", "N", Chem.BondType.TRIPLE):
-            if _is_fulminate_anion(mol, Chem):
-                return "fulminate"
             return "cyanate"
         if _has_bond(mol, Chem, "C", "N", Chem.BondType.DOUBLE) and _has_bond(
             mol, Chem, "C", "O", Chem.BondType.DOUBLE
@@ -2663,37 +2663,17 @@ def _pseudohalide_name(mol, Chem) -> str:
             mol, Chem, "C", "Se", Chem.BondType.DOUBLE
         ):
             return "isoselenocyanate"
+    if counts == {"C": 1, "N": 1, "Te": 1} and _has_bond(mol, Chem, "C", "N", Chem.BondType.TRIPLE):
+        return "tellurocyanate"
     return ""
 
 
-def _is_fulminate_anion(mol, Chem) -> bool:
-    if _total_charge(mol) != -1:
-        return False
-    for carbon in mol.GetAtoms():
-        if carbon.GetSymbol() != "C" or carbon.GetFormalCharge() >= 0:
-            continue
-        cidx = carbon.GetIdx()
-        for nitrogen in carbon.GetNeighbors():
-            nidx = nitrogen.GetIdx()
-            bond = mol.GetBondBetweenAtoms(cidx, nidx)
-            if (
-                nitrogen.GetSymbol() != "N"
-                or nitrogen.GetFormalCharge() <= 0
-                or bond is None
-                or bond.GetBondType() != Chem.BondType.TRIPLE
-            ):
-                continue
-            terminal_oxygens = [
-                neighbor
-                for neighbor in nitrogen.GetNeighbors()
-                if neighbor.GetIdx() != cidx
-                and neighbor.GetSymbol() == "O"
-                and neighbor.GetFormalCharge() < 0
-                and len(neighbor.GetNeighbors()) == 1
-            ]
-            if len(terminal_oxygens) == 1:
-                return True
-    return False
+def _isocyano_chalcogenide_name(mol, Chem) -> str:
+    """P-61.9 and P-72.2.2.1: C#N-X(-) with X on nitrogen; 'fulminate' is discarded (P-61.10)."""
+    ending = {8: "oxidanide", 16: "sulfanide", 34: "selanide", 52: "tellanide"}
+    pattern = Chem.MolFromSmarts("[CX1-]#[NX2+][OX1-,SX1-,SeX1-,TeX1-]")
+    match = mol.GetSubstructMatch(pattern) if mol.GetNumHeavyAtoms() == 3 else ()
+    return "isocyano" + ending[mol.GetAtomWithIdx(match[2]).GetAtomicNum()] if match else ""
 
 
 def _trifluoromethanesulfonate_name(mol, Chem) -> str:

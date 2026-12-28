@@ -9,7 +9,7 @@ ligand reader are those of the mononuclear acids.
 from __future__ import annotations
 
 from collections import Counter
-from itertools import permutations
+from itertools import permutations, product
 
 from .constants import MULT
 from .formatting import format_prefixes, prefix_alphabetization_key
@@ -114,6 +114,27 @@ def one_arrangement(where, ligands, esters, texts):
     return len({picture(words) for words in set(permutations([text for _, text in slots]))}) == 1
 
 
+def one_placement(where, ligands, bridges, esters, texts):
+    """The same for mixed chalcogens: an O-ester needs an oxygen atom of its centre, an S-ester a sulfur atom."""
+    slots = {place: sum(p == place and row.kind in ('ester', 'acid', 'anion') for p, row in ligands) for place in where}
+    atoms = {place: Counter(c for p, row in ligands if p == place for c in row.chalcogens) for place in where}
+    kinds = [(slots[p], sorted(atoms[p].items()), sorted(row.word or '' for q, row in ligands if q == p and row.kind not in (
+        'ester', 'acid', 'anion', 'oxo'))) for p in where]
+    links = [word for _, word in bridges]
+    mirrored = kinds == kinds[::-1] and links == links[::-1]
+    groups = sorted((row.chalcogens[0], text) for row, text in zip(esters, texts))
+    if len(where) ** len(groups) > 5000:
+        return False
+    found = set()
+    for places in product(where, repeat=len(groups)):
+        used = Counter((place, group[0]) for place, group in zip(places, groups))
+        if any(places.count(p) > slots[p] for p in where) or any(n > atoms[p][c] for (p, c), n in used.items()):
+            continue
+        picture = tuple(tuple(g for g, p in zip(groups, places) if p == place) for place in where)
+        found.add(min(picture, picture[::-1]) if mirrored else picture)
+    return len(found) == 1
+
+
 def _variant(mol, Chem, path, bridges):
     number = mol.GetAtomWithIdx(path[0]).GetAtomicNum()
     direct = [not atoms for atoms, _ in bridges]
@@ -207,6 +228,12 @@ def _variant(mol, Chem, path, bridges):
     locanted &= not bridge_only
     if any('peroxo' in word for _, word in prefixes):
         raise Declined
+    # P-67.2.5.2: the locants of the replaced atoms and O^3, S^1 tell the esters of different centres apart.
+    placed = [row for _, row in named if row.kind == 'ester']
+    organyls = [branch(mol, Chem, *row.cuts[0], used) for row in placed]
+    vague = (placed and not direct and len({c for _, row in ligands for c in row.chalcogens}) > 1
+             and not one_placement(where, ligands, bridges, placed, organyls))
+    locanted |= bool(vague) or count > 2 and any(row.word for row in placed)
     grouped = {}
     for place, word in prefixes:
         grouped.setdefault(word, []).append(place)
@@ -255,9 +282,10 @@ def _variant(mol, Chem, path, bridges):
         else:
             uniform = len(elements) < 2 or unambiguous_esters(
                 [row for _, row in ligands], bridges and any(w for _, w in bridges))
+            uniform &= not vague
             repeated = Counter(row.chalcogens[0] for _, row in esters)
-            pieces = [(row.chalcogens[0] + (f'^{place}' if repeated[row.chalcogens[0]] > 1 else ''),
-                      branch(mol, Chem, *row.cuts[0], used)) for place, row in esters]
+            pieces = [(row.chalcogens[0] + (f'^{place}' if vague or repeated[row.chalcogens[0]] > 1 else ''),
+                      text) for (place, row), text in zip(esters, organyls)]
             if len(acids) > 9:
                 raise Declined
             hydrogen = _HYDROGEN.get(len(acids)) or ((MULT[len(acids)] + 'hydrogen',) if acids else ())

@@ -14,7 +14,7 @@ import pytest
                   "FC1CCCC2C1CC1CCCCCC3CCC2C31"), id="one-octagon-on-the-hexagonal-grid"),
     pytest.param(("FC1CCC2CC3CC4CC5CC6CCCC6C5C4C3C12", "FC1C2C3CCCC3CC2C2CC3C4CCCC4CC3C12"),
                  id="straight-rows-of-pentagons"),
-    pytest.param(("FC1CCC2CC3CCCCC3C3CCC4CC4C3C2C1", "FC1CCCC2CC3CCCCC3C3C(CCC4NC43)C12"),
+    pytest.param(("FC1CCCC2CC3CCCCC3C3C(CCC4NC43)C12",),
                  id="a-leaning-three-membered-ring"),
     pytest.param(("C1CC[N+]2(C1)CC1CCC(C2)CC1", "C1COC[N+]12CC1CCC(C2)OC1", "C1CC[Si]12OC1CCC(C2)CC1",
                   "CC1CC[N+]2(C1)C1CCC2CC1"), id="a-shared-heteroatom-in-both-spiro-components"),
@@ -30,3 +30,15 @@ import pytest
 ])
 def test_the_name_keeps_the_graph(naming, assert_graphs, structures):
     assert_graphs(structures, naming.names(structures), raw_only=True)
+
+
+@pytest.mark.full_only
+def test_a_leaning_three_membered_ring_beside_equal_benzo_rings(naming, assert_graphs):
+    """P-25.3.4.2.4: cyclopropa[3,4]benzo[1,2-c], not [5,6]; both spell one ring system with one numbering.
+
+    OPSIN 2.10 reads both spellings alike, OPSIN 2.9 numbers only the second as P-25.3.1.3 does.
+    """
+    structure = "FC1CCC2CC3CCCCC3C3CCC4CC4C3C2C1"
+    name, = naming.names((structure,))
+    assert "cyclopropa[3,4]benzo[1,2-c]" in name, name
+    assert_graphs((structure,), (name.replace("cyclopropa[3,4]", "cyclopropa[5,6]"),), raw_only=True)

@@ -33,6 +33,16 @@ FAMILIES = {
     "several-carboxylates": (
         "[O-]C(=O)CCC([NH3+])C(=O)NC(CC(=O)[O-])C(=O)NCC(=O)[O-]", "OC(=O)C(O)C1CCCNC1C(=O)O",
         "OC(=O)CCc1ccccc1C(=O)O", "O=C([O-])CCc1ccccc1C(=O)[O-]"),
+    "esters-of-thio-condensed-acids": (
+        "COP(=O)(O)OP(=O)(O)OP(O)(O)=S", "COP(=O)(O)OP(=S)(O)OP(O)(O)=O", "COP(=S)(O)OP(=O)(O)OP(O)(O)=O",
+        "COP(=O)([O-])OP(=O)([O-])OP([O-])([O-])=S", "COP(=O)([O-])OP([O-])([O-])=S", "COP([O-])(=S)OP([O-])([O-])=O",
+        "COP(=O)([O-])OP([O-])([O-])=[Se]", "CSP(=O)(O)OP(O)(=O)OP(O)(O)=O", "COP(=S)(OC)OP(O)(O)=O"),
+    "isocyanides-of-chalcogenides": (
+        "[C-]#[N+][Se-]", "[C-]#[N+][S-]", "[C-]#[N+][O-]", "[C-]#[N+][Te-]", "N#C[Se-]", "N#C[S-]", "N#C[Te-]"),
+    "thiolates-beside-thioethers": (
+        "[O-]c1ccccc1Sc1ccccc1[S-]", "[O-]c1ccc(SCC[S-])cc1", "[S-]CCSCCC(=O)[O-]", "[S-]c1ccccc1Sc1ccccc1C(=O)[O-]",
+        "[O-]c1ccccc1SSc1ccccc1[S-]", "O=C([O-])CN(CC[S-])CC[S-]", "O=C([O-])CC(C[S-])C[S-]", "[O-]c1ccc(CCS)cc1",
+        "O=C([O-])c1ccccc1CSC(=O)C[S-]", "[O-]c1ccccc1Sc1ncccc1[S-]", "[O-]c1ccccc1Sc1ccccc1[Se-]"),
     "rings-with-hydride-ylidenes": ("OC(c1ccccc1)C1CCC(=P)O1", "OCC1CCC(=P)CC1"),
     "fused-and-bridged-rings": (
         "c1ccc2nc3c4cccnc4c4ncccc4c3nc2c1", "c1ccc2nc3c4cccnc4c4cccnc4c3nc2c1",
@@ -128,3 +138,20 @@ def test_ionic_ligand_of_a_carbon_radical_is_cited(naming):
     from nispo.charge_words import drops_charge
     for structure, name in zip(radicals := ("[S-][C]=S", "[O-][C]=[N-]"), naming.names(radicals)):
         assert name.endswith("yl") and not drops_charge(Chem.MolFromSmiles(structure), name), (structure, name)
+
+
+@pytest.mark.full_only
+def test_esters_of_different_phosphorus_atoms_have_different_names(naming):
+    """P-67.2.5.2: the locant of the ester oxygen tells alpha-, beta- and gamma-thiotriphosphates apart."""
+    for ions in (("COP(=O)(O)OP(=O)(O)OP(O)(O)=S", "COP(=O)(O)OP(=S)(O)OP(O)(O)=O", "COP(=S)(O)OP(=O)(O)OP(O)(O)=O"),
+                 ("COP(=O)([O-])OP([O-])([O-])=S", "COP([O-])(=S)OP([O-])([O-])=O"),
+                 ("CSP(=O)(O)OP(=O)(O)OP(O)(O)=O", "O=P(O)(O)OP(SC)(=O)OP(O)(O)=O")):
+        assert len(set(naming.names(ions))) == len(ions)
+    assert "^" not in naming.names(("COP(=O)(O)SP(O)(O)=O",))[0]
+
+
+@pytest.mark.full_only
+def test_symmetrical_inositols_state_their_pseudoasymmetric_centres(naming):
+    """P-91.2.1.2 and P-93.5.2.3: r and s for the centres on the mirror plane."""
+    name, = naming.names(("[NH3+][C@@H]1[C@@H](O)[C@H](O)[C@@H](OP(=O)([O-])[O-])[C@H](O)[C@H]1O",))
+    assert name.endswith("cyclohexyl phosphate") and len(re.findall(r"\d[rs]\b", name)) == 2, name
