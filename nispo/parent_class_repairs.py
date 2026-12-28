@@ -31,6 +31,17 @@ def _plain(mol, Chem, atoms=140):
             and not any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms()))
 
 
+def _keep_side(copy, end, old, new):
+    """Let ``new`` take the place of ``old`` as the reference atom of the double bond at ``end``."""
+    for bond in copy.GetAtomWithIdx(end).GetBonds():
+        atoms = list(bond.GetStereoAtoms())
+        if old in atoms:
+            atoms[atoms.index(old)] = new
+            label = bond.GetStereo()
+            bond.SetStereoAtoms(*atoms)
+            bond.SetStereo(label)
+
+
 def _related_name(mol, Chem, change):
     """Name of an edited copy when the atoms that stay keep their descriptors, else ''."""
     from .senior_class_repairs import _same_labels
@@ -269,7 +280,40 @@ def isocyano_hydride_name(mol, Chem, name):
     return related.replace('isocyanato', 'isocyano') if related.count('isocyanato') == 1 and ' ' not in related else ''
 
 
-_CHECKS = (isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
+_RING_OXIME = '[#6;R]=[NX2;!R][OX2;!R]'
+
+
+def ring_oxime_name(mol, Chem, name):
+    """P-68.3.1.1.2 and P-52.2.4.1: the oxime of a ring ketone is the N-hydroxy imine of the ring with its fusion name.
+
+    A small ring on nitrogen stands for the hydroxy or organyloxy group.
+    """
+    from .senior_class_repairs import _swap
+
+    if 'oxyimino' not in name or 'cyclo[' not in name or name.endswith(('acid', 'ate', 'one', 'amide', 'ol', 'amine')):
+        return ''
+    rows = _matches(mol, _RING_OXIME)
+    texts = {arm_text(mol, Chem, oxygen, nitrogen) for _carbon, nitrogen, oxygen in rows}
+    size, marker = next(((n, word) for n, word in ((3, 'cyclopropyl'), (4, 'cyclobutyl'))
+                         if word not in name and word.removesuffix('yl') not in name), (0, ''))
+    if len(texts) != 1 or not all(texts) or not size:
+        return ''
+
+    def change(copy):
+        gone = set()
+        for _carbon, nitrogen, oxygen in rows:
+            gone |= _side(mol, oxygen, nitrogen)
+            ring = [copy.AddAtom(Chem.Atom(6)) for _ in range(size)]
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                copy.AddBond(a, b, Chem.BondType.SINGLE)
+            copy.AddBond(nitrogen, ring[0], Chem.BondType.SINGLE)
+            _keep_side(copy, nitrogen, oxygen, ring[0])
+        return gone
+    related = _related_name(mol, Chem, change)
+    return _swap(related, {marker: (texts.pop(), 1)}) if related.endswith('imine') else ''
+
+
+_CHECKS = (ring_oxime_name, isocyano_hydride_name, small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
            longer_acid_chain_name, ester_of_fuller_acid_name)
 
 
