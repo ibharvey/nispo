@@ -1191,7 +1191,9 @@ class NamingEngine:
                 'Both ionic centres are suffixes of the longest chain.')
             return repaired
         from .anion_parent_repairs import anion_parent_name
-        repaired = anion_parent_name(mol, self._Chem, name)
+        from .imidate_anions import imidate_anion_name
+        repaired = (imidate_anion_name(mol, self._Chem, name)
+                    or anion_parent_name(mol, self._Chem, name))
         if repaired:
             _record_general_construction(
                 result_state, 'general:senior-anion', 'zwitterion', 'P-72.6/P-72.7/P-74.1.3',
