@@ -7,6 +7,7 @@ from __future__ import annotations
 
 # Metals whose compounds with this many univalent ligands need no polyhedral symbol.
 _LIGANDS = {30: 2, 48: 2, 80: 2, 22: 4, 40: 4, 72: 4}
+_ONE_LIGAND = (30, 48, 80)     # also with a single ligand: methylmercury
 _COUNT = {2: 'di', 3: 'tri', 4: 'tetra'}
 _ANIONIC = {1: 'hydrido', 9: 'fluorido', 17: 'chlorido', 35: 'bromido', 53: 'iodido'}
 
@@ -24,7 +25,8 @@ def organometal_name(mol, Chem):
 
     metal = metals[0]
     if (len(metals) > 1 or metal.GetFormalCharge() or metal.IsInRing() or metal.GetIsotope() or metal.GetTotalNumHs()
-            or metal.GetDegree() != _LIGANDS[metal.GetAtomicNum()] or mol.GetNumHeavyAtoms() > 70
+            or metal.GetDegree() != _LIGANDS[metal.GetAtomicNum()]
+            and not (metal.GetDegree() == 1 and metal.GetAtomicNum() in _ONE_LIGAND) or mol.GetNumHeavyAtoms() > 70
             or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
             or any(b.GetBondType() != Chem.BondType.SINGLE for b in metal.GetBonds())
             or any(a.GetNumRadicalElectrons() for a in mol.GetAtoms())):
