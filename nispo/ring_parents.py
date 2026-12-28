@@ -15,7 +15,7 @@ import re
 
 from .functional_inventory import CharacteristicGroup
 from .large_ring_bonds import with_phane_bonds
-from .prefix_only_groups import azide_atom, hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
+from .prefix_only_groups import azido_or_diazo_atom, hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
 from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site, ylidene_ammonium
 from .shape_stereochemistry import has_shape
 from .ring_units import HETERO, RING_IDE, RING_ION, RING_ONIUM, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
@@ -410,7 +410,7 @@ PREFIX_ION = '_prefix_ion'                         # atoms whose charge a prefix
 def _supported(mol):
     for atom in mol.GetAtoms():
         if (atom.GetFormalCharge() and not any(map(atom.HasProp, _RING_CHARGES))
-                and not atom.HasProp(PREFIX_ION) and not nitro_charge(atom) and not azide_atom(atom)
+                and not atom.HasProp(PREFIX_ION) and not nitro_charge(atom) and not azido_or_diazo_atom(atom)
                 or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}):
             return False
     return mol.GetNumAtoms() <= _MAX_PHANE_ATOMS
@@ -632,9 +632,22 @@ def ring_formyl_groups(mol):
     return tuple(found)
 
 
+def _imidic_carbon(atom):
+    """The carbon atom of an acyclic carboximidic acid, C-C(=N)-OH."""
+    if atom.GetAtomicNum() != 6 or atom.IsInRing() or atom.GetDegree() != 3:
+        return False
+    bonds = {(b.GetOtherAtom(atom).GetAtomicNum(), b.GetBondTypeAsDouble(), b.GetOtherAtom(atom).GetDegree() > 1)
+             for b in atom.GetBonds()}
+    return (8, 1, False) in bonds and any(number == 6 for number, _, _ in bonds) and any(
+        number == 7 and order == 2 for number, order, _ in bonds)
+
+
 def principal_groups(mol, ring_atoms):
     """Principal characteristic groups, or None when they are not settled."""
     groups, formyl = _principal_groups(mol, ring_atoms), ring_formyl_groups(mol)
+    if groups and any(map(_imidic_carbon, mol.GetAtoms())) and not any(
+            g.kind == 'acid' and mol.GetAtomWithIdx(g.center).GetAtomicNum() == 6 for g in groups):
+        return None                 # P-65.1.3.1: a carboximidic acid, which no inventory counts here
     if groups is None or not formyl:
         return groups
     # P-41: aldehydes are class 15, before the ketones, pseudoketones and all lower classes.
@@ -664,7 +677,7 @@ def _principal_groups(mol, ring_atoms):
                 g.kind == 'sulfonamide' and g.ligand in ring_atoms for g in inventory.principal):
             return ()               # P-65.3.2.2.2: 1-(benzenesulfonyl)piperidine has no amide suffix
         return inventory.principal
-    azido = [atom.GetIdx() for atom in mol.GetAtoms() if azide_atom(atom)]
+    azido = [atom.GetIdx() for atom in mol.GetAtoms() if azido_or_diazo_atom(atom)]
     if azido and (plain := _as_carbon(mol, azido)) is not None:
         return principal_groups(plain, ring_atoms)      # P-61.7: always a prefix
     if doubled and (plain := _with_fluorinated_heterones(mol, doubled)) is not None:
@@ -700,7 +713,7 @@ def _principal_groups(mol, ring_atoms):
         i, number = atom.GetIdx(), atom.GetAtomicNum()
         if i in ring_atoms or i in outer or number in {1, 6, 9, 17, 35, 53}:
             continue
-        if number == 7 and azide_atom(atom) or number in {7, 8} and nitro_charge(atom):
+        if number == 7 and azido_or_diazo_atom(atom) or number in {7, 8} and nitro_charge(atom):
             continue
         if number in _HYDRIDE_ATOMS and all(b.GetBondTypeAsDouble() == 1 for b in atom.GetBonds()):
             continue
@@ -827,7 +840,7 @@ def _chain_is_senior(mol, ring_atoms, skeleton, groups, kind=''):
     for atom in mol.GetAtoms():
         i, number = atom.GetIdx(), atom.GetAtomicNum()
         if (i in ring_atoms or i in skeleton.atoms or i in grouped or number in {1, 6, 9, 17, 35, 53}
-                or number == 7 and azide_atom(atom) or number in {7, 8} and nitro_charge(atom)):
+                or number == 7 and azido_or_diazo_atom(atom) or number in {7, 8} and nitro_charge(atom)):
             continue
         hetero.add(i)
         if number in _HYDRIDE_ATOMS and _SENIOR[number] < best and not groups:
@@ -1300,9 +1313,12 @@ _RING_WORD_START = re.compile(r"(?:cyclo(?:(?!yl)[a-z])*|(?:cyclo|spiro)\[[^\]]*
 _STRAY_RING_WORD = re.compile(r"(?:ethylenimine|cyclopropan)$")
 
 
-def ring_passed_over(name):
-    """Whether a name of a ring compound ends in a carbon chain or a stray ring word."""
+def ring_passed_over(mol, name):
+    """Whether a name of a ring compound ends in a carbon chain or a stray ring word, or in benzene beside a
+    heterocycle, which is senior to it (P-44.2.1)."""
     if replaced_small_ring(name) or _STRAY_RING_WORD.search(name):
+        return True
+    if name.endswith('benzene') and any(atom.GetAtomicNum() != 6 and atom.IsInRing() for atom in mol.GetAtoms()):
         return True
     chain = _CHAIN_PARENT.search(name)
     return chain is not None and _RING_WORD_START.search(name[:chain.start()]) is None
@@ -1375,7 +1391,7 @@ def ring_branch_prefix(mol, Chem, root, blocked, accept=in_scope, *, last_resort
                                and not any(map(atom.HasProp, _RING_CHARGES))
                                and not (last_resort and (_phosphate_oxido_atom(atom) or _acyclic_onium(atom)))
                                and not ylidene_ammonium(atom)
-                               and not azide_atom(atom)
+                               and not azido_or_diazo_atom(atom)
                                for atom in map(mol.GetAtomWithIdx, atoms)):
         return '', frozenset()
     components = tuple(row for row in ring_components(mol) if row[0] <= atoms)

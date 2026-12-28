@@ -358,8 +358,8 @@ def _structural_bracket(raw, before):
     if (re.search(r"[a-z]$", before)
             and _LOCATED_SIDES.fullmatch(raw)):
         return True
-    if re.search(r"[a-z]$", before) and _HIGHER_FUSION.fullmatch(raw):
-        return True
+    if re.search(r"[a-z)]$", before) and _HIGHER_FUSION.fullmatch(raw):
+        return True  # also bis(oxireno)[2',3':1,9;2'',3'':2,12] (P-25.3.6.1)
     if re.fullmatch(r"[0-9',:;]+-(?:biphenyl|bipyridin|binaphthalen|terphenyl)", raw):
         return True
     # P-16.5.2.1: the brackets belong to the assembly parent before a

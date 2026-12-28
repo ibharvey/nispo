@@ -144,13 +144,18 @@ def _phane(mol, near, groups, cyclic, rings):
         atoms.add(node)
         # P-73.4: 'ium' is added to the phane with the neutral atom in its chain.
         numbers[node], bonding[node] = number, atom.GetTotalValence() - atom.HasProp(RING_ONIUM)
+    pyrroles = cyclic and len(units) == 4 and all(
+        sorted(core.numbers.values()) == [6, 6, 6, 6, 7] and len(core.edges) == 5 for _unit, core in units)
     for node, row in near.items():
         for other, i in row.items():
             j = near[other][node]
             if i > j:
                 continue
             bond = mol.GetBondBetweenAtoms(i, j)
-            if (isinstance(node, tuple) or isinstance(other, tuple)) and bond.GetBondTypeAsDouble() != 1:
+            # P-31.1.6.1: 6(7^5)-ene. A mancude ring has no such bond; hydrogenated tetrapyrroles keep other names.
+            mancude_end = pyrroles or any(isinstance(end, tuple) and units[end[1]][0].mancude for end in (node, other))
+            if (isinstance(node, tuple) or isinstance(other, tuple)) and bond.GetBondTypeAsDouble() not in (
+                    (1,) if mancude_end else (1, 2)):
                 return None
             links.append((i, j))
     skeleton = Skeleton(frozenset(atoms), frozenset(mancude), dict(degree), bonding, numbers,
@@ -291,7 +296,7 @@ def _terminal_paths(mol, near):
     def joined(node, other):
         if not isinstance(node, tuple) and not isinstance(other, tuple):
             return True
-        return mol.GetBondBetweenAtoms(near[node][other], near[other][node]).GetBondTypeAsDouble() == 1
+        return mol.GetBondBetweenAtoms(near[node][other], near[other][node]).GetBondTypeAsDouble() in (1, 2)
 
     for start in units:
         stack = [((start,), 1)]

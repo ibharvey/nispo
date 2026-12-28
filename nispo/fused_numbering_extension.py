@@ -328,8 +328,9 @@ def _crowded_orders(edges, rings, count):
     the longest row there can be, every other ring in the upper right quadrant and
     nothing but half of the first ring in the lower left (P-25.3.2.3.3).
     Where no more than two rings make a row, several rows compete and the shape
-    of the distorted ring decides between them; those systems stay open, and so
-    do systems with interior atoms.
+    of the distorted ring decides between them; those systems stay open unless
+    every way to distort a ring or to part two of them leads to the same orders,
+    as for indolo[7a,1-a]isoquinoline. So do systems with interior atoms.
     """
     from rdkit import Chem
     from .fused_orientation import fused_orientation_frontier
@@ -337,18 +338,26 @@ def _crowded_orders(edges, rings, count):
 
     faces = tuple(map(frozenset, rings))
     degree = Counter(i for edge in edges for i in edge)
-    if max(map(len, faces)) > _LARGEST_DRAWN - 1 or max(degree.values()) != 4 or len(faces) > 6 or _longest_row(edges, faces) < 3:
+    if max(map(len, faces)) > _LARGEST_DRAWN - 1 or max(degree.values()) != 4 or len(faces) > 6:
         return ()
     query = _skeleton((6,) * count, edges, Chem)
     query.UpdatePropertyCache(strict=False)
-    drawing = fused_orientation_frontier(
-        query, allow_three_face_n_junction=True, allow_multi_face_n_junction=True,
-        allow_larger_system=True, allow_peri_fused=True, allow_shared_carbon_junctions=True, crowded=True)
-    if not drawing.admitted or equal_rows(drawing.graph_frontier.ring_faces):
-        return ()
-    if not best_possible(drawing, edges, faces):
-        return ()
-    return tuple(seed.clockwise_order for seed in drawing.orientation_seeds)
+
+    def drawn(**ways):
+        drawing = fused_orientation_frontier(
+            query, allow_three_face_n_junction=True, allow_multi_face_n_junction=True, allow_larger_system=True,
+            allow_peri_fused=True, allow_shared_carbon_junctions=True, **ways)
+        return drawing if drawing.admitted and not equal_rows(drawing.graph_frontier.ring_faces) else None
+
+    def orders(drawing):
+        return tuple(seed.clockwise_order for seed in drawing.orientation_seeds) if drawing is not None else ()
+
+    if _longest_row(edges, faces) > 2:
+        drawing = drawn(crowded=True)
+        return orders(drawing) if drawing is not None and best_possible(drawing, edges, faces) else ()
+    found = {frozenset(orders(drawn(**dict.fromkeys(ways, True)))) for ways in (
+        ('crowded',), ('parted',), ('crowded', 'parted'), ())}
+    return tuple(sorted(found.pop())) if len(found) == 1 else ()
 
 
 def _roomy(edges, faces, count):

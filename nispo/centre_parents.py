@@ -698,8 +698,7 @@ class Namer:
             rows.append(((_loc_key(link), _loc_key(here), _set_key(w for w, _ in prefixes)), text))
         if not rows:
             raise Declined
-        text = min(rows)[1]
-        return text if text[0] != '[' else text[1:].replace(']', '', 1)
+        return min(rows)[1]
 
     def _linker_name(self, linker, near, far, order):
         from .centre_operations import _engine_name

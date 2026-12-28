@@ -5,7 +5,7 @@ suffix 'ium' for an added hydron, or 'ylium' on the hydride of the next bonding 
 """
 from __future__ import annotations
 
-from .prefix_only_groups import azide_atom, nitro_charge
+from .prefix_only_groups import azido_or_diazo_atom, nitro_charge
 from .ring_units import HETERO, RING_ION, RING_ONIUM
 
 
@@ -14,7 +14,7 @@ def _cationic_rings(mol):
     info, marks = mol.GetRingInfo(), {}
     for atom in mol.GetAtoms():
         charge = atom.GetFormalCharge()
-        if not charge or nitro_charge(atom) or azide_atom(atom):
+        if not charge or nitro_charge(atom) or azido_or_diazo_atom(atom):
             continue
         number = atom.GetAtomicNum()
         if charge != 1 or number not in HETERO or not info.NumAtomRings(atom.GetIdx()) or atom.GetNumRadicalElectrons():
@@ -112,7 +112,7 @@ def cationic_phane_arm(mol, Chem, start):
     if mol.GetRingInfo().NumRings() < 4:
         return None
     for atom in mol.GetAtoms():
-        if atom.GetFormalCharge() <= 0 or nitro_charge(atom) or azide_atom(atom) or atom.GetIdx() == start:
+        if atom.GetFormalCharge() <= 0 or nitro_charge(atom) or azido_or_diazo_atom(atom) or atom.GetIdx() == start:
             continue
         path = Chem.GetShortestPath(mol, start, atom.GetIdx())
         for host, root in zip(path, path[1:]):

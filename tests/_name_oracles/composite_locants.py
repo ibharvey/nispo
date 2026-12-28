@@ -265,6 +265,10 @@ def _phane(match, parse):
     orders = {}
     for loc, order in pi:
         if base := re.fullmatch(rf"({_LOCANT})\(({_LOCANT})\)", loc):
+            ends = [int(base[k].partition('^')[0]) for k in (1, 2)]
+            if ends[0] != ends[1]:      # P-31.1.6.1 (2): 6(7^5) is a bond of the simplified skeleton
+                orders[frozenset(ends)] = order
+                continue
             pair = (where[base[1]], where[base[2]])
         elif '^' in loc:
             head_, _, end = loc.partition('^')

@@ -31,10 +31,22 @@ def nitro_charge(atom):
     return len(around) == 3 and around[0][:2] == (6, 0) and around[1:] == [(8, -1, True), (8, 0, True)]
 
 
-def azide_atom(atom):
-    """An atom of an azido group on carbon, which is always a prefix (P-61.7)."""
+def diazo_atom(atom):
+    """An atom of the group =N(+)=N(-) on carbon."""
+    centre = atom if atom.GetFormalCharge() == 1 else next(iter(atom.GetNeighbors()), None)
+    if centre is None or centre.GetAtomicNum() != 7 or centre.GetFormalCharge() != 1 or centre.GetDegree() != 2:
+        return False
+    around = sorted((n.GetAtomicNum(), n.GetFormalCharge(), centre.GetOwningMol().GetBondBetweenAtoms(
+        n.GetIdx(), centre.GetIdx()).GetBondTypeAsDouble()) for n in centre.GetNeighbors())
+    return around == [(6, 0, 2), (7, -1, 2)]
+
+
+def azido_or_diazo_atom(atom):
+    """An atom of an azido or diazo group on carbon, which are always prefixes (P-61.7, P-61.4)."""
     if atom.GetAtomicNum() != 7 or atom.IsInRing():
         return False
+    if diazo_atom(atom):
+        return True
     row = [atom, *atom.GetNeighbors()]
     centre = next((a for a in row if a.GetAtomicNum() == 7 and a.GetFormalCharge() == 1 and a.GetDegree() == 2), None)
     if centre is None:
