@@ -16,7 +16,7 @@ from ..molecule_iteration import iter_atoms, iter_bonds
 from ..constants import MULT, ROOTS
 from ..cycle_utils import ordered_ring, ring_system_extends_core
 from ..fast_ring_scope import fast_carbon_ring_numbering_enabled
-from ..formatting import format_prefixes as _format_prefixes
+from ..formatting import format_prefixes as _format_prefixes, prefix_alphabetization_key
 from ..benzimidazole_orientation import preferred_benzimidazole_n1_benzenoid_locant_map
 from ..fused_rules import FUSED_SUBSTITUENT_STEMS
 from ..fused_template_families import (
@@ -1131,6 +1131,7 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
         pyrrolic = []
     best = ""
     best_key = None
+    cited = [idx for idx, _text in sorted(raw_subs, key=lambda row: prefix_alphabetization_key(row[1])[0])]
     for parent_name, seq in candidates:
         parent_name = _azole_hydride_parent(mol, parent_name, seq)
         if not parent_name:
@@ -1154,9 +1155,10 @@ def _simple_ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -
                 if order == 2:
                     double.append(bond_loc)
         # P-14.4: after heteroatoms and indicated hydrogen the free
-        # valence takes the low locant, before multiple bonds and prefixes.
+        # valence takes the low locant, before multiple bonds and prefixes;
+        # last, criterion (g), the prefix cited first.
         numbering_key = (tuple(pos[i] for i in pyrrolic), loc,
-                         tuple(sorted(multiple)), tuple(sorted(double)), tuple(locants))
+                         tuple(sorted(multiple)), tuple(sorted(double)), tuple(locants), tuple(pos[i] for i in cited))
         # The rendered text is only the final tie breaker. Keep every tied
         # numbering, including its stereo descriptors, in the original order.
         if best_key is not None and numbering_key > best_key[:len(numbering_key)]:
