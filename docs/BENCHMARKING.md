@@ -14,12 +14,7 @@ by that alone, and a name that agrees with them is not correct by that alone.
 The compounds compared so far came from ChEBI. ChEMBL has not been used; the
 same rule would apply to it.
 
-The figures show why. Of 3,918 ChEBI compounds named in one run, nispo's name
-equalled ChEBI's for 1,013 (26%). In the last random sample, checked by rule,
-about 94% of nispo's names were acceptable, so agreement with the database
-measures house style, not correctness. OPSIN read 36 of the same 3,918 ChEBI
-names as another compound and 84 with other stereochemistry, and could not read
-517. Databases often use older rules, general nomenclature or other software.
+The figures show why: see [ChEBI's names against the same rules](#chebis-names-against-the-same-rules).
 
 This is separate from `tools/nispo_benchmark.py`, which measures only whether
 names survive an OPSIN round trip (see `tools/nispo_benchmark_README.md`).
@@ -83,6 +78,60 @@ After sample 6, 1,870 further high-risk compounds were scanned. With sample 6
 they showed 48 distinct causes, 29 of them seen once. So more causes remain;
 the number still to be found is only an estimate, and back-testing showed that
 the model used (a gamma-Poisson fit to how often each cause was seen) guesses low.
+
+## ChEBI's names against the same rules
+
+Figures from the last two draws from ChEBI: 5,085 compounds, one fixed nispo
+version per draw, before any of the faults found in them were fixed. ChEBI's name
+is the first one listed as an IUPAC name that OPSIN reads best.
+
+**Agreement.** nispo's name equalled ChEBI's for 1,360 (27%). In random sample 6,
+about 94% of nispo's names were acceptable by rule. Agreement therefore measures
+house style, not correctness.
+
+**Forms the Blue Book replaces.** Simple text patterns, so a lower limit. They cover
+only the few points listed:
+
+| Form in the name | Preferred form | Rule | ChEBI | nispo |
+|---|---|---|---:|---:|
+| chromene, chromane, isochromene … | 1-benzopyran, 2-benzopyran | Table 2.8 | 379 | 0 |
+| prop-2-enyl, hepta-1,3-dienyl … | prop-2-en-1-yl, hepta-1,3-dien-1-yl | P-32.1.1 | 251 | 0 |
+| (octadecanoylamino) … | octadecanamido | P-66.1.1.4.3 | 42 | 0 |
+| isopropyl, allyl … | propan-2-yl, prop-2-en-1-yl | P-29.6, P-32.3 | 7 | 0 |
+| acetoxy | acetyloxy | P-65.6.3.2.3 | 4 | 0 |
+| 3-furyl, hexanyl … | furan-3-yl, hexan-2-yl … | P-29, P-32 | 4 | 0 |
+| **Any of these** | | | **646 (13%)** | **0** |
+
+**Structure.** Names read back with OPSIN and compared with the entry's structure:
+
+| Reading | ChEBI | nispo |
+|---|---:|---:|
+| Atoms joined differently | 16 | 5 |
+| Charge or number of hydrogen atoms differs | 20 | 1 |
+| Same formula and skeleton, other tautomer or bond placement | 15 | 0 |
+| Same compound, stereochemistry missing, added or different | 111 | 4 |
+| Not readable by OPSIN | 670 | 520 |
+
+Only the first row points to a wrong structure, and some of those are OPSIN
+misreadings or open-chain and ring forms of a sugar. Clear errors in ChEBI, read by
+hand, include CHEBI:86086 (an ester where the entry has an amide), CHEBI:81485 (the
+prenyl group is missing), CHEBI:4359 (an extra ketone), and CHEBI:43157, 84058, 85891
+and 90444 (groups placed on the other nitrogen atom of glutamine). nispo had real
+errors too, for example pantethine (CHEBI:31959, since fixed).
+
+**Where ChEBI was better.** Of 114 nispo names judged faulty in sample 6 and the
+scans after it, the right name given by the reviewers was ChEBI's own in at least 15.
+The database is a useful hint; it is not proof.
+
+**Limits of this comparison.**
+- Reviewers judged only nispo's names. ChEBI's have had no such review, so there is
+  no overall fault rate for ChEBI, and none should be quoted.
+- ChEBI does not promise preferred names. Many of the forms above are allowed in
+  general nomenclature, and its semisystematic names of natural products are
+  legitimate. They are "not preferred", not "wrong".
+- nispo was developed against OPSIN, so OPSIN figures favour nispo.
+- The patterns were chosen from differences already seen, on points nispo follows.
+  They show that ChEBI is not a standard, not how good nispo is.
 
 ## Rulings on points that keep coming up
 
