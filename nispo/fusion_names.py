@@ -739,7 +739,7 @@ class _Writer:
             every = [loc for row in numbers for loc in row[3]]
             flat = tuple(sorted(letter for row in letters for letter in row[2]))
             # Equal prefixes have one rank, so that their letters and not the order of the atoms decide.
-            order = {i: self.identity(i, None) for i in self.siblings(None, rows)}
+            order = {i: (self.identity(i, None), self.inner_sites(i, rows)) for i in self.siblings(None, rows)}
             # P-25.3.7.2: the component that connects several parents takes the lower letters.
             cited = tuple(row[2] for row in sorted(
                 letters, key=lambda r: (r[0] != self.tree.center, order[r[0]], r[2])))
@@ -767,6 +767,12 @@ class _Writer:
         else:
             children = [i for i in self.near[target] if tree.order[i] == tree.order[target] + 1]
         return sorted(children, key=lambda i: self.identity(i, target))
+
+    def inner_sites(self, i, rows):
+        """P-25.3.4.2.3.3: the locants of part i at which the prefixes of the next order are fused to it."""
+        locants = dict(rows[i])
+        return sorted(_locant_key(locants[a]) for j in self.near[i] if self.tree.order[j] == self.tree.order[i] + 1
+                      for a in self.paths[j, i])
 
     def identity(self, i, target):
         """P-25.3.4.2.3: alphabetical order of complete prefixes, then hetero locants."""
