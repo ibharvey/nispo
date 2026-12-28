@@ -5,6 +5,8 @@ Each unit is the text between one pair of enclosing marks, or a complete word.
 * P-16.5.1.1, P-63.2.2.1.1: a compound prefix is enclosed before ``oxy`` and
   ``carbonyl``, as in [(13-methyltetradecyl)oxy] and [(2-methoxyethoxy)carbonyl].
   Simple prefixes such as tert-butoxy (P-63.2.2.2) are not.
+* P-63.2.2.2: methoxy, ethoxy, propoxy, butoxy and phenoxy stay contracted when
+  they are substituted, as in (4-chlorophenyl)methoxy.
 * P-66.1.1.4.1.1: carbamoyl has one nitrogen atom, so its prefixes take no
   locant N, as in methyl(phenyl)carbamoyl. Carbamimidoyl has two.
 * P-14.3.4.1, P-93.5.1: the centre of a substituted methyl group has no locant,
@@ -21,11 +23,12 @@ from .formatting import _STEREO_DESCRIPTORS, format_prefixes, prefix_alphabetiza
 from .modified_acid_names import _CLOSING, _LOCANTS, _MULTIPLIERS, _PLAIN_PREFIX, _enclosed_end, split_prefixes
 from .prefix_presentation import normalize_enclosing_marks
 
-_WORTH = re.compile(r"oxycarbonyl|anylcarbonyl|\)carbonyl|yloxy|carbamo|sulfamoyl|\(1[RSrsEZ]\)-")
+_WORTH = re.compile(r"oxycarbonyl|anylcarbonyl|\)carbonyl|yloxy|l[)\]}]oxy|carbamo|sulfamoyl|\(1[RSrsEZ]\)-")
 _LINKED_CARBONYL = re.compile(r"(?P<unit>.+(?:oxy|sulfanyl|selanyl|tellanyl))carbonyl")
 _SIMPLE_LINK = re.compile(r"(?:\(\d*[A-Z][a-z]?\d*\))?(?:(?:tert-but|meth|eth|prop|but|phen)oxy|hydroxy|carboxy|"
-                          r"hydroperoxy|sulfanyl|selanyl|tellanyl)")
+                          r"hydroperoxy|(?:di|tri)?(?:sulf|sel|tell)anyl)")
 _LINKED_CHAIN = re.compile(r"(?P<unit>\d[\d,]*-[a-z][a-z\d,-]*[a-z]yl)oxy")
+_CONTRACTED = re.compile(r"(?P<stem>.*(?:meth|(?<!m)eth|(?<!cyclo)(?:prop|but)|phen))yl")
 _ENCLOSED_SIMPLE = re.compile(r"\((?P<unit>tert-butoxy)\)carbonyl")
 _ONE_NITROGEN = re.compile(r"(?:carbamo(?:yl|thioyl|selenoyl|telluroyl)|sulfamoyl)")
 _ONE_CARBON = re.compile(r"\(1(?P<label>[RSrsEZ])\)-(?P<rest>[^\d]*meth(?:yl|oxy|anol|anethiol))")
@@ -38,7 +41,8 @@ _SYMMETRIC = re.compile(
 def spelled_units(name):
     """``name`` with every unit spelled by the rules above."""
     if _WORTH.search(name):
-        changed = " ".join(_mapped(word, _spelled) for word in name.split(" "))
+        # N-methylsulfamoyl chloride is no prefix and keeps its locant (P-67.1.2.5.1).
+        changed = " ".join(_mapped(_mapped(word, _on_one_nitrogen, whole=False), _spelled) for word in name.split(" "))
         if changed != name:
             name = normalize_enclosing_marks(changed)
     return " ".join(_mapped(word, _cited) for word in name.split(" ")) if "-" in name else name
@@ -67,8 +71,8 @@ def _citation(rows):
     return [locant for _letters, locant in sorted((prefix_alphabetization_key(text)[0], locant) for locant, text in rows)]
 
 
-def _mapped(text, change):
-    """``change`` applied to each enclosed unit of ``text``, the innermost first, then to ``text``."""
+def _mapped(text, change, *, whole=True):
+    """``change`` applied to each enclosed unit of ``text``, the innermost first, then to ``text`` if ``whole``."""
     out, at = [], 0
     while at < len(text):
         end = _enclosed_end(text, at) if text[at] in _CLOSING else -1
@@ -78,7 +82,7 @@ def _mapped(text, change):
         else:
             out.append(text[at] + _mapped(text[at + 1:end - 1], change) + text[end - 1])
             at = end
-    return change("".join(out))
+    return change("".join(out)) if whole else "".join(out)
 
 
 def _bare(text):
@@ -104,16 +108,22 @@ def _spelled(unit):
         inner = match["unit"]
         if not (inner[0] in _CLOSING and _enclosed_end(inner, 0) == len(inner)):
             return f"({_spelled(inner)})carbonyl"
+    if unit.endswith("oxy") and unit[0] in _CLOSING and _enclosed_end(unit, 0) == len(unit) - 3:
+        if match := _CONTRACTED.fullmatch(unit[1:-4]):
+            return match["stem"] + "oxy"
     if match := _LINKED_CHAIN.fullmatch(unit):
         return f"({match['unit']})oxy"
-    if unit.startswith("N") and _ONE_NITROGEN.search(unit):
-        split = split_prefixes(unit)
-        if split and _ONE_NITROGEN.fullmatch(split[1]) and {locant for locant, _text in split[0]} == {"N"}:
-            return format_prefixes(split[0], omit_locants=True, hierarchical_enclosures=True,
-                                   separate_unlocanted=True) + split[1]
     if unit.startswith("(1") and _ONE_CARBON.fullmatch(_bare_after_descriptor(unit)):
         return "(" + unit[2:]
     return unit
+
+
+def _on_one_nitrogen(unit):
+    split = split_prefixes(unit) if unit.startswith("N") and _ONE_NITROGEN.search(unit) else None
+    if not split or not _ONE_NITROGEN.fullmatch(split[1]) or {locant for locant, _text in split[0]} != {"N"}:
+        return unit
+    return format_prefixes(split[0], omit_locants=True, hierarchical_enclosures=True,
+                           separate_unlocanted=True) + split[1]
 
 
 def _bare_after_descriptor(unit):

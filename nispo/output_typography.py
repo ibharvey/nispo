@@ -250,6 +250,8 @@ def _tidy(name):
         name = re.sub(r"^P-(?=[a-z]+phosphanimine$)", "1-", name)
     if "cesium" in name:
         name = re.sub(r"(?<!a)cesium", "caesium", name)
+    if "benzen-1-yl" in name:  # P-29.6.2.1
+        name = re.sub(r"(?<=[a-z)\]}])benzen-1-yl(?=[)\]}])", "phenyl", name)
     if "ethenyl" in name or "ethynyl" in name:
         name = _located_c2_units(name)
     if "[(" in name:
