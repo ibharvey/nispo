@@ -26,8 +26,9 @@ _ANIONS = (
     (_PHOSPHATE, 2, '[#6][OX2;!R][PX4](=[OX1])([OX1-])[OX1-]', 'phosphonatooxy'),
     (_PHOSPHATE, 1, '[#6][OX2;!R][PX4](=[OX1])([OX1-])[OX2H1]', '[hydroxy(oxido)phosphoryl]oxy'),
     (_SULFATE, 1, '[#6][OX2;!R][SX4](=[OX1])(=[OX1])[OX1-]', 'sulfonatooxy'),
-    (_OLATE, 1, '[#6;!$([#6]=[O,S,N])][OX1-]', 'oxido'),
-    (_THIOLATE, 1, '[#6;!$([#6]=[O,S,N])][SX1-]', 'sulfido'),
+    # A ring atom with a double bond of its ring to nitrogen has the olate; the acyclic group is an imidate.
+    (_OLATE, 1, '[#6;!$([#6]=[O,S]);!$([#6]=[#7;!R])][OX1-]', 'oxido'),
+    (_THIOLATE, 1, '[#6;!$([#6]=[O,S]);!$([#6]=[#7;!R])][SX1-]', 'sulfido'),
     # P-65.6.3.5.4: a cyclic ester of phosphoric acid is a heterocycle, and its anion the olate of that ring.
     (_OLATE, 1, '[PX4;R;$(P=[OX1,SX1])][OX1-]', 'oxido'),
     (_THIOLATE, 1, '[PX4;R;$(P=[OX1,SX1])][SX1-]', 'sulfido'),
@@ -36,7 +37,7 @@ _ACID = '[#6][CX3](=[OX1])[OX2H1]'
 _PHOSPHONIC = '[#6][PX4](=[OX1])([OX2H1])[OX2H1]'
 _EQUAL_PHOSPHONATES = re.compile(r'((?:bis|tris|tetrakis)\()(phosphonate\))$')
 _SULFONIC = '[#6][SX4](=[OX1])(=[OX1])[OX2H1]'
-_HYDROXY = '[#6;!$([#6]=[O,S,N])][OX2H1]'
+_HYDROXY = '[#6;!$([#6]=[O,S]);!$([#6]=[#7;!R])][OX2H1]'
 _ALPHA_AMINO = '[NX3,NX4+][CX4][CX3](=[OX1])[OX1-]'
 _AMIDINIUM = '[CX4;!R][CX3;!R](=[NX3+;!R])[NX3+0]'
 _ENDING = re.compile(r'(?:ate|olate|oxide)[)\]}]*$')
