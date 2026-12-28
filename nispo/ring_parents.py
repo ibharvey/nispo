@@ -13,6 +13,7 @@ from functools import lru_cache
 from itertools import islice, product
 import re
 
+from .configuration_census import cites_configuration, configured
 from .functional_inventory import CharacteristicGroup
 from .large_ring_bonds import with_phane_bonds
 from .prefix_only_groups import azide_atom, hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
@@ -1270,9 +1271,8 @@ def _ester_on_polycycle(mol, Chem):
     organyl = ''
     if mol.GetAtomWithIdx(root).IsInRing():
         organyl, _atoms = ring_branch_prefix(mol, Chem, root, link, None, last_resort=True)
-    organyl, gone = organyl or arm_text(mol, Chem, root, link) or branch_prefix(mol, Chem, root, link)[0], _side(
-        mol, root, link)
-    if not organyl or ' ' in organyl or carbon in gone:
+    gone = _side(mol, root, link)
+    if carbon in gone:
         return ''
     copy = Chem.RWMol(mol)
     copy.GetAtomWithIdx(link).SetNoImplicit(False)
@@ -1281,8 +1281,14 @@ def _ester_on_polycycle(mol, Chem):
     acid = copy.GetMol()
     if Chem.SanitizeMol(acid, catchErrors=True):
         return ''
-    words = _ester_words(ring_parent_name(acid, Chem, None, last_resort=True), organyl)
-    return words or _ester_words(_name(Chem.RWMol(acid), Chem), organyl)
+    text = ring_parent_name(acid, Chem, None, last_resort=True)
+    if not _ester_words(text, 'methyl'):
+        text = _name(Chem.RWMol(acid), Chem)
+    for part in dict.fromkeys((organyl, arm_text(mol, Chem, root, link), branch_prefix(mol, Chem, root, link)[0])):
+        words = _ester_words(text, part) if part and ' ' not in part else ''
+        if words and (not configured(mol) or cites_configuration(mol, Chem, words)):
+            return words        # P-91.3
+    return ''
 
 
 @lru_cache(maxsize=1)
