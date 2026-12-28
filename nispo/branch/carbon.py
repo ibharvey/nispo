@@ -2317,7 +2317,7 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
         if all(chains) and all(len(chain) == 1 for chain in chains):
             return "propan-2-ylidene"
         substituent_names = []
-        from ..formatting import enclose_name_unit
+        from ..formatting import _prefix_needs_parentheses, enclose_name_unit
         from ..modified_acid_names import _enclosed_end
         for nidx in heavy:
             symbol = mol.GetAtomWithIdx(nidx).GetSymbol()
@@ -2342,16 +2342,20 @@ def _alkylidene_prefix(mol, idx: int, parent_idx: int) -> str:
                 # otherwise allows an aryl group to enter a preceding alkoxy.
                 substituent_names.append(enclose_name_unit(oxygen))
                 continue
-            name = substituent_from_root(mol, nidx, idx)
+            # P-63.2.2.1.1, P-63.2.5: a chalcogen atom on the ylidene carbon makes an 'oxy' or 'sulfanyl' prefix.
+            chalcogen = branch_prefix(mol, nidx, idx) if symbol in {"O", "S", "Se", "Te"} else ""
+            name = chalcogen or substituent_from_root(mol, nidx, idx)
             if "aza" in name and symbol == "N":
                 # An amino group keeps its nitrogen-based prefix.
-                name = _general_amino_prefix(mol, nidx, idx) or name
+                name = _general_amino_prefix(mol, nidx, idx) or branch_prefix(mol, nidx, idx) or name
             if not name:
                 substituent_names = []
                 break
             if name.endswith("carbamoyl") and name != "carbamoyl":
                 # This is one substituted carbamoyl branch. A preceding
                 # prefix belongs to methylidene, never to its N ligand.
+                name = enclose_name_unit(name)
+            elif symbol in {"N", "O", "S", "Se", "Te"} and _prefix_needs_parentheses(name):
                 name = enclose_name_unit(name)
             else:
                 name = _parenthesize_complex_prefix(name)

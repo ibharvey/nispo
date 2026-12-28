@@ -1655,6 +1655,12 @@ def _mapped_secondary_amino_branch(mol, Chem, root, blocked, atoms):
             name = ring_carbonyl_prefix(mol, child.GetIdx(), root, allow_azido=True)
             if name:
                 return enclose_name_unit(name) + 'amino'
+        if any(b.GetStereo() > Chem.BondStereo.STEREOANY and {b.GetBeginAtomIdx(), b.GetEndAtomIdx()} <= scope
+               and b.GetBeginAtom().IsInRing() != b.GetEndAtom().IsInRing() for b in mol.GetBonds()):
+            # P-93.4.2.1: the ylidene bond of the arm has a descriptor, as it has on carbon or oxygen.
+            name, owned = mapped_general_branch(mol, Chem, child.GetIdx(), root)
+            if name.endswith('yl') and frozenset(owned) == frozenset(scope):
+                return enclose_name_unit(name) + 'amino'
         return ''
     name = _complete_rooted_ring(mol, Chem, child.GetIdx(), scope)
     if name.endswith('phenyl') and name.count('phenyl') == 2:
