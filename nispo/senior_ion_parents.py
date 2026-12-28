@@ -89,6 +89,7 @@ def _senior_phosphates(mol, charge):
     """
     from .acid_class_seniority import _nitro_charges
     from .class_followups import _matches
+    from .noncarbon_acids import ESTER, organic_rank
     from .senior_inorganic_esters import _ACIDS
 
     rows = _phosphate_chains(mol, charge)
@@ -107,6 +108,9 @@ def _senior_phosphates(mol, charge):
         phosphorus = {i for row in rows for i in row.phosphorus}
         phosphorus |= {a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() == 15 and a.IsInRing()}
         if any(row[0] not in phosphorus for query in _ACIDS for row in _matches(mol, query)):
+            return []
+        # P-67.1.3.2 and P-41: a hydrogen phosphate is an ester, junior to those of carbon and sulfonic acids.
+        if organic_rank(mol, phosphorus) <= ESTER:
             return []
         others = ()
     rank = (lambda row: (len(row.free), len(row.phosphorus))) if charge else (

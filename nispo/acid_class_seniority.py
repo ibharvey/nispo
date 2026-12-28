@@ -7,10 +7,11 @@ acids that appear only as esters, such as phosphoric, sulfuric and nitric acid
 criteria of P-42.2 to P-42.5, and names the molecule on the senior one. The
 others become prefixes through the ordinary branch writer.
 
-A site that keeps an acidic hydrogen is an acid (P-41 class 7); one that is
-esterified throughout is an ester (class 9), so the first always precedes the
-second. The decision is declined whenever some other acid, a charge, or an
-unread group could change that comparison.
+A site without organyl groups on its oxygen atoms is an acid (P-41 class 7); one
+that has such groups is an ester (class 9), also when it keeps an acidic hydrogen
+(P-67.1.3.2), so the first always precedes the second. A hydrogen carbonate is
+still ranked with the acids. The decision is declined whenever some other acid,
+a charge, or an unread group could change that comparison.
 """
 
 import re
@@ -79,7 +80,8 @@ class AcidSite:
 
     @property
     def rank(self):
-        return (0 if self.hydroxyls else 1, *self.key)
+        acid = self.hydroxyls and (not self.organyls or self.ester == 'carbonate')
+        return (0 if acid else 1, *self.key, 0 if self.hydroxyls else 1)
 
 
 def _order(mol, a, b):
@@ -444,7 +446,7 @@ def acid_class_decision(mol, Chem):
         return None
     # P-41/P-67.1.3.2: an ester of nitric or nitrous acid is senior to amides,
     # nitriles, ketones, alcohols and amines.
-    if len(sites) == 1 and senior[0].ester not in {'nitrate', 'nitrite'} and (rank[0] or not (senior[0].ester in _LONE_KINDS or other_ester and (
+    if len(sites) == 1 and senior[0].ester not in {'nitrate', 'nitrite'} and (not senior[0].hydroxyls or not (senior[0].ester in _LONE_KINDS or other_ester and (
             not senior[0].substituents or senior[0].acid.startswith('bor')))):
         return None  # a lone acid with an established writer
     if len(senior) == len(sites) > 1 and senior[0].acid:

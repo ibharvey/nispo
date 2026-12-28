@@ -67,9 +67,13 @@ def _chain_size(name):
 def ester_beside_ring_acid_name(mol, Chem, name):
     """P-41 and P-65.6.3.5: an ester is senior to the pseudoketone P=O of a ring with OH on phosphorus."""
     from .prefix_presentation import normalize_enclosing_marks
+    from .polyol_ester_words import partial_ester_atoms
     from .senior_class_repairs import _exchanged_name
 
-    if ' ' in name or not _matches(mol, _ESTER) or any(_matches(mol, q) for q in _BEFORE_ESTERS):
+    if ' ' in name or not _matches(mol, _ESTER):
+        return ''
+    junior = partial_ester_atoms(mol)
+    if any(row[0] not in junior for q in _BEFORE_ESTERS for row in _matches(mol, q)):
         return ''
     cuts = [(row[0], row[2]) for row in _matches(mol, _RING_ACID)]
     if not cuts:

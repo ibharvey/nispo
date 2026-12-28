@@ -21,7 +21,7 @@ _SULFAMIC = '[CX3]=[NX2;!R][SX4](=[OX1])(=[OX1])[OX2H1]'
 _ACID_CENTRES = ('[CX3;!R](=[O,S,Se,Te,N])[O,S,Se,Te;!$([OX1,SX1])]', '[CX3](=[O,S,Se,Te,N])[O,S,Se,Te;H1,-]',
                  '[S,Se,Te,P,As,Sb;!R](=[O,S,N])[O,S,N]', '[B,Si,Ge][O,S]', '[P,As,Sb][O,S]',
                  '[N+](=O)([O-])[O,S]', '[S,Se,Te;!R](=[O,S])[O,S;H1,-]')
-# Those that keep a hydrogen atom: P-41 ranks acids, a sulfate monoester among them, before esters.
+# Those that keep a hydrogen atom.
 _ACIDS = ('[CX3](=[O,S,Se,Te,N])[O,S,Se,Te;H1,-]', '[S,Se,Te,P,As,Sb](=[O,S,N])[O,S,Se;H1,-]',
           '[S,Se,Te,P,As,Sb][O,S;H1,-]', '[B,Si,Ge][O,S;H1,-]')
 
@@ -42,7 +42,9 @@ def senior_ester_name(mol, Chem, name):
     if not found:
         return ''
     row, writer = found[0]
-    kinds = _ACIDS if writer in (_sulfamic, _sulfate) else _ACID_CENTRES
+    # The esters that a carbon acid makes senior are those of alcohols, not of hydroxylamines and oximes.
+    on_nitrogen = writer is _sulfate and mol.GetAtomWithIdx(row[0]).GetAtomicNum() == 7
+    kinds = _ACIDS if writer is _sulfamic or on_nitrogen else _ACID_CENTRES
     centres = {row[0] for query in kinds for row in _matches(mol, query)}
     if centres != {row[2]}:
         return ''

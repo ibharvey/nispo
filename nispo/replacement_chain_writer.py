@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from .constants import MULT, ROOTS
 
 _CHAIN = {6: 4, 7: 3, 8: 2, 16: 2}
-_SENIOR = (8, 16, 7)
+_SENIOR = (8, 16, 7, 15)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +56,9 @@ def written_chains(mol, Chem, path, groups, word):
         for i in order:
             number = mol.GetAtomWithIdx(i).GetAtomicNum()
             if number != 6:
-                hetero.setdefault(number, []).append((place[i], str(place[i]), ''))
+                valence = mol.GetAtomWithIdx(i).GetTotalValence()
+                hetero.setdefault(number, []).append(
+                    (place[i], str(place[i]), str(valence) if number == 15 and valence != 3 else ''))
         double, triple = multiple_bonds(mol, order)
         sites = [place[group.anchor] for group in groups]
         suffix = word if len(groups) == 1 else MULT[len(groups)] + word

@@ -301,6 +301,8 @@ def _variant(mol, Chem, path, bridges):
 
 
 def condensed_acid_decision(mol, Chem):
+    from .polyol_ester_words import partial_ester_atoms
+
     if not _plain(mol):
         return None
     chains = _chains(mol)
@@ -312,6 +314,8 @@ def condensed_acid_decision(mol, Chem):
     except (Declined, KeyError, IndexError):
         return None
     _, name, rank, owned = min(rows, key=lambda row: row[:2])
+    if rank == ACID and path[0] in partial_ester_atoms(mol):
+        rank = ESTER                # P-67.2.5.2: class 9
     if organic_rank(mol, owned) <= rank:
         return None
     if {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - owned:

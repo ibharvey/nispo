@@ -140,7 +140,7 @@ def multiplied_linked_ester_decision(mol, Chem):
     from .polyol_ester_words import _acid_smiles, _anion as acid_of, junior_esters
     from .prefix_presentation import normalize_enclosing_marks
 
-    if (mol.GetNumHeavyAtoms() > 90 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1 or any(
+    if (mol.GetNumHeavyAtoms() > 160 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1 or any(
             a.GetIsotope() or a.GetNumRadicalElectrons() for a in mol.GetAtoms()) or not _nitro_only(mol)):
         return None
     sites = ester_sites(mol)

@@ -51,8 +51,10 @@ def _prefix(mol, Chem, root, blocked):
 
 def _other_element(atom):
     """An atom of another element or valence that could stand in the chain; other writers name those."""
+    from .replacement_chain_amides import is_phosphate
+
     number = atom.GetAtomicNum()
-    if atom.IsInRing() or number not in _RANK:
+    if atom.IsInRing() or number not in _RANK or is_phosphate(atom) or number == 15 and _only_on_rings(atom):
         return False
     if number in (7, 8):
         return bool(atom.GetFormalCharge()) and atom.GetDegree() > 1
@@ -60,6 +62,12 @@ def _other_element(atom):
         return False
     return number != 16 or sum(not n.IsInRing() and n.GetAtomicNum() in (
         6, 7, 8, 16) and (n.GetAtomicNum() == 6 or n.GetDegree() > 1) for n in atom.GetNeighbors()) > 1
+
+
+def _only_on_rings(atom):
+    """Whether no chain atom is beyond the oxygen atoms of a phosphate group."""
+    return all(n.GetAtomicNum() == 8 and all(k.IsInRing() for k in n.GetNeighbors() if k.GetIdx() != atom.GetIdx())
+               for n in atom.GetNeighbors())
 
 
 def _through(mol, root, blocked):
@@ -78,6 +86,12 @@ def _through(mol, root, blocked):
     return found if len(found) <= 12 else []
 
 
+def holds_replacement_chain(mol, root, atoms):
+    """Whether a chain of ``atoms`` with four or more heterounits goes through the carbon atom ``root``."""
+    others = frozenset(range(mol.GetNumAtoms())) - set(atoms)
+    return any(_units(mol, path) > 3 for path in chains_through(mol, root, others))
+
+
 def carboxy_carbons(mol):
     """P-65.1.2.2.3: the carbon atom of -COOH is that of the prefix 'carboxy', never a chain atom."""
     return frozenset(atom.GetIdx() for atom in mol.GetAtoms() if atom.GetAtomicNum() == 6 and sorted(
@@ -90,7 +104,7 @@ def chains_through(mol, root, barred):
     """Every chain that holds the atom ``root``, inside it or as its end, and no atom of ``barred``."""
     from .replacement_chain_amides import grown_chains, onward_atoms
 
-    arms = [list(grown_chains(mol, (root, i), barred)) for i in onward_atoms(mol, (root,)) if i not in barred]
+    arms = [list(grown_chains(mol, (root, i), barred, True)) for i in onward_atoms(mol, (root,)) if i not in barred]
     arms.append([(root,)])
     if sum(map(len, arms)) > _CROWD:
         return
@@ -108,6 +122,7 @@ def _row(mol, Chem, path, root, atoms, ending, extra=()):
     from .branch_rules import branch_prefix
     from .component_mapping import mapped_general_branch
     from .formatting import format_prefixes, prefix_alphabetization_key
+    from .replacement_chain_amides import is_phosphate
     from .replacement_chain_writer import multiple_bonds, stem
     from .ring_units import join_replacements
 
@@ -115,7 +130,7 @@ def _row(mol, Chem, path, root, atoms, ending, extra=()):
     for i in path:
         number = mol.GetAtomWithIdx(i).GetAtomicNum()
         if number != 6:
-            hetero.setdefault(number, []).append((place[i], str(place[i]), ''))
+            hetero.setdefault(number, []).append((place[i], str(place[i]), '5' if is_phosphate(mol.GetAtomWithIdx(i)) else ''))
         for neighbor in mol.GetAtomWithIdx(i).GetNeighbors():
             j = neighbor.GetIdx()
             if j in atoms and j not in place:

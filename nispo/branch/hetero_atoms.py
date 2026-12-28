@@ -548,7 +548,8 @@ def _phosphorus_oxy_prefix(mol, phosphorus_idx: int, oxygen_idx: int) -> str:
             # Substitution on a phosphono OH would introduce a second O
             # between the centers.  Assemble the two real phosphoryl
             # ligands, OH and O--X, before adding the attachment oxygen.
-            return "(hydroxy(" + ligand + ")phosphoryl)oxy"
+            from ..heteroatom_prefixes import joined
+            return "(" + joined(["hydroxy", ligand]) + "phosphoryl)oxy"
         # P-67.1.4.1.1.2: the carbon ligand and OH are cited beside phosphoryl.
         from ..heteroatom_prefixes import joined
         return "[" + joined(["hydroxy", ligand]) + "phosphoryl]oxy"

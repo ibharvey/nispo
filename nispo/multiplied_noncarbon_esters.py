@@ -12,7 +12,7 @@ from .formatting import _is_composite_substituent_name, enclose_name_unit, multi
 from .formatting import prefix_alphabetization_key
 from .naming_methods import MethodDecision
 from .noncarbon_acids import (
-    _HYDROGEN, _cites_configuration, _nitrogen_rows, _plain, ACID, ESTER, Declined, acid_word, branch,
+    _HYDROGEN, _cites_configuration, _nitrogen_rows, _plain, ESTER, Declined, acid_word, branch,
     organic_rank, read_centre, substituent_text,
 )
 
@@ -65,7 +65,7 @@ def linker_text(mol, Chem, joints):
             return _linker(mol, Chem, scope, cuts, hydrides)[0]
         except _Declined:
             continue
-    return joining_unit(mol, Chem, cuts) if len(cuts) == 2 else ''
+    return joining_unit(mol, Chem, cuts)
 
 
 def _anion(mol, Chem, centre, joint, used):
@@ -153,9 +153,8 @@ def multiplied_noncarbon_ester_decision(mol, Chem):
         return None
     if len({mol.GetAtomWithIdx(c.atom).GetAtomicNum() for c in centres}) != 1:
         return None
-    rank = ACID if any(c.of('acid') for c in centres) else ESTER
     owned = set().union(*({c.atom}.union(*(row.atoms for row in c.ligands)) for c in centres))
-    if organic_rank(mol, owned) <= rank:
+    if organic_rank(mol, owned) <= ESTER:
         return None
     if {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - owned:
         from .acid_class_seniority import _nitro_charges

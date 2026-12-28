@@ -12,7 +12,8 @@ import re
 _UNSATURATED = re.compile(r'-(?P<at>[0-9,]+)-(?P<count>di|tri|tetra|penta|hexa|hepta)?(?P<kind>en|yn)(?=oate|-[0-9])')
 _ASSEMBLY = re.compile(r"\[[0-9a-z,'′]+-(?:bi|ter|quater)[a-z(]+\]-[0-9]+[a-z]?['′]*-yl$")
 _COUNT = {None: 1, 'di': 2, 'tri': 3, 'tetra': 4, 'penta': 5, 'hexa': 6, 'hepta': 7}
-_SEVERAL = re.compile(r'(?:di|tri|tetra)yl | (?:di|tri|tetra|bis|tris|tetrakis)[a-z(\[{]*[^ ]*ates?[)\]}]*$')
+_SEVERAL = re.compile(r'(?:di|tri|tetra)yl |'
+                      r' (?!tri(?:dec|cos|acont)|tetra(?:dec|cos|cont|tri))(?:di|tri|tetra|bis|tris|tetrakis)[a-z(\[{]*[^ ]*ates?[)\]}]*$')
 
 
 def _chain_facts(parent):
@@ -116,7 +117,7 @@ def _apart(mol, sites, tied):
 def senior_acid_ester_name(mol, Chem, name):
     """The name of the ester on its senior acid when ``name`` cites a junior acid of the same class, or ''."""
     from .like_ring_parents import _presented, spelling_key
-    from .polyol_ester_words import _anion, _chosen_group, _polyvalent_ester, _sites
+    from .polyol_ester_words import _anion, _senior_groups, _sites, first_polyvalent_ester
     from .senior_inorganic_esters import _arm
 
     organyl, _space, cited = name.rpartition(' ')
@@ -133,16 +134,16 @@ def senior_acid_ester_name(mol, Chem, name):
     best = min(key[:2] for key in keys.values())
     tied = {site for site in keys if keys[site][:2] == best}
     junior = (max(key[:2] for key in keys.values()), 1)
-    group = _chosen_group(mol, sites, keys={site: (keys[site][:2], 0) if site in keys else junior for site in sites})
-    if len(group) > 1:
-        return _polyvalent_ester(mol, Chem, group)      # P-65.6.3.3.3: every ester group of the one polyol
+    groups = _senior_groups(mol, sites, {site: (keys[site][:2], 0) if site in keys else junior for site in sites})
+    if groups and len(groups[0]) > 1:
+        return first_polyvalent_ester(mol, Chem, groups)       # P-65.6.3.3.3: every ester group of the one polyol
     # P-45.5 would compare the complete names; the alcoholic component, too, has its order of seniority.
     here = spelling_key(cited)[0]
     if any(spelling_key(_presented(anions[site]))[0] == here for site in tied) or not any(
             text and spelling_key(_presented(text))[0] == here for text in (
                 anions.get(site) or _anion(mol, Chem, site) for site in sites if site not in tied)):
         return ''
-    group = group or _apart(mol, sites, tied)
+    group = groups[0] if len(groups) == 1 else _apart(mol, sites, tied)
     if not group:
         return ''
     organyl = _arm(mol, Chem, group[0].root, group[0].oxygen)
@@ -177,7 +178,7 @@ def senior_organyl_ester_name(mol, Chem, name):
     stands on the senior ring, which the graph key alone finds.
     """
     from .like_ring_parents import _presented, spelling_key
-    from .polyol_ester_words import _anion, _chosen_group, _sites
+    from .polyol_ester_words import _anion, _senior_groups, _sites
     from .senior_inorganic_esters import _arm
 
     organyl, _space, cited = name.rpartition(' ')
@@ -192,8 +193,9 @@ def senior_organyl_ester_name(mol, Chem, name):
     alike = {site for site, text in anions.items() if text and spelling_key(_presented(text)) == here}
     if len(alike) < 2:
         return ''
-    tied = _chosen_group(mol, sites, ties=True, keys={site: site not in alike for site in sites})
-    if len(tied) < 2 or not alike.issuperset(tied):
+    groups = _senior_groups(mol, sites, {site: site not in alike for site in sites})
+    tied = [group[0] for group in groups if len(group) == 1]
+    if not 2 <= len(tied) < 5 or not alike.issuperset(tied):
         return ''
     rows = []
     for site in tied:

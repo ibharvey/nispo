@@ -112,8 +112,6 @@ def _name(mol, Chem, root, host, depth):
         text, owned = alkyl_prefix(mol, Chem, root, host), collect_subtree(mol, root, host)
     if not text or ' ' in text or frozenset(owned) != frozenset(collect_subtree(mol, root, host)):
         return None
-    if not atom.IsInRing() and _REPLACEMENT.search(text):
-        return None
     from .preferred_functional_classes import _SIMPLE_ACYLOXY
     return _SIMPLE_ACYLOXY.get(text, text)
 

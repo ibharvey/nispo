@@ -420,6 +420,8 @@ def _acyl_rank(mol, atom, owned, shared):
             if n.GetIdx() in owned:
                 continue                      # this anhydride is the class being named
             other = _others(n, atom.GetIdx())[0]
+            if atom.GetAtomicNum() == 6 and other.GetAtomicNum() == 7 and not other.IsInRing():
+                continue                      # an acylated oxime is a pseudoketone (P-65.6.3.4.1)
             rank = min(rank, ANHYDRIDE if is_acyl_carbon(mol, other, n.GetIdx()) or is_acid_centre(mol, other, n.GetIdx())
                        else ESTER)
         elif z in _HALIDES:
@@ -781,6 +783,17 @@ def _replacement_rank(mol, centre):
     return chalcogens, -len(halides), halides
 
 
+def seniority_class(mol, centre, rank):
+    """``rank``, or that of the esters for an ester that keeps acidic hydrogen atoms.
+
+    P-67.1.3.2 and P-67.2.5.2 name 'methyl dihydrogen phosphate' among the esters
+    (class 9), so it ranks after the esters of a senior acid (P-41, P-42).
+    """
+    from .polyol_ester_words import partial_ester_atoms
+
+    return ESTER if rank == ACID and centre.atom in partial_ester_atoms(mol) else rank
+
+
 def noncarbon_acid_decision(mol, Chem):
     """Name ``mol`` on its only noncarbon acid centre, or return None."""
     if not _plain(mol):
@@ -795,12 +808,13 @@ def noncarbon_acid_decision(mol, Chem):
             continue
         ranks = [_CLASS[row.kind] for row in centre.ligands if row.kind in _CLASS]
         if ranks and parent_acid(atom.GetAtomicNum(), centre) is not None:
-            found.append((min(ranks), centre))
+            found.append((seniority_class(mol, centre, min(ranks)), centre))
     if not found:
         return None
     best = min(rank for rank, _ in found)
     senior = [centre for rank, centre in found if rank == best]
-    if len(senior) > 1 and best == ACID:
+    acidic = best == ACID or best == ESTER and any(centre.of('acid') for centre in senior)
+    if len(senior) > 1 and acidic:
         from .acid_class_seniority import acid_class_decision
         ranked = acid_class_decision(mol, Chem)
         if ranked is not None and _cites_configuration(mol, Chem, ranked.name):
@@ -818,7 +832,7 @@ def noncarbon_acid_decision(mol, Chem):
         if keys[0][0] == keys[1][0] or best not in (HALIDE, ESTER):
             return None
         senior = [senior[keys[0][1]]]
-    for centre in senior[:1] if best == ACID else senior:
+    for centre in senior[:1] if acidic else senior:
         try:
             name, rank = name_centre(mol, Chem, centre)
             break
@@ -830,7 +844,8 @@ def noncarbon_acid_decision(mol, Chem):
         return None
     owned = {centre.atom}.union(*(row.atoms for row in centre.ligands))
     # P-41: a phosphoramidic acid and its esters rank before the amide of the acyl group.
-    if organic_rank(mol, owned, {row.atom for _, row in found}, AMIDE if rank in (ACID, ESTER) else -1) <= rank:
+    if organic_rank(mol, owned, {row.atom for _, row in found},
+                    AMIDE if rank in (ACID, ESTER) else -1) <= seniority_class(mol, centre, rank):
         return None
     charges = {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - owned
     if charges:

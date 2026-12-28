@@ -75,6 +75,7 @@ def central_diester_name(mol, Chem, name):
     from .acid_class_seniority import _nitro_charges
     from .class_followups import _matches
     from .formatting import enclose_name_unit, prefix_alphabetization_key
+    from .noncarbon_acids import ESTER, organic_rank
     from .prefix_presentation import normalize_enclosing_marks, preferred_prefix_presentation
     from .senior_inorganic_esters import _arm
 
@@ -95,6 +96,8 @@ def central_diester_name(mol, Chem, name):
             return ''
         if words == 'bis(carbonate)' and _centres(mol) != set(rows):
             return ''
+        if words != 'bis(phosphate)' and organic_rank(mol, {i for row in rows.values() for i in row}) <= ESTER:
+            return ''                       # P-67.1.3.2, P-42: the esters of carbon and sulfonic acids are senior
         first, second = rows.values()
         ends = [_ends(mol, row, far, other) for row, other in ((first, second), (second, first))]
         if not all(ends):
