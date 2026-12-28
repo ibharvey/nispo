@@ -212,7 +212,39 @@ def ester_of_fuller_acid_name(mol, Chem, name):
     return normalize_enclosing_marks(f'{organyl} {new}')
 
 
-_CHECKS = (ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
+_SMALL_HYDRAZIDES = (('[CX3;H1](=[OX1])[NX3;!R][NX3,NX2;!R]', 'formohydrazide'), ('[NX2](=[OX1])[NX3;!R][NX3,NX2;!R]', 'nitrous hydrazide'),
+                     ('[NX3+](=[OX1])([NX3;!R][NX3,NX2;!R])[OX1-]', 'nitric hydrazide'))
+
+
+def small_hydrazide_name(mol, Chem, name):
+    """P-66.3.1 and P-67.1.2.6.3: a hydrazide of formic, nitrous or nitric acid bears every ligand as an N or N′ prefix.
+
+    The acetyl group stands for the acyl group of the acid.
+    """
+    if name.endswith((' acid', 'amide', 'hydrazide', 'ate')):
+        return ''
+    found = [(row, word) for smarts, word in _SMALL_HYDRAZIDES for row in _matches(mol, smarts)]
+    if len({row[0] for row, _word in found}) != 1 or len(_matches(mol, '[C,S,P](=[O,S])[NX3][NX3,NX2]')) > (
+            found[0][1] == 'formohydrazide'):
+        return ''
+    (centre, *_rest), word = found[0]
+
+    def change(copy):
+        copy.GetAtomWithIdx(centre).SetAtomicNum(6)
+        copy.GetAtomWithIdx(centre).SetFormalCharge(0)
+        if word == 'nitric hydrazide':
+            oxide = copy.GetAtomWithIdx(found[0][0][-1])
+            oxide.SetAtomicNum(6)
+            oxide.SetFormalCharge(0)
+            oxide.SetNoImplicit(False)
+        else:
+            copy.AddBond(centre, copy.AddAtom(Chem.Atom(6)), Chem.BondType.SINGLE)
+        return ()
+    text = _related_name(mol, Chem, change)
+    return text.removesuffix('acetohydrazide') + word if text.endswith('acetohydrazide') and ' ' not in text else ''
+
+
+_CHECKS = (small_hydrazide_name, ester_beside_ring_acid_name, ring_cation_name, thioacid_prefix_name, acyl_chain_ketone_name, multiplied_aminium_name,
            longer_acid_chain_name, ester_of_fuller_acid_name)
 
 
