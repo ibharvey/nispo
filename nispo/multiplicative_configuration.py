@@ -103,8 +103,8 @@ def split_front(name):
 
 
 def _locant_order(locant):
-    match = re.match(r"(\d*)([a-z]?)('*)", locant)
-    return int(match[1] or 0), match[2], len(match[3])
+    match = re.match(r"(\d*)('*)([a-z]?)('*)", locant)
+    return int(match[1] or 0), match[3], len(match[2] + match[4])
 
 
 _PRIORITY = {label: rank for rank, label in enumerate('ZERSrs')}

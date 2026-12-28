@@ -10,12 +10,12 @@ import re
 
 from .bluebook_ionic_acid_methods import _out, _plain
 from .configuration_census import configuration_cited
-from .constants import MULT
 from .formatting import _is_composite_substituent_name, enclose_name_unit
 from .heteroatom_hydrides import ACID, SULFINIC, _ALLOWED, _all_groups, _order
 from .heteroatom_multiplicative import _BIS, _Declined, _linker
 from .heteroatom_prefixes import branch_prefix
 from .noncarbon_acids import Declined, ester_words, is_acid_centre, is_acyl_carbon
+from .polyester_names import _SIMPLE_ANION, _multiplied_anion
 
 RULE = 'P-65.6.3.3'
 _LINKS = {8: 'O', 16: 'S', 34: 'Se'}
@@ -23,7 +23,7 @@ _LINKS = {8: 'O', 16: 'S', 34: 'Se'}
 
 @configuration_cited
 def ester_decision(mol, Chem):
-    if not _plain(mol, Chem, _ALLOWED, configured=True):
+    if not _plain(mol, Chem, _ALLOWED, configured=True, limit=160):
         return None
     links = _ester_links(mol)
     if not links:
@@ -89,12 +89,20 @@ def _acidic(mol, atom, blocked):
 
 
 def _free_acid(mol):
-    """A hydroxy or thiol group on an oxidized or trivalent acid centre."""
+    """An OH or SH group of carbonic acid and its analogues, or of a noncarbon acid without ester groups (P-67.1.3.2)."""
+    from .polyol_ester_words import partial_ester_atoms
+
+    esters = partial_ester_atoms(mol)
     for atom in mol.GetAtoms():
         if atom.GetAtomicNum() in (8, 16, 34) and atom.GetDegree() == 1 and atom.GetTotalNumHs():
             host = atom.GetNeighbors()[0]
+            if host.GetIdx() in esters:
+                continue
             if host.GetAtomicNum() in (5, 7, 15, 33, 51) or host.GetAtomicNum() in (16, 34, 52) and any(
                     b.GetBondTypeAsDouble() == 2 for b in host.GetBonds()):
+                return True
+            if host.GetAtomicNum() == 6 and host.GetDegree() == 3 and all(
+                    n.GetAtomicNum() in (7, 8, 16, 34) for n in host.GetNeighbors()):
                 return True
     return False
 
@@ -167,10 +175,14 @@ def _name(mol, Chem, links):
     (word, locant), = words
     if locant or any(mol.GetAtomWithIdx(x).GetAtomicNum() != 8 for x, _ in bonds):
         return None
+    from .replacement_substituent_chains import holds_replacement_chain
+    if holds_replacement_chain(mol, bonds[0][1], atoms):
+        return None                 # polyol_ester_words has the 'a' chain (P-51.4.1)
     text, _ = _linker(mol, Chem, set(atoms), bonds, True)
-    simple = re.fullmatch(r'(?:form|acet|benzo|(?:prop|but|pent|hex|hept|oct|non|dec)ano)(?:ate)', word)
     count = len(bonds)
-    return f'{text} ' + (MULT[count] + word if simple else _BIS[count] + enclose_name_unit(word))
+    if word in _SIMPLE_ANION:
+        return f'{text} {_multiplied_anion(word, count)}'
+    return f'{text} {_BIS[count]}{enclose_name_unit(word)}'
 
 
 def _side(mol, start, cut):

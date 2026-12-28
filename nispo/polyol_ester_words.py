@@ -16,11 +16,50 @@ import re
 from itertools import combinations
 
 from .constants import MULT, ROOTS
-from .formatting import enclose_name_unit, prefix_alphabetization_key
+from .formatting import COMPLEX_MULT, enclose_name_unit, prefix_alphabetization_key
 from .naming_methods import MethodDecision
 
 RULE = 'P-65.6.3.3.3.2/P-65.6.3.3.4.2'
 _LOCANT = r"\d+[a-z]?(?:\^\d+)?['′]*"
+
+
+def partial_ester_atoms(mol):
+    """Atoms of the neutral partial esters of phosphoric, sulfuric and like acids (P-67.1.3.2, P-67.2.5.2).
+
+    A condensed acid counts as a whole when one of its centres bears an organyl group."""
+    from .modified_acid_names import order
+
+    centres = {a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() in {5, 14, 15, 16, 33, 34} and not a.IsInRing()
+               and (a.GetAtomicNum() not in {16, 34} or any(n.GetAtomicNum() == 8 and order(mol, a.GetIdx(), n.GetIdx()) == 2 for n in a.GetNeighbors()))}
+    atoms = set()
+    while centres:
+        pending, residue, organyl, acidic, known = [centres.pop()], set(), False, False, True
+        while pending:
+            centre = mol.GetAtomWithIdx(pending.pop())
+            residue.add(centre.GetIdx())
+            for link in centre.GetNeighbors():
+                if link.GetAtomicNum() == 6:
+                    continue
+                residue.add(link.GetIdx())
+                known &= link.GetAtomicNum() in {7, 8, 16} and not link.GetFormalCharge()
+                if order(mol, centre.GetIdx(), link.GetIdx()) == 2 or link.GetAtomicNum() == 7:
+                    continue
+                beyond = [n for n in link.GetNeighbors() if n.GetIdx() != centre.GetIdx()]
+                acidic |= not beyond
+                for other in beyond:
+                    if other.GetIdx() in centres:
+                        centres.remove(other.GetIdx())
+                        pending.append(other.GetIdx())
+                    elif other.GetIdx() not in residue:
+                        oxime = other.GetAtomicNum() == 7 and any(
+                            n.GetAtomicNum() == 6 and order(mol, other.GetIdx(), n.GetIdx()) == 2 for n in other.GetNeighbors())
+                        organyl |= oxime or other.GetAtomicNum() == 6
+                        known &= oxime or other.GetAtomicNum() == 6 and not any(
+                            order(mol, other.GetIdx(), n.GetIdx()) == 2 and n.GetAtomicNum() != 6
+                            for n in other.GetNeighbors())          # not an anhydride
+        if organyl and acidic and known:
+            atoms |= residue
+    return atoms
 
 
 def junior_esters(mol):
@@ -31,7 +70,7 @@ def junior_esters(mol):
     from .modified_acid_names import order
     from .polyester_names import _thioesters
 
-    atoms = _thioesters(mol)
+    atoms = _thioesters(mol) | partial_ester_atoms(mol)
     for atom in mol.GetAtoms():
         around = list(atom.GetNeighbors())
         if atom.IsInRing() or atom.GetAtomicNum() not in {6, 15, 16, 33, 34}:
@@ -94,7 +133,9 @@ def _noncarbon_sites(mol, Chem):
     found = [[EsterSite(row[2], row[1], row[0]) for row in dict((r[:3], r) for r in _matches(
         mol, f'[#6;!$([#6]=[O,S,N])][OX2;!R]{group}'))] for group, _words in _NONCARBON]
     found = [rows for rows in found if rows]
-    return found[0] if len(found) == 1 else []
+    if len(found) != 1 or mol.GetAtomWithIdx(found[0][0].acyl).GetAtomicNum() == 15 and _matches(mol, 'P[OX2]P'):
+        return []                   # P-42.2: diphosphoric acid is senior to phosphoric acid
+    return found[0]
 
 
 # An unsubstituted chain behind its descriptors, which are simple units (P-16.3.4).
@@ -232,7 +273,30 @@ def _parent_groups(mol, sites):
             groups.append((*rings[atoms], *rings[more]))
     for atoms in _chain_groups(mol, frozenset(s.root for s in chain)) if len(chain) <= 6 else ():
         groups.append(tuple(s for s in chain if s.root in atoms))
-    return groups
+    return groups + _phane_groups(mol, sites) + _linked_groups(mol, chain)
+
+
+def _linked_groups(mol, sites):
+    """P-51.4.1.1: the ester groups of several carbon chains that are parts of one 'a' chain."""
+    from rdkit import Chem
+    from .linked_chain_polyols import linked_chain_group
+
+    group = linked_chain_group(mol, Chem, sites)
+    return [group] if len(group) > 1 else []
+
+
+def _phane_groups(mol, sites):
+    """P-52.2.5.1 (2): the ester groups on the linear phanes that bear most of them, when several rings bear these."""
+    if mol.GetRingInfo().NumRings() < 4:
+        return []
+    from .phane_frames import linear_phanes
+    from .ring_parents import ring_components
+
+    def held(atoms):
+        return tuple(s for s in sites if s.root in atoms and s.oxygen not in atoms)
+    phanes = linear_phanes(mol, [atoms for atoms, _units in ring_components(mol)], lambda atoms: len(held(atoms)))
+    groups = {held(frozenset(phane.skeleton.atoms)) for phane in phanes}
+    return [group for group in groups if len({frozenset(_ring_system(mol, s.root)) for s in group}) > 1]
 
 
 def _organyl_acid(mol, Chem, group):
@@ -301,7 +365,7 @@ def _multivalent_text(name, count):
     """(prefix, locants) of the multivalent group with the free valences of a polysulfonic acid."""
     # P-14.3.4.2 (a) omits the locants of methanedisulfonic acid.
     name = re.sub(r'methane(?=(?:di|tri|tetra)sulfonic acid$)', lambda m: f"methane-{','.join('1' * count)}-", name)
-    match = re.search(rf'-({_LOCANT}(?:,{_LOCANT})*)-{MULT.get(count, "?")}sulfonic acid$', name)
+    match = re.search(rf'-({_LOCANT}(?:,{_LOCANT})*)(\([^()]+H\))?-{MULT.get(count, "?")}sulfonic acid$', name)
     if match is None or re.search(r'sulfo(?!oxy|nyl|no)|hydroxysulfonyl', name[:match.start()]):
         return '', ()
     stem, locants = name[:match.start()], match[1].split(',')
@@ -313,7 +377,8 @@ def _multivalent_text(name, count):
     if stem.endswith('benzene') and count == 2:
         head = stem.removesuffix('benzene')
         return f"{head}{'-' if head else ''}{match[1]}-phenylene", locants
-    return f'{stem}-{match[1]}-{MULT[count]}yl', locants
+    # P-31.1.4.3.4: added hydrogen follows the locants, isoquinoline-4a,8a(2H,3H)-diyl.
+    return f"{stem}-{match[1]}{match[2] or ''}-{MULT[count]}yl", locants
 
 
 def _site_locants(unit, Chem, name, hosts, locants, others=()):
@@ -322,6 +387,7 @@ def _site_locants(unit, Chem, name, hosts, locants, others=()):
     from .analogue_configuration import _ORIGIN
     from .api import _engine
     from .centre_operations import _engine_name
+    from .prefix_presentation import normalize_enclosing_marks
     from .ring_parents import ring_parent_name
 
     index = {a.GetIntProp(_ORIGIN): a.GetIdx() for a in unit.GetAtoms() if a.HasProp(_ORIGIN)}
@@ -335,8 +401,9 @@ def _site_locants(unit, Chem, name, hosts, locants, others=()):
     if unit.GetRingInfo().NumRings() and len(match) == unit.GetNumAtoms():
         token = ring_frames.LOCATED.set({})
         try:
-            if ring_parent_name(plain, Chem, None, last_resort=True) == name:
-                table = ring_frames.LOCATED.get().get(name, {})
+            text = ring_parent_name(plain, Chem, None, last_resort=True)
+            if text and normalize_enclosing_marks(text) == normalize_enclosing_marks(name):
+                table = ring_frames.LOCATED.get().get(text, {})
                 row = checked({match[i]: loc for i, loc in table.items()})
                 if row:
                     return row
@@ -348,6 +415,11 @@ def _site_locants(unit, Chem, name, hosts, locants, others=()):
             row = checked({match[i]: loc for i, loc in mapping})
             if row:
                 return row
+    if 'oxa' in name:
+        from .linked_chain_polyols import chain_locants
+        row = checked(chain_locants(unit, Chem, name, [index[h] for h in hosts]))
+        if row:
+            return row
     # The locant of a carbon-13 label in the name of the labelled acid.
     table = {}
     for host in {*hosts, *others}:
@@ -403,13 +475,20 @@ def _polyvalent_ester(mol, Chem, group):
     """P-65.6.3.3.3: the multivalent organyl group, then the anions in alphanumerical order."""
     from .analogue_configuration import _ORIGIN
     from .centre_operations import _engine_name
+    from .linked_chain_polyols import chain_acid_name, linked_chain
+    from .multiplicative_configuration import split_front
     from .polyester_names import _locant_key, located_anion
     from .prefix_presentation import normalize_enclosing_marks
 
     unit = _organyl_acid(mol, Chem, group)
     if unit is None:
         return ''
-    name = _engine_name(unit)
+    index = {a.GetIntProp(_ORIGIN): a.GetIdx() for a in unit.GetAtoms() if a.HasProp(_ORIGIN)}
+    path = linked_chain(mol, Chem, {s.root for s in group})
+    if path and all(i in index for i in path):
+        name, table = chain_acid_name(unit, Chem, tuple(index[i] for i in path))
+    else:
+        name, table = _engine_name(unit), {}
     prefix, locants = _multivalent_text(name, len(group))
     if not prefix:
         return ''
@@ -427,11 +506,12 @@ def _polyvalent_ester(mol, Chem, group):
     cited = sorted(anions, key=prefix_alphabetization_key)
     hosts = [s.root for s in group]
     lost = _lost_centres(mol, Chem, unit)
-    if lost is None or lost and name.startswith('('):
+    if lost is None:
         return ''
     if not lost and len(set(locants)) == 1 or not lost and len(group) == 2 and _equivalent_sites(unit, Chem, set(hosts)):
         return normalize_enclosing_marks(' '.join([prefix, *(ends[a] for a in cited)]))     # no locant is required
-    row = _site_locants(unit, Chem, name, hosts, locants, tuple(lost))
+    row = {i: table[index[i]] for i in (*hosts, *lost)} if table else _site_locants(
+        unit, Chem, name, hosts, locants, tuple(lost))
     if not row:
         return ''
     # Among equal numberings the anion cited first takes the lowest locants (P-14.4).
@@ -450,8 +530,11 @@ def _polyvalent_ester(mol, Chem, group):
     if not choices:
         return ''
     if lost:
-        cited_centres = ','.join(row[i] + lost[i] for i in sorted(lost, key=lambda i: _locant_key(row[i])))
-        prefix = f'({cited_centres})-{prefix}'
+        own, rest = split_front(prefix)
+        if prefix.startswith('(') and not own:
+            return ''
+        centres = sorted([*own, *((row[i], label) for i, label in lost.items())], key=lambda place: _locant_key(place[0]))
+        prefix = f"({','.join(place + label for place, label in centres)})-{rest}"
     if len(set(locants)) == 1:
         return normalize_enclosing_marks(' '.join([prefix, *(ends[a] for a in cited)]))
     best = min(choices, key=lambda rows: [[_locant_key(x) for x in r] for r in rows])
@@ -459,11 +542,22 @@ def _polyvalent_ester(mol, Chem, group):
         [prefix, *(f"{','.join(loc)}-{located_anion(ends[a])}" for loc, a in zip(best, cited, strict=True))]))
 
 
-def _chosen_group(mol, sites, *, ties=False, keys=None):
-    """The ester groups that the functional class name expresses, or ().
+def first_polyvalent_ester(mol, Chem, groups):
+    """P-14.5: of the names on equally senior polyols the first in alphanumerical order, or ''."""
+    names = [_polyvalent_ester(mol, Chem, group) for group in groups[:5]]
+    return min(names, key=lambda text: (prefix_alphabetization_key(text), text)) if len(names) < 5 and all(names) else ''
 
-    ``keys`` ranks the acids by their complete names where the graph key does not separate them.
-    ``ties`` gives instead one site for each of several equal parents that bear one ester group."""
+
+def _chosen_group(mol, sites):
+    """The ester groups that the functional class name expresses, or () where equal parents compete."""
+    winners = _senior_groups(mol, sites)
+    return winners[0] if len(winners) == 1 else ()
+
+
+def _senior_groups(mol, sites, keys=None):
+    """The groups of ester groups on the equally senior parents (P-65.6.3.3.4.2).
+
+    ``keys`` ranks the acids by their complete names where the graph key does not separate them."""
     from .polyester_names import _components, _ring_key
 
     owner, _parts = _components(mol, sites)
@@ -480,15 +574,12 @@ def _chosen_group(mol, sites, *, ties=False, keys=None):
     def rank(group):
         return -len(group), sorted(_ring_key(mol, s.root) for s in group), -len(senior & set(group))
     best = min(map(rank, groups))
-    winners = {frozenset(g): g for g in groups if rank(g) == best}
-    if ties:
-        return tuple(g[0] for g in winners.values()) if len(winners) < 5 and best[0] == -1 else ()
-    return next(iter(winners.values())) if len(winners) == 1 else ()
+    return list({frozenset(g): g for g in groups if rank(g) == best}.values())
 
 
 def polyol_ester_words_decision(mol, Chem):
     """Unlike acids on one parent of a polyol: the preferred functional class name."""
-    sites = _sites(mol, Chem)
+    sites = _sites(mol, Chem, 160)
     if sites is None:
         return None
     group = _chosen_group(mol, sites)
@@ -496,7 +587,8 @@ def polyol_ester_words_decision(mol, Chem):
         return None
     acyl = mol.GetAtomWithIdx(group[0].acyl)
     if acyl.GetAtomicNum() == 6 and all(n.GetAtomicNum() != 7 for n in acyl.GetNeighbors()) and len(
-            {_acid_smiles(mol, Chem, s) for s in group}) < 2:
+            {_acid_smiles(mol, Chem, s) for s in group}) < 2 and not any(
+                set(group) == set(row) for row in _phane_groups(mol, sites) + _linked_groups(mol, sites)):
         return None                 # equal carboxylic acids are multiplied by other writers
     name = _polyvalent_ester(mol, Chem, group)
     if not name:
@@ -504,6 +596,26 @@ def polyol_ester_words_decision(mol, Chem):
     heavy = frozenset(a.GetIdx() for a in mol.GetAtoms() if a.GetAtomicNum() > 1)
     return MethodDecision(name, 'functional-class', frozenset(s.acyl for s in group), heavy, RULE,
                           component_roles=(('source-functional-graph', heavy, ()),))
+
+
+def equal_arm_ester_name(mol, Chem, name):
+    """Like sulfonates or sulfates on equal arms, 'cyclohexane-1,4-diylbis(methylene) bis(hydrogen sulfate)', or ''."""
+    from .multiplicative_units import joining_unit
+    from .noncarbon_acids import _cites_configuration
+    from .prefix_presentation import normalize_enclosing_marks
+
+    if not re.search(r'(?:sulfonate| hydrogen sulfate)$', name) or not re.search(r'sulfooxy|sulfonyl\)oxy', name):
+        return ''
+    sites = _sites(mol, Chem) or ()
+    if len(sites) < 2 or any(mol.GetAtomWithIdx(s.acyl).GetAtomicNum() != 16 for s in sites) or len(
+            {_acid_smiles(mol, Chem, s) for s in sites}) != 1:
+        return ''
+    anion, text = _anion(mol, Chem, sites[0]), joining_unit(mol, Chem, [(s.oxygen, s.root) for s in sites])
+    if not anion or not text:
+        return ''
+    many = f'{COMPLEX_MULT[len(sites)]}({anion})' if ' ' in anion else _multiplied(anion, len(sites))
+    name = normalize_enclosing_marks(f'{text} {many}') if many else ''
+    return name if name and _cites_configuration(mol, Chem, name) else ''
 
 
 def senior_polyester_name(mol, Chem, name):
@@ -517,14 +629,14 @@ def senior_polyester_name(mol, Chem, name):
         if not (name.endswith(' dihydrogen phosphate') and 'phosphonooxy' in name):
             return ''
     sites = _sites(mol, Chem)
-    group = _chosen_group(mol, sites) if sites else ()
-    if len(group) > 1:
-        return _polyvalent_ester(mol, Chem, group)
-    if not sites:
+    groups = _senior_groups(mol, sites) if sites else []
+    if not 0 < len(groups) < 5:
         return ''
+    if len(groups[0]) > 1:
+        return first_polyvalent_ester(mol, Chem, groups)
     # P-14.5: of like esters on two parents of one rank, the organyl group that comes first alphabetically.
     names = []
-    for site in group or _chosen_group(mol, sites, ties=True):
+    for site, in groups:
         organyl, anion = _arm(mol, Chem, site.root, site.oxygen), _anion(mol, Chem, site)
         if not organyl or not anion:
             return ''

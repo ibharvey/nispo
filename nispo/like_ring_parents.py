@@ -248,9 +248,10 @@ def senior_parent_choice(mol, Chem, name):
         return name
     from .like_ester_acids import senior_acid_ester_name, senior_organyl_ester_name
     from .like_functional_parents import like_functional_name, senior_component_name, several_functional_name
+    from .polyol_ester_words import equal_arm_ester_name
     from .ring_onium_names import cationic_assembly_name
 
-    for check in (cationic_assembly_name, like_ring_name, ring_carbaldehyde_name, senior_acid_ester_name,
+    for check in (cationic_assembly_name, like_ring_name, ring_carbaldehyde_name, equal_arm_ester_name, senior_acid_ester_name,
                   several_functional_name, senior_organyl_ester_name, senior_component_name, like_functional_name):
         name = check(mol, Chem, name) or name
     return name

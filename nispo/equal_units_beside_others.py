@@ -8,16 +8,16 @@ unsymmetrical when the units are on one multivalent group (P-15.3.3.1).
 from __future__ import annotations
 
 import re
-from itertools import combinations
+from itertools import combinations, groupby
 from types import SimpleNamespace
 
 from .multiplicative_configuration import Labels, split_front
-from .multiplicative_units import (_KINDS, _NITROGEN_KINDS, _assembled, _joints, _nitrogen_joints, _ring_systems,
+from .multiplicative_units import (_KINDS, _NITROGEN_KINDS, _ONE_PLACE, _assembled, _joints, _nitrogen_joints, _ring_systems,
                                    _short_chain_joints, _signature, _unit_name)
 
 # The class of the suffix, and the prefix that states the same group elsewhere in the name.
 _REPEATED = re.compile(r'amid[oe]|carboxy|hydroxy|amino|cyano|carbamoyl|sulfam|sulfanyl|oxo|formyl|sulfo')
-_MAX_CORES, _MAX_CHOICES = 10, 60
+_MAX_CORES, _MAX_CHOICES = 12, 16     # choices for each number of units
 
 
 def equal_units_name(mol, Chem, name):
@@ -43,18 +43,26 @@ def equal_units_name(mol, Chem, name):
         Chem.RemoveStereochemistry(mol)
     inventory = selection_inventory(mol)
     groups = inventory.principal
-    if not inventory.supported or len(groups) < 3 or any(g.kind not in _KINDS for g in groups):
+    if not inventory.supported or len(groups) < 2 or any(g.kind not in _KINDS for g in groups):
         return ''
     systems = _ring_systems(mol)
-    found = []
-    for chosen, joints in _viable(mol, Chem, groups, systems, stem):
-        if found and len(joints) < len(found[0][1]):
+    found, failed = [], {}
+    for _count, rows in groupby(_viable(mol, Chem, groups, systems, stem), key=lambda row: len(row[1])):
+        # P-45.2.1: of equally many units those with more substituents.
+        for chosen, joints, _prefixes in sorted(rows, key=lambda row: -row[2]):
+            held = [next((s for s in systems if c in s), None) for _root, c in joints]
+            centre = held[0] if len(set(held)) == 1 else None
+            if centre and failed.get(centre, 0) > 1:
+                continue            # a ring that takes no free valences here takes no smaller set of them
+            text = _written(mol, Chem, groups, chosen, joints, systems, labels)
+            if centre and not text:
+                failed[centre] = failed.get(centre, 0) + 1
+            if text:
+                found.append((chosen, joints, text))
+                if len(systems) < 4 or 'phan' not in text:
+                    break
+        if found:
             break
-        text = _written(mol, Chem, groups, chosen, joints, systems, labels)
-        if text:
-            found.append((chosen, joints, text))
-            if len(systems) < 4 or 'phan' not in text:
-                break
     if not found:
         return ''
     from .prefix_presentation import normalize_enclosing_marks
@@ -63,15 +71,35 @@ def equal_units_name(mol, Chem, name):
 
 
 def _viable(mol, Chem, groups, systems, stem):
-    """(groups, joints) rows whose units have the parent of the substitutive name, most units first."""
+    """(groups, joints, prefixes of a unit) where the units have the parent of the substitutive name, most units first."""
     stems = {}
     for chosen in _choices(mol, Chem, groups, systems):
         part = SimpleNamespace(supported=True, principal=chosen)
         for writer in _writers(chosen[0].kind):
             joints = writer(mol, Chem, part, systems)
-            if joints and len(joints) > 1 and _alike(mol, Chem, joints, stem, stems) and _on_one_link(
-                    mol, Chem, joints, systems):
-                yield chosen, joints
+            while joints and len(joints) > 1:
+                prefixes = _alike(mol, Chem, joints, stem, stems)
+                if prefixes is not None:
+                    if _on_one_link(mol, Chem, joints, systems):
+                        yield chosen, joints, prefixes
+                    break
+                joints = _nearer(mol, Chem, chosen, joints)
+
+
+def _nearer(mol, Chem, chosen, joints):
+    """The joints one chain atom nearer to the suffix groups, or ().
+
+    The way to the link may leave the parent chain: in HOOC-CH(CH2-CH3)-CO-O- the unit is butanoic acid.
+    """
+    rows = []
+    for root, connector in joints:
+        ways = [Chem.GetShortestPath(mol, root, g.center) for g in chosen if g.center != root]
+        way = min((way for way in ways if connector not in way), key=len, default=())
+        if len(way) < 3 or mol.GetAtomWithIdx(way[1]).GetAtomicNum() != 6 or any(
+                mol.GetAtomWithIdx(i).IsInRing() for i in way[:2]):
+            return ()
+        rows.append((way[1], root))
+    return rows
 
 
 def _written(mol, Chem, groups, chosen, joints, systems, labels):
@@ -142,6 +170,10 @@ def _parent(name):
     from .modified_acid_names import split_prefixes
 
     split = split_prefixes(split_front(name)[1])
+    if split and not split[0]:
+        alone = next((parent for parent in _ONE_PLACE if split[1].endswith(parent)), '')
+        if alone:
+            return alone
     return re.sub(r'^(cyclo[a-z]+ane)-1-(?=[a-z]+(?: acid)?$)', r'\1', split[1]) if split else ''  # P-14.3.4.2
 
 
@@ -161,21 +193,30 @@ def _choices(mol, Chem, groups, systems):
         host = ring_of.get(group.center) or next((ring_of[n.GetIdx()] for n in mol.GetAtomWithIdx(
             group.center).GetNeighbors() if n.GetIdx() in ring_of), None)
         cores.setdefault(host or frozenset({group.center}), []).append(group)
-    if not 3 <= len(cores) <= _MAX_CORES and not (len(cores) == 2 and len(groups) > 3):
+    if not 2 <= len(cores) <= _MAX_CORES:
         return
     alike = {}
     for core, held in cores.items():
         key = (Chem.MolFragmentToSmiles(mol, atomsToUse=sorted(core)), tuple(sorted(g.kind for g in held)))
         alike.setdefault(key, []).append(held)
-    rows = [chosen for held in alike.values() for size in range(2, min(len(held), 6) + 1)
-            for chosen in combinations(held, size)]
-    rows.sort(key=lambda chosen: -len(chosen))
-    for chosen in rows[:_MAX_CHOICES]:
-        yield tuple(group for held in chosen for group in held)
+    around = {group.center: _surroundings(mol, Chem, group.center) for group in groups}
+    for size in range(max(map(len, alike.values())), 1, -1):
+        rows = [chosen for held in alike.values() for chosen in combinations(held, size)]
+        rows.sort(key=lambda chosen: len({tuple(sorted(around[g.center] for g in held)) for held in chosen}))
+        for chosen in rows[:_MAX_CHOICES]:
+            yield tuple(group for held in chosen for group in held)
+
+
+def _surroundings(mol, Chem, center):
+    """The atoms within three bonds of a group: units that are equal agree in most of them."""
+    near = {center}
+    for _step in range(3):
+        near |= {n.GetIdx() for i in near for n in mol.GetAtomWithIdx(i).GetNeighbors()}
+    return Chem.MolFragmentToSmiles(mol, atomsToUse=sorted(near), rootedAtAtom=center)
 
 
 def _alike(mol, Chem, joints, stem, stems):
-    """Whether the units at these joints are equal and have the parent of the substitutive name."""
+    """How many prefixes each of the units at these joints has, or None if they differ or have another parent."""
     from .branch_rules import collect_subtree
 
     everything, units = frozenset(range(mol.GetNumAtoms())), []
@@ -183,12 +224,19 @@ def _alike(mol, Chem, joints, stem, stems):
         units.append((everything - set(collect_subtree(mol, connector, root)), root))
     found = {_signature(mol, Chem, atoms, root) for atoms, root in units}
     if len(found) != 1:
-        return False
+        return None
     key = found.pop()
     if key not in stems:
         unit = _unit_name(mol, Chem, *units[0], True)
-        stems[key] = _parent(unit[0]) if unit else ''
-    return stems[key] == stem
+        stems[key] = (_parent(unit[0]), _prefix_count(unit[0])) if unit else ('', 0)
+    return stems[key][1] if stems[key][0] == stem else None
+
+
+def _prefix_count(name):
+    from .modified_acid_names import split_prefixes
+
+    split = split_prefixes(split_front(name)[1])
+    return len(split[0]) or int(split[1] != _parent(name)) if split else 0
 
 
 def _on_one_link(mol, Chem, joints, systems):

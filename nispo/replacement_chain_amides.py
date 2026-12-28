@@ -86,15 +86,23 @@ def chain_rank(mol, path):
     return -len(hetero), -len(path), tuple(-hetero.count(z) for z in _SENIOR), -len(multiple), -multiple.count(2)
 
 
-def onward_atoms(mol, path):
-    """The chain atoms that can follow the last atom of ``path``."""
+def onward_atoms(mol, path, phosphates=False):
+    """The chain atoms that can follow the last atom of ``path``; ``phosphates`` admits -O-P(=O)(OH)-O-."""
     last = path[-1]
     return [n.GetIdx() for n in mol.GetAtomWithIdx(last).GetNeighbors()
-            if n.GetIdx() not in path and not n.IsInRing() and n.GetTotalValence() == _CHAIN.get(n.GetAtomicNum())
+            if n.GetIdx() not in path and not n.IsInRing() and (n.GetTotalValence() == _CHAIN.get(n.GetAtomicNum())
+                                                                or phosphates and is_phosphate(n))
             and (n.GetAtomicNum() == 6 or n.GetDegree() > 1)
             and (mol.GetBondBetweenAtoms(last, n.GetIdx()).GetBondTypeAsDouble() in (1, 2)
                  or n.GetAtomicNum() == mol.GetAtomWithIdx(last).GetAtomicNum() == 6)
             and not _nitrile_carbon(n)]
+
+
+def is_phosphate(atom):
+    """The phosphorus atom of a neutral phosphate group that is bound to two or more organyl or phosphoryl groups."""
+    near = atom.GetNeighbors()
+    return atom.GetAtomicNum() == 15 and atom.GetTotalValence() == 5 and not atom.GetFormalCharge() and all(
+        n.GetAtomicNum() == 8 and not n.GetFormalCharge() for n in near) and sum(n.GetDegree() == 2 for n in near) == 2
 
 
 def _nitrile_carbon(atom):
@@ -111,12 +119,12 @@ def _chains(mol, carbon):
     yield from grown_chains(mol, (carbon, start.GetIdx()))
 
 
-def grown_chains(mol, begun, barred=frozenset()):
+def grown_chains(mol, begun, barred=frozenset(), phosphates=False):
     """Every chain that goes on from ``begun`` as far as a carbon atom can end it."""
     stack = [begun]
     while stack:
         path = stack.pop()
-        onward = [i for i in onward_atoms(mol, path) if i not in barred]
+        onward = [i for i in onward_atoms(mol, path, phosphates) if i not in barred]
         if mol.GetAtomWithIdx(path[-1]).GetAtomicNum() == 6 and (not onward or any(
                 mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in onward)):
             yield path                      # a hetero branch may end without a carbon atom

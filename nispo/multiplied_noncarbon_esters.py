@@ -12,7 +12,7 @@ from .formatting import _is_composite_substituent_name, enclose_name_unit, multi
 from .formatting import prefix_alphabetization_key
 from .naming_methods import MethodDecision
 from .noncarbon_acids import (
-    _HYDROGEN, _cites_configuration, _nitrogen_rows, _plain, ACID, ESTER, Declined, acid_word, branch,
+    _HYDROGEN, _cites_configuration, _nitrogen_rows, _plain, ESTER, Declined, acid_word, branch,
     organic_rank, read_centre, substituent_text,
 )
 
@@ -52,6 +52,10 @@ def linker_text(mol, Chem, joints):
             return text
     cuts = [(link, root) for _ligand, link, root in joints]
     scope = set(range(mol.GetNumAtoms())).difference(*(collect_subtree(mol, link, root) for link, root in cuts))
+    if any(int(mol.GetAtomWithIdx(i).GetChiralTag()) for i in scope):
+        text = joining_unit(mol, Chem, cuts)            # with the configuration of its segments
+        if text:
+            return text
     roots = [root for _link, root in cuts]
     path = set(roots).union(*(Chem.GetShortestPath(mol, a, b) for a in roots for b in roots if a < b))
     # P-51.4: up to three heterounits, such as O-P-O, do not make an 'a' chain.
@@ -61,7 +65,7 @@ def linker_text(mol, Chem, joints):
             return _linker(mol, Chem, scope, cuts, hydrides)[0]
         except _Declined:
             continue
-    return joining_unit(mol, Chem, cuts) if len(cuts) == 2 else ''
+    return joining_unit(mol, Chem, cuts)
 
 
 def _anion(mol, Chem, centre, joint, used):
@@ -97,6 +101,7 @@ def organyl_words(rows, uniform):
 
 def _name(mol, Chem, centres):
     from .heteroatom_prefixes import enclosed
+    from .multiplicative_units import before_the_anion
 
     atoms = {centre.atom for centre in centres}
     joints = [joint_of(mol, centre, atoms - {centre.atom}) for centre in centres]
@@ -125,6 +130,7 @@ def _name(mol, Chem, centres):
         mol.GetAtomWithIdx(centres[0].atom).GetAtomicNum()]) + "'" * k for k in range(len(centres)))
     unit = ' '.join([*_HYDROGEN[acids], anion])
     if joint.kind == 'ester':
+        text = before_the_anion(text)
         words.append(text if uniform else f'{places}-{text if text.isalpha() else enclosed(text)}')
         words.append(BIS[len(centres)] + enclose_name_unit(unit))
     else:
@@ -147,9 +153,8 @@ def multiplied_noncarbon_ester_decision(mol, Chem):
         return None
     if len({mol.GetAtomWithIdx(c.atom).GetAtomicNum() for c in centres}) != 1:
         return None
-    rank = ACID if any(c.of('acid') for c in centres) else ESTER
     owned = set().union(*({c.atom}.union(*(row.atoms for row in c.ligands)) for c in centres))
-    if organic_rank(mol, owned) <= rank:
+    if organic_rank(mol, owned) <= ESTER:
         return None
     if {a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()} - owned:
         from .acid_class_seniority import _nitro_charges

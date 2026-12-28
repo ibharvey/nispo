@@ -58,6 +58,7 @@ def heterounit_count(mol, path):
         return 0
     if numbers[0] not in _TERMINAL or numbers[-1] not in _TERMINAL:
         return 0
+    from .heterochain_parents import _units
     from .replacement_eligibility import _heterounits
 
     atoms, count, start = frozenset(path), 0, 0
@@ -77,7 +78,7 @@ def heterounit_count(mol, path):
             # one named multivalent group is one unit.
             count += 1
         else:
-            count += len(segment)
+            count += _units(mol, segment)       # the P-O-P of a diphosphate is one diphosphoxane unit
         start = end
     return count
 

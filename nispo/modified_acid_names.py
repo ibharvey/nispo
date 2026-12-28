@@ -662,10 +662,10 @@ def modified_acid_decision(mol, Chem):
                 b.GetBondTypeAsDouble() == 2 and b.GetOtherAtom(mol.GetAtomWithIdx(root)).GetAtomicNum() == 8
                 for b in mol.GetAtomWithIdx(root).GetBonds()) for root in arms_of):
         return None  # P-41: the amide of the acyl group is senior to the imidamide
-    ranked = set().union(*(s.atoms for s in sites))
+    from .polyol_ester_words import acylated_oximes, junior_esters, partial_ester_atoms
+    ranked = set().union(*(s.atoms for s in sites)) | (partial_ester_atoms(mol) if rank[0] <= 1 else set())
     if first.ester and first.double in {'N', 'NN'}:
         # P-42.1 before P-42.2: an imidic ester is senior to a carbamate, and O-acyl oximes are pseudoketones.
-        from .polyol_ester_words import acylated_oximes, junior_esters
         ranked |= junior_esters(mol) | acylated_oximes(mol)
     if _competes(mol, senior, ranked, rank[0]) or len(Chem.GetMolFrags(mol)) != 1:
         return None

@@ -71,6 +71,7 @@ def _anion(mol, Chem, centre):
 
 def _name(mol, Chem, centres):
     from .heteroatom_prefixes import enclosed
+    from .multiplicative_units import before_the_anion
     from .multiplied_noncarbon_esters import BIS, joint_of, linker_text, organyl_words
     from .senior_inorganic_esters import _arm
 
@@ -85,7 +86,7 @@ def _name(mol, Chem, centres):
     units = {tuple(sorted(row[1:] for row in rows if row[0] == k)) for k in range(len(centres))}
     if len(anions) != 1 or len(units) != 1 or not all(text for *_place, text in rows):
         return ''
-    text = linker_text(mol, Chem, joints)
+    text = before_the_anion(linker_text(mol, Chem, joints))
     if not text:
         return ''
     (prefix, anion), = anions
@@ -139,7 +140,7 @@ def multiplied_linked_ester_decision(mol, Chem):
     from .polyol_ester_words import _acid_smiles, _anion as acid_of, junior_esters
     from .prefix_presentation import normalize_enclosing_marks
 
-    if (mol.GetNumHeavyAtoms() > 90 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1 or any(
+    if (mol.GetNumHeavyAtoms() > 160 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1 or any(
             a.GetIsotope() or a.GetNumRadicalElectrons() for a in mol.GetAtoms()) or not _nitro_only(mol)):
         return None
     sites = ester_sites(mol)
