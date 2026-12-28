@@ -272,10 +272,11 @@ _PLAIN_PREFIX = sorted(
      'isocyanato', 'isocyano', 'thiocyanato', 'isothiocyanato', 'diazo', 'sulfido', 'sulfo', 'carboxy', 'methoxy', 'ethoxy', 'propoxy', 'butoxy',
      *(root + 'yl' for root in ROOTS.values()), *('cyclo' + root + 'yl' for root in ROOTS.values()), 'cyclobutylidene'},
     key=len, reverse=True)
-_LOCANTS = re.compile(r"((?:\d+[a-z]?'*|[NOSP]['′]*(?:\^\d+)?)(?:,(?:\d+[a-z]?'*|[NOSP]['′]*(?:\^\d+)?))*)-")
+_LOCANTS = re.compile(r"((?:\d+(?:[a-z]|\^\d+)?'*|[NOSP]['′]*(?:\^\d+)?)(?:,(?:\d+(?:[a-z]|\^\d+)?'*|[NOSP]['′]*(?:\^\d+)?))*)-")
 _MULTIPLIERS = {word: n for n, word in MULT.items() if 2 <= n <= 12} | {
     'bis': 2, 'tris': 3, 'tetrakis': 4, 'pentakis': 5}
 _HETERO_STEM = re.compile(r'(?:oxa|thia|selena|tellura|aza|phospha|arsa|sila|germa|stanna|bora)(?!nyl|midoyl)'
+                          r'|(?:ox|thi|az)(?:on|ec)an(?!yl)'
                           r'|(?:ox|thi)(?:ol|in|ep|oc)|az(?:ol|in|et|ep|oc)')
 _CLOSING = {'(': ')', '[': ']', '{': '}'}
 

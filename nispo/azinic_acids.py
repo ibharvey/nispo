@@ -6,6 +6,10 @@ after the suffix acids and before anhydrides, esters and all junior classes
 """
 from __future__ import annotations
 
+import re
+
+from rdkit.Chem import BondStereo
+
 _ANION, _ACID, _ESTER = 4, 7, 9        # P-41
 _SENIOR_ANION = '[OX1-,SX1-][$(C([#6])=[O,S,Se]),$([S,P,As,Se]=[O,S,Se])]'
 _SENIOR_ACID = '[OX2H1,SX2H1][C,S;$(*=[O,S,Se,N])]'
@@ -25,7 +29,7 @@ def _sites(mol):
                 n.GetAtomicNum() != 8 for n in oxygen):
             continue
         oxygen.sort(key=lambda n: (n.GetFormalCharge(), n.GetIdx()))
-        if oxygen[0].GetFormalCharge() != -1 or any(b.GetStereo() for b in atom.GetBonds()):
+        if oxygen[0].GetFormalCharge() != -1:
             continue
         other = oxygen[1]
         kind = (_ANION if other.GetFormalCharge() == -1 else _ACID if other.GetDegree() == 1 else
@@ -71,10 +75,54 @@ def _prefix(mol, Chem, site):
             set(collect_subtree(mol, oxygen, nitrogen)))
 
 
+def _configured(mol, sites):
+    """The sites whose C=N bond has a specified configuration."""
+    return [site for site in sites if mol.GetBondBetweenAtoms(site[1], site[2]).GetStereo() not in (
+        BondStereo.STEREONONE, BondStereo.STEREOANY)]
+
+
+def _with_descriptor(name, prefix, label):
+    """P-93.4.2.1: ``name`` with E or Z at the locant of its one ``prefix``, or ''."""
+    unit = f'[{prefix}]'
+    if name.count(unit) != 1:
+        return ''
+    at, depth, start = name.index(unit), 0, 0
+    for i in range(at - 1, -1, -1):
+        depth += (name[i] in ')]}') - (name[i] in '([{')
+        if depth < 0:
+            start = i + 1
+            break
+    before, rest = name[start:at], name[at + len(unit):]
+    locant = re.search(r'(\d+)-$', before)
+    if locant is None:
+        if before or not re.match(r'acet(?:ic acid|am)', rest):
+            return ''
+        before = '2-'       # P-31.1.4.2.4: a locant that a descriptor needs is cited
+    descriptor = (locant[1] if locant else '2') + label
+    stereo = re.match(r'\(((?:\d+[RSrsEZ],?)+)\)-', before)
+    if stereo:
+        rows = sorted([*stereo[1].split(','), descriptor], key=lambda row: int(row[:-1]))
+        before = f'({",".join(rows)})-' + before[stereo.end():]
+    else:
+        before = f'({descriptor})-' + before
+    return name[:start] + before + unit + rest
+
+
 def _on_senior_class(mol, Chem, sites):
     from .prefix_presentation import normalize_enclosing_marks
     from .senior_class_repairs import _exchanged_name
+    from .stereochemistry import _indexed_bond_stereochemistry
 
+    configured, label = _configured(mol, sites), ''
+    if configured:
+        if len(sites) != 1:
+            return ''
+        double = {sites[0][1], sites[0][2]}
+        label = next((e for a, b, e in _indexed_bond_stereochemistry(mol, Chem) if {a, b} == double), '')
+        if not label:
+            return ''
+        mol = Chem.Mol(mol)
+        mol.GetBondBetweenAtoms(*double).SetStereo(BondStereo.STEREONONE)
     rows = []
     for site in sites:
         text, members = _prefix(mol, Chem, site)
@@ -82,6 +130,8 @@ def _on_senior_class(mol, Chem, sites):
             return ''
         rows.append((site[1], (site[3], *sorted(members)), text))
     text = _exchanged_name(mol, Chem, [], rows)
+    if text and label:
+        text = _with_descriptor(normalize_enclosing_marks(text), rows[0][2], label)
     return normalize_enclosing_marks(text) if text else ''
 
 
@@ -176,4 +226,6 @@ def azinic_name(mol, Chem, name):
     seniors = [site for site in sites if site[0] == best]
     if beside <= best:
         return _on_senior_class(mol, Chem, sites)
+    if _configured(mol, sites):
+        return ''
     return _as_parent(mol, Chem, seniors) if len(seniors) == len(sites) else ''

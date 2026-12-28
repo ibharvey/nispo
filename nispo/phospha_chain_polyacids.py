@@ -1,11 +1,13 @@
-"""P-51.4.1.3: several carboxylic acid groups on an 'a' chain with phosphorus atoms.
+"""P-51.4.1.3: several carboxylic acid groups on an 'a' chain with phosphorus atoms, or three or more on any 'a' chain.
 
 A replacement name has as many suffixes as the substitutive name would have. Two
 groups at the ends of the chain are its dioic acid; otherwise every group that
 the chain bears is a -carboxylic acid suffix (P-65.1.2.2). The chain is the
 parent only while it bears the most acid groups (P-44.1.1), and a ring with as
 many is senior to it (P-44.1.2.2). Several carboxylate groups do the same when no
-phosphate group has more anionic centres (P-72.7 (a) and (e)).
+phosphate group has more anionic centres (P-72.7 (a) and (e)). Without phosphorus
+the chains with one or two terminal acid groups have writers of their own, and a
+chain through peptide bonds keeps the names of its residues (P-103.3.2).
 """
 from __future__ import annotations
 
@@ -18,6 +20,8 @@ from .phospha_chain_parents import _chains, _named, _seniority
 _FREE_ACID = '[CX3;!R](=[OX1])[OX2H1]'
 _FREE_ANION = '[CX3;!R](=[OX1])[OX1-]'
 _PREFIX = re.compile(r'carbox(?:y(?!l)|ylato)|(?:dioic acid|dioate|(?:di|tri|tetra)carboxylate)$')
+
+_CHAIN_DIACID = re.compile(r'aza[a-z]+ane-1,[0-9]+-dioic acid$')
 
 
 def _unit_charges(mol):
@@ -52,14 +56,15 @@ def _unit_charges(mol):
     return sizes
 
 
-def _acid_groups(mol):
+def _acid_groups(mol, phosphorus):
     """({carbon: atoms of the group}, whether they are anions) of the senior class, or None."""
     from .class_followups import _matches
     from .replacement_chain_suffixes import _acylated_amino_acid
 
     acids, anions = _matches(mol, _FREE_ACID), _matches(mol, _FREE_ANION)
     rows = acids or anions
-    if not rows or acids and anions or any(_acylated_amino_acid(mol, row[0]) for row in rows):
+    if not rows or acids and anions or phosphorus and any(
+            _acylated_amino_acid(mol, row[0]) for row in rows):
         return None
     sizes = _unit_charges(mol)
     if sizes is None or acids and sizes or sizes and max(sizes) > len(rows):
@@ -85,6 +90,14 @@ def _carbon_chains(mol, Chem, own):
             if not more and way[0] <= way[-1]:
                 rows.append(way)
     return rows
+
+
+def _through_peptide_bond(mol, path):
+    """P-103.3.1: whether the chain runs from C-1 of an alpha-amino acid to N-2 of another one."""
+    from .class_followups import _matches
+
+    return any(row[:3] + row[4:5] == tuple(i for i in row[:3] + row[4:5] if i in path) for row in _matches(
+        mol, '[NX3;!R][CX4][CX3;!R](=[OX1])[NX3;!R][CX4][CX3]=[OX1]'))
 
 
 def _on_one_ring(mol, hosts):
@@ -142,10 +155,12 @@ def phospha_chain_polyacid_name(mol, Chem, name):
     """The name on the 'a' chain with several acid suffixes when ``name`` cites them as prefixes, or ''."""
     if (_PREFIX.search(name) is None or mol.GetNumHeavyAtoms() > 160 or mol.GetStereoGroups()
             or len(Chem.GetMolFrags(mol)) != 1 or any(
-                a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())
-            or not any(a.GetAtomicNum() == 15 and not a.IsInRing() for a in mol.GetAtoms())):
+                a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())):
         return ''
-    found = _acid_groups(mol)
+    phosphorus = any(a.GetAtomicNum() == 15 and not a.IsInRing() for a in mol.GetAtoms())
+    if not phosphorus and 'carboxy' not in name:
+        return ''
+    found = _acid_groups(mol, phosphorus)
     if found is None:
         return ''
     groups, ionic = found
@@ -154,11 +169,14 @@ def phospha_chain_polyacid_name(mol, Chem, name):
         return ''
     own = frozenset().union(*groups.values())
     chains = [path for path in _chains(mol, Chem, set(hosts.values()), own, True) if _units(mol, path) >= 4]
-    if any(all(mol.GetAtomWithIdx(i).GetAtomicNum() != 15 for i in path) for path in chains):
-        return ''                   # the chains without phosphorus have a writer of their own
+    if phosphorus and any(all(mol.GetAtomWithIdx(i).GetAtomicNum() != 15 for i in path) for path in chains):
+        return ''
     held = {path: frozenset(c for c, h in hosts.items() if h in path)
             for path in (*chains, *_carbon_chains(mol, Chem, own))}
     most = max(map(len, held.values()), default=0)
+    if not phosphorus and (most < 3 or all(len(held[path]) < most for path in chains) or any(
+            len(held[path]) == most and _through_peptide_bond(mol, path) for path in chains) and not _CHAIN_DIACID.search(name)):
+        return ''
     ring = _on_one_ring(mol, hosts.values())
     if ring and ring >= most:
         return _ring_name(mol, Chem, groups, hosts, ionic)

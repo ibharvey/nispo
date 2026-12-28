@@ -483,19 +483,6 @@ def cyanide_beside_isocyanate(mol, Chem, _n):
     return name.replace(free[0][1], word)
 
 
-def nitrous_hydrazide(mol, Chem, _n):
-    """P-67.1.2.5.2: R=N-NH-NO is a hydrazide of nitrous acid with a ylidene prefix on N'."""
-    c = _tools()
-    rows = c._matches(mol, '[#6;$([CX3]([#6])),$([CH2])]=[NX2][NX3H1][NX2]=[OX1]')
-    if len(rows) != 1 or c._matches(mol, '[CX3]=[O,S]') or c._matches(mol, '[O,S;H1]') or not _neutral(mol):
-        return ''
-    text = arm_text(mol, Chem, rows[0][0], rows[0][1])
-    if not text.endswith('ylidene'):
-        return ''
-    return f"N'-{text}nitrous hydrazide" if text.isalpha() else f"N'-({text})nitrous hydrazide" if not re.search(
-        r'[(\[{]', text) else ''
-
-
 def acyloxycarbonyloxy_formic(mol, Chem, _n):
     """P-65.2.3: HO-CO-O-CO-O-CO-R, with an acyl group at the end, is a substituted formic acid."""
     c = _tools()
@@ -509,6 +496,5 @@ def acyloxycarbonyloxy_formic(mol, Chem, _n):
 
 ROUTES += (
     (lambda n: n[7] == 2 and n[8] + n[16] >= 3, cyanide_beside_isocyanate, 'P-65.5.1'),
-    (lambda n: n[7] == 3 and n[8] == 1, nitrous_hydrazide, 'P-67.1.2.5.2'),
     (lambda n: n[8] >= 6 and not n[7], acyloxycarbonyloxy_formic, 'P-65.2.3'),
 )

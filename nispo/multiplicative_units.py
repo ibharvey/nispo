@@ -206,11 +206,28 @@ def _amine_joints(mol, groups, ring_of):
     return joints
 
 
-def _nitrogen_joints(mol, inventory):
+def _unit_on_ring(mol, root):
+    """Whether the joint of a unit is a ring atom, or the nitrogen atom of an amide group on a ring."""
+    atom = mol.GetAtomWithIdx(root)
+    return atom.IsInRing() or atom.GetAtomicNum() == 7 and any(
+        n.GetAtomicNum() == 6 and any(b.GetBondTypeAsDouble() == 2 for b in n.GetBonds())
+        and any(x.IsInRing() and x.GetAtomicNum() == 6 for x in n.GetNeighbors()) for n in atom.GetNeighbors())
+
+
+def _ring_amides(mol, inventory):
+    """P-44.1.2.2: the amide groups on rings, when a chain between them has further amide groups, or ()."""
+    groups = inventory.principal
+    if any(g.kind != 'amide' for g in groups):
+        return ()
+    held = [g for g in groups if any(n.IsInRing() and n.GetAtomicNum() == 6
+                                     for n in mol.GetAtomWithIdx(g.center).GetNeighbors())]
+    return held if len(held) < len(groups) else ()
+
+
+def _nitrogen_joints(mol, groups):
     """Amides, hydrazides and ureas joined through their outermost nitrogen atoms:
     N,N′-(ethane-1,2-diyl)diacetamide."""
-    groups = inventory.principal
-    if len({g.kind for g in groups}) != 1 or groups[0].kind not in _NITROGEN_KINDS or not 2 <= len(groups) <= 4:
+    if not groups or len({g.kind for g in groups}) != 1 or groups[0].kind not in _NITROGEN_KINDS or not 2 <= len(groups) <= 4:
         return None
     centers = [g.center for g in groups]
     joints = []
@@ -797,6 +814,36 @@ def _own_atoms(mol, centre, cuts):
     return members
 
 
+def _substituted_replacement_chain(mol, Chem, joints, scope):
+    """P-51.4.1.1: a divalent 'a' chain with substituents, such as
+    3,7,13,17-tetraoxo-4,8,12,16-tetraazanonadecane-1,19-diyl, or ''.
+
+    Sulfonic acid groups stand at its ends: they have the locants of the free valences."""
+    from .modified_acid_prefixes import _named as name_smiles
+
+    ends = [connector for _root, connector in joints]
+    path = Chem.GetShortestPath(mol, *ends) if ends[0] != ends[1] else ()
+    if sum(mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in path) < 4 or any(
+            mol.GetAtomWithIdx(i).IsInRing() for i in path) or any(
+            mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for i in ends) or any(
+            mol.GetAtomWithIdx(i).GetFormalCharge() for i in scope):
+        return ''
+    copy = Chem.RWMol(mol)
+    for end in ends:
+        cap = copy.AddAtom(Chem.Atom(16))
+        copy.AddBond(end, cap, Chem.BondType.SINGLE)
+        for kind in (Chem.BondType.DOUBLE, Chem.BondType.DOUBLE, Chem.BondType.SINGLE):
+            copy.AddBond(cap, copy.AddAtom(Chem.Atom(8)), kind)
+    for i in sorted(set(range(mol.GetNumAtoms())) - set(scope), reverse=True):
+        copy.RemoveAtom(i)
+    chain = copy.GetMol()
+    if Chem.SanitizeMol(chain, catchErrors=True):
+        return ''
+    match = re.fullmatch(rf'(.*(?:aza|oxa|thia)[a-z]+ane-1,{len(path)})-disulfonic acid',
+                         name_smiles(Chem.MolToSmiles(chain)))
+    return f'{match[1]}-diyl' if match else ''
+
+
 def _linker_name(mol, Chem, joints, scope, systems, suffixed):
     """Return the name of the group that joins the units, or ''.
 
@@ -806,12 +853,14 @@ def _linker_name(mol, Chem, joints, scope, systems, suffixed):
     if (found is None or not found[0]) and suffixed and len(joints) >= 4:
         found = _nested(mol, Chem, joints, scope, systems)
     if not found or not found[0] or not all(found[1]):
-        return ''
+        return _substituted_replacement_chain(mol, Chem, joints, scope) if len(joints) == 2 and suffixed else ''
     return _outward(*found) if found[1] else _one_carbon(found[0])
 
 
-def joining_unit(mol, Chem, cuts):
-    """The multivalent group between (outer atom, inner atom) bonds, as cited in polyesters, or ''."""
+def joining_unit(mol, Chem, cuts, *, class_name=True):
+    """The multivalent group between (outer atom, inner atom) bonds, as cited in polyesters, or ''.
+
+    ``class_name`` tells that the name of a class follows, and no multiplied parent."""
     outside = frozenset().union(*(collect_subtree(mol, outer, inner) for outer, inner in cuts))
     scope = frozenset(range(mol.GetNumAtoms())) - outside
     if any(inner not in scope for _o, inner in cuts):
@@ -824,7 +873,7 @@ def joining_unit(mol, Chem, cuts):
         systems = _ring_systems(mol)
         name = _linker_name(mol, Chem, cuts, scope, _paired(mol, Chem, scope, systems), True)
     # In front of the class name the substituted centre needs no marks: 2-methylpropane-1,3-diylbis(oxy...).
-    end = _enclosed_end(name, 0) if name[:1] in {'(', '[', '{'} else 0
+    end = _enclosed_end(name, 0) if class_name and name[:1] in {'(', '[', '{'} else 0
     if end and name[1:end - 1][-1:] == 'l' and re.search(r'-\d+(?:,\d+)+-[a-z]+yl$', name[1:end - 1]):
         name = name[1:end - 1] + name[end:]
     return name
@@ -1218,7 +1267,7 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
     # The nitrogen atom of an amine suffix is no node of a phane.
     phane = len(systems) >= 4 and _phane_chain(
         mol, Chem, systems, frozenset(g.center for g in inventory.principal if g.kind == 'amine'))
-    if not phane and len(hetero) >= 4 and not any(joints[0][0] in s for s in systems):
+    if not phane and len(hetero) >= 4 and not _unit_on_ring(mol, joints[0][0]):
         return None  # P-51.4: a replacement chain is formed instead
     if phane and not held_by_a_phane(mol, systems, inventory, linker):
         return None
@@ -1274,6 +1323,24 @@ def _beside_oxime_ether(mol, Chem):
     return inventory if inventory.principal else None
 
 
+def _thioamides(mol, Chem):
+    """P-66.1.4: the inventory of a molecule whose thioamides are ranked and joined as amides are, or None."""
+    if mol.HasSubstructMatch(Chem.MolFromSmarts('[CX3](=[OX1])[#7]')):
+        return None
+    copy, swapped = Chem.RWMol(mol), set()
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() == 16 and atom.GetDegree() == 1 and atom.GetTotalNumHs() == 0:
+            swapped.add(atom.GetNeighbors()[0].GetIdx())
+            copy.GetAtomWithIdx(atom.GetIdx()).SetAtomicNum(8)
+    plain = copy.GetMol()
+    if not swapped or Chem.SanitizeMol(plain, catchErrors=True):
+        return None
+    from .extended_inventory import selection_inventory
+    inventory = selection_inventory(plain)
+    return inventory if inventory.principal and {g.kind for g in inventory.principal} == {'amide'} and {
+        g.center for g in inventory.principal} == swapped else None
+
+
 def _beside_ring_heterones(mol):
     """An empty inventory when =O on ring heteroatoms makes the only suffixes (P-64.4), or None."""
     from types import SimpleNamespace
@@ -1312,7 +1379,7 @@ def multiplicative_decision(mol, Chem):
     from .extended_inventory import selection_inventory
     inventory = selection_inventory(mol)
     if not inventory.supported:
-        inventory = _beside_oxime_ether(mol, Chem) or _beside_ring_heterones(mol) or inventory
+        inventory = _beside_oxime_ether(mol, Chem) or _thioamides(mol, Chem) or _beside_ring_heterones(mol) or inventory
     if inventory.principal and all(g.kind == 'sulfamide' for g in inventory.principal):
         from .extended_inventory import beside_ring_sulfonyl_link
         inventory = beside_ring_sulfonyl_link(mol) or inventory
@@ -1328,7 +1395,8 @@ def multiplicative_decision(mol, Chem):
     joints = _joints(mol, Chem, inventory, systems)
     row = _assembled(mol, Chem, inventory, systems, joints, labels)
     if row is None:
-        row = _assembled(mol, Chem, inventory, systems, _nitrogen_joints(mol, inventory), labels)
+        row = _assembled(mol, Chem, inventory, systems, _nitrogen_joints(mol, inventory.principal), labels) or _assembled(
+            mol, Chem, inventory, systems, _nitrogen_joints(mol, _ring_amides(mol, inventory)), labels, partial=True)
     if row is None and inventory.principal:
         row = _assembled(mol, Chem, inventory, systems, _short_chain_joints(mol, inventory, systems), labels)
     if row is None and joints and inventory.principal:

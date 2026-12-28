@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from .constants import ROOTS
+from .constants import MULT, ROOTS
 
 # A descriptor right after a prefix belongs to a unit that lacks its enclosing marks.
 _OPEN_UNIT = re.compile(r"[a-z)\]}]\((?:[0-9]+[a-z]?'*)?[RSrsEZ](?:,(?:[0-9]+[a-z]?'*)?[RSrsEZ])*\)-")
@@ -54,7 +54,7 @@ def configured_ylidene(mol, Chem, root, blocked, atoms):
 
 
 _STEMS = {1: 'meth', 2: 'eth', 3: 'prop', 4: 'but', 5: 'pent', 6: 'hex', 7: 'hept', 8: 'oct', 9: 'non', 10: 'dec'}
-_LONGEST = 30
+_LONGEST = 40
 
 
 def _configured_chain(mol, Chem, root, blocked, atoms, plain):
@@ -67,6 +67,7 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
     from .component_mapping import _general_branch_stereo_is_cited, mapped_general_branch
     from .configured_parent_choice import without_configuration
     from .formatting import format_prefixes
+    from .ring_parents import ring_branch_prefix
     from .stereochemistry import _indexed_bond_stereochemistry, assigned_atom_stereochemistry
 
     def order(i, j):
@@ -80,7 +81,7 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
                     and len(path) < _LONGEST and order(path[-1], i) in {1, 2, 3}):
                 yield from paths((*path, i))
 
-    if not plain or len(atoms) > 60:
+    if not plain or len(atoms) > 90:
         return ''
     centres = dict(assigned_atom_stereochemistry(mol, Chem, atom_order='idx', include_pseudo=True))
     bonds = {frozenset((a, b)): label for a, b, label in _indexed_bond_stereochemistry(mol, Chem)}
@@ -93,11 +94,8 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
         stem, free = _STEMS.get(len(path)) or ROOTS[len(path)], place[root]
         ending = 'yl' if single else 'ylidene'
         if enes or ynes:
-            if len(enes) > 6 or len(ynes) > 6:
-                continue
-            counts = ('', '', 'di', 'tri', 'tetra', 'penta', 'hexa')
             stem += 'a' if len(enes or ynes) > 1 else ''
-            stem += ''.join(f"-{','.join(map(str, places))}-{counts[len(places)]}{word}"
+            stem += ''.join(f"-{','.join(map(str, places))}-{MULT[len(places)] if len(places) > 1 else ''}{word}"
                             for places, word in ((enes, 'en'), (ynes, 'yn')) if places) + f'-{free}-{ending}'
         else:
             stem += ending if free == 1 else f'an-{free}-{ending}'
@@ -118,6 +116,8 @@ def _configured_chain(mol, Chem, root, blocked, atoms, plain):
                     text = _ring_ylidene(mol, Chem, j, i)
                 else:
                     text, _owned = mapped_general_branch(mol, Chem, j, i)
+                    if not text and atom.IsInRing():
+                        text, _owned = ring_branch_prefix(mol, Chem, j, i)
                 if not text:
                     break
                 if label:
@@ -158,8 +158,14 @@ def _ring_ylidene(mol, Chem, root, blocked):
     for bond in copy.GetAtomWithIdx(blocked).GetBonds():
         bond.SetBondDir(Chem.BondDir.NONE)      # else the ring writer finds the descriptor again
     text = _simple_or_branch_prefix(copy, root, blocked)
-    same = text and _bare_enclosures(without_configuration(text)) == _bare_enclosures(plain)
-    return text if same else plain
+    from .ring_frames import _without_junction
+    from .ring_parents import ring_branch_prefix
+
+    freed = _without_junction(mol, Chem, root, blocked)
+    for found in (text, freed and ring_branch_prefix(freed, Chem, root, blocked, None)[0]):
+        if found and _bare_enclosures(without_configuration(found)) == _bare_enclosures(plain):
+            return found
+    return plain
 
 
 def _through(root, paths):
@@ -213,7 +219,7 @@ def _record_ring_atoms(mol, Chem, root, blocked, text, atoms):
 
 
 def _bare_enclosures(text):
-    return text.translate(str.maketrans('', '', '()[]{}')).replace('-1-ylidene', 'ylidene').replace('anylidene', 'ylidene')
+    return re.sub('an-1-yl(?!idene)', 'yl', text).translate(str.maketrans('', '', '()[]{}')).replace('-1-ylidene', 'ylidene').replace('anylidene', 'ylidene')
 
 
 def cited_in_unit(mol, Chem, name, located=()):

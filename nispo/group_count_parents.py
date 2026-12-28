@@ -47,7 +47,9 @@ def _supported(mol, Chem):
 
 def group_count_name(mol, Chem, name):
     """The name on the parent that bears more principal groups than the parent of ``name``, or ''."""
+    from .component_mapping import mapped_general_branch
     from .extended_inventory import selection_inventory
+    from .mapped_principal_general import mapped_principal_decision
     from .polyol_ester_words import _chain_groups
     from .prefix_presentation import normalize_enclosing_marks
     from .ring_parents import ring_parent_name
@@ -74,6 +76,11 @@ def group_count_name(mol, Chem, name):
     cuts = _ring_arms(mol, best)
     new = normalize_enclosing_marks(_exchanged_name(mol, Chem, cuts, [])) if cuts else ''
     found = _cited(new)
+    if found is None or found[0] != cited[0] or found[1] <= cited[1]:
+        # An arm bound by a double bond is a prefix of the shorter chain.
+        method = mapped_principal_decision(mol, Chem, carbon_branch_resolver=mapped_general_branch)
+        new = normalize_enclosing_marks(method.name) if method is not None else ''
+        found = _cited(new)
     return new if found is not None and found[0] == cited[0] and found[1] > cited[1] else ''
 
 
@@ -170,7 +177,7 @@ def assembly_ester_name(mol, Chem, name):
     return normalize_enclosing_marks(_ester_words(acid, multiply_component(organyl, len(rows)) if len(rows) > 1 else organyl))
 
 
-_ACYL_ON_RING = re.compile(r"^(?:\([0-9A-Za-z,′']+\)-)?1-.*(?:acetyl|anoyl).*[)\]}](?P<stem>[a-z]+an)-1-one$")
+_ACYL_ON_RING = re.compile(r"(?:acetyl|anoyl).*(?:[)\]}][a-z]+an-1-one|(?<!one)(?<!ol)(?<!yl)(?<!amine))$")
 
 
 def equal_alkanone_name(mol, Chem, name):
@@ -187,14 +194,14 @@ def equal_alkanone_name(mol, Chem, name):
     from .polyol_ester_words import _lost_centres, _multivalent_text, _organyl_acid
     from .prefix_presentation import normalize_enclosing_marks
 
-    match = _ACYL_ON_RING.match(name)
-    if match is None or not _supported(mol, Chem):
+    if ' ' in name or not _ACYL_ON_RING.search(name) or not _supported(mol, Chem):
         return ''
     inventory = selection_inventory(mol)
     groups = inventory.principal
-    if not inventory.supported or not 2 <= len(groups) <= 4 or {g.kind for g in groups} != {'ketone'}:
+    if not inventory.supported or not 2 <= len(groups) <= 4 or {g.kind for g in groups} not in (
+            {'ketone'}, {'pseudoketone'}):
         return ''
-    sites = []
+    sites, stems = [], set()
     for group in groups:
         centre = mol.GetAtomWithIdx(group.center)
         roots = [n for n in centre.GetNeighbors() if n.IsInRing()]
@@ -202,7 +209,8 @@ def equal_alkanone_name(mol, Chem, name):
             return ''
         # An unbranched, unsubstituted alkanoyl group with its suffix at C-1.
         chain = [mol.GetAtomWithIdx(i) for i in _side(mol, group.center, roots[0].GetIdx()) - set(group.atoms)]
-        if len(chain) + 1 not in ROOTS or ROOTS[len(chain) + 1] + 'an' != match['stem'] or any(
+        stems.add(ROOTS.get(len(chain) + 1, ''))
+        if len(stems) > 1 or not chain or '' in stems or any(
                 a.GetAtomicNum() != 6 or a.IsInRing() or a.GetTotalNumHs() < 2 for a in chain):
             return ''
         sites.append(EsterSite(group.center, group.center, roots[0].GetIdx()))
@@ -213,4 +221,4 @@ def equal_alkanone_name(mol, Chem, name):
     if not ring:
         return ''
     places = ','.join('1' + '′' * k for k in range(len(sites)))
-    return normalize_enclosing_marks(f"{places}-({ring}){MULT[len(sites)]}({match['stem']}-1-one)")
+    return normalize_enclosing_marks(f"{places}-({ring}){MULT[len(sites)]}({stems.pop()}an-1-one)")
