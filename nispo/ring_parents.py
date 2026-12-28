@@ -17,7 +17,7 @@ from .configuration_census import cites_configuration, configured
 from .functional_inventory import CharacteristicGroup
 from .large_ring_bonds import with_phane_bonds
 from .prefix_only_groups import azido_or_diazo_atom, hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
-from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site, ylidene_ammonium
+from .ring_frames import CATIONIC_SUFFIX, Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site, ylidene_ammonium
 from .shape_stereochemistry import has_shape
 from .ring_units import HETERO, RING_IDE, RING_ION, RING_ONIUM, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
@@ -411,7 +411,8 @@ PREFIX_ION = '_prefix_ion'                         # atoms whose charge a prefix
 def _supported(mol):
     for atom in mol.GetAtoms():
         if (atom.GetFormalCharge() and not any(map(atom.HasProp, _RING_CHARGES))
-                and not atom.HasProp(PREFIX_ION) and not nitro_charge(atom) and not azido_or_diazo_atom(atom)
+                and not atom.HasProp(PREFIX_ION) and not atom.HasProp(CATIONIC_SUFFIX)
+                and not nitro_charge(atom) and not azido_or_diazo_atom(atom)
                 or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}):
             return False
     return mol.GetNumAtoms() <= _MAX_PHANE_ATOMS
@@ -491,6 +492,14 @@ def _as_carbon(mol, places):
     except ValueError:
         return None
     return copy
+
+
+def _ring_hydride_ylidenes(mol):
+    """P-68.2.2: the atoms =PH, =SiH2 ... on ring carbon atoms, prefixes beside every characteristic group."""
+    return [atom.GetIdx() for atom in mol.GetAtoms()
+            if atom.GetAtomicNum() in (14, 15, 32, 33, 50, 51) and not atom.IsInRing() and not atom.GetFormalCharge()
+            and atom.GetDegree() == 1 and atom.GetTotalNumHs() and not atom.GetNumRadicalElectrons()
+            and any(n.GetAtomicNum() == 6 and n.IsInRing() for n in atom.GetNeighbors())]
 
 
 def _with_ring_ketones(mol, ring_atoms):
@@ -681,6 +690,9 @@ def _principal_groups(mol, ring_atoms):
     azido = [atom.GetIdx() for atom in mol.GetAtoms() if azido_or_diazo_atom(atom)]
     if azido and (plain := _as_carbon(mol, azido)) is not None:
         return principal_groups(plain, ring_atoms)      # P-61.7: always a prefix
+    ylidenes = _ring_hydride_ylidenes(mol)
+    if ylidenes and (plain := _as_carbon(mol, ylidenes)) is not None:
+        return principal_groups(plain, ring_atoms) or None      # P-41: the hydride itself is senior to a ring alone
     if doubled and (plain := _with_fluorinated_heterones(mol, doubled)) is not None:
         inventory = selection_inventory(_with_ring_ketones(plain, ring_atoms))
         rank = CharacteristicGroup('ketone', -1, ()).seniority

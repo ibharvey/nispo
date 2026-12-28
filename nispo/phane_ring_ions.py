@@ -69,6 +69,27 @@ def linear_phane_cation(mol, Chem):
     return min(names, key=lambda row: (row[0], len(row[1]), row[1]))[1]
 
 
+def linear_phane_aminium(mol, Chem, name):
+    """P-41, P-52.2.5.2 and P-73.1.2.1: ...phan-3^4-aminium for the nitrogen cations on the rings of a phane, or ''.
+
+    The cation takes the suffix that every other senior class has on the same phane.
+    """
+    from .like_ring_parents import _aminium_groups, _aminium_words
+    from .ring_parents import ring_parent_name
+
+    if (mol.GetRingInfo().NumRings() < 4 or name.endswith(('aminium', 'aminium)')) and 'phan' in name
+            or mol.GetStereoGroups() or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())):
+        return ''
+    copy = Chem.Mol(mol)
+    groups = _aminium_groups(copy)
+    if groups is None or any(not any(n.IsInRing() for n in mol.GetAtomWithIdx(group.center).GetNeighbors())
+                             for group in groups):
+        return ''
+    text = ring_parent_name(copy, Chem, lambda _skeleton, kind: kind == 'linear-phane', onium_groups=groups)
+    text = _aminium_words(text) if 'phan' in text else ''
+    return text if text != name else ''
+
+
 def _forms(mol, marks):
     """The Kekule forms that place 'ium' on either nitrogen atom of an azolium N-C-N unit."""
     forms = [marks]

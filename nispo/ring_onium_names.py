@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import re
 
-from .charge_words import _unbalanced
-
 CATIONIC_REPLACEMENT = re.compile(r'(?:az|ox|thi|selen|tellur|phosph|ars)onia(?!c)')
 # Ions on ring names that are not preferred (P-23.7, P-25.2.1, P-31.1.4.2.4) or lost their form.
-_JUNIOR_ION = re.compile(r'(?:quinuclidin|quinolizidin|indolizidin|pyrrolizidin|\d-benzaz(?:in|ol))-\d+-ium'
+_JUNIOR_ION = re.compile(r'(?:quinuclidin|indolin|quinolizidin|indolizidin|pyrrolizidin|\d-benzaz(?:in|ol))-\d+-ium'
                          r'|aza(?:tricyclo\[3\.3\.1\.1).*-ium|(?:oxa|thia|aza)\d+,\d+-\('
                          # P-74.1.2: the ring with the cation bears the aminide; P-16.7.1: 'e' is elided in a spiro name.
                          r"|ium-\d+'*-yl\)[a-z0-9-]*aminide$|e\]-\d+'*-ium"
+                         # P-22.2.2.1.1 and P-31.1.4.3.4: 3,4-dihydropyridin-1-ium-1(2H)-yl for a small unsaturated ring.
+                         r"|(?:oxa|thia|aza)cyclo(?:prop|but|pent|hex|hept|oct|non|dec)[a-z0-9,-]*-ium-\d+-yl"
+                         r"|\(\d+H\)-ium-\d+-yl"
                          # P-101.1.3: without the charge these systems have fused names.
                          r"|^[^\[]*[a-z]-17-ium$|\(oxido\)\(oxo\)methane$|(?:chromenyl|flavyl|xanthyl(?!ium$))ium|pyrylium-\d+-yl|(?:[a-z]ato|oxido)(?:thio)?(?:pyr|xanth)ylium$"
                          # P-52.2.4.1: a fusion name, where the ring has one, ranks before the von Baeyer name.
@@ -26,10 +27,14 @@ _CHALCOGENS = {8, 16, 34, 52}
 _ANIONIC = {'acid': ('carboxylic acid', 'carboxylate'), 'sulfonic-acid': ('sulfonic acid', 'sulfonate'),
             'sulfinic-acid': ('sulfinic acid', 'sulfinate'), 'alcohol': ('-ol', '-olate'),
             'thiol': ('-thiol', '-thiolate'), 'amine': ('-amine', '-aminide')}
-_DIRECT = {8: 'alcohol', 16: 'thiol', 7: 'amine'}      # P-72.2.2.2.2, P-72.2.2.2.3: one such anion on a ring atom
+_DIRECT = {8: 'alcohol', 16: 'thiol', 7: 'amine'}      # P-72.2.2.2.2, P-72.2.2.2.3: such an anion on a ring atom
 
 
-_RING_ION_PREFIX = re.compile(r"-ium-\d+'*(?:-ylidene|-yl)(?!.*i(?:um|de|ne)$)")
+_RING_ION_PREFIX = re.compile(r"-(?:yl)?ium-\d+(?:\^\d+)?'*(?:-ylidene|-yl)(?!.*i(?:um|de|ne)$)")
+
+
+# P-41 and P-74.1.1: an anion ranks before a ketone or alcohol, never '...-3-ide-2,4-dione'.
+IDE_BEFORE_SUFFIX = re.compile(r'-ide-[\d,a-z]+-(?:di|tri|tetra)?(?:one|thione|imine|ol|amine)$')
 
 
 # A ring with the ending 'ium' whose substituents include a ring of the same name, and the assembly of both.
@@ -135,9 +140,7 @@ def _anionic_groups(mol, ring, elsewhere=None):
             elsewhere.append(atom.GetIdx())
             continue
         groups.append(CharacteristicGroup(kind, centre.GetIdx(), tuple(oxygen), owner[0]))
-    alike = len({group.kind for group in groups}) < 2 and (
-        len(groups) < 2 or groups[0].kind not in _DIRECT.values())
-    return tuple(groups) if alike else None
+    return tuple(groups) if len({group.kind for group in groups}) < 2 else None
 
 
 def onium_ring_name(mol, Chem, name):
@@ -148,8 +151,8 @@ def onium_ring_name(mol, Chem, name):
     """
     from .ring_parents import ring_components
 
-    if name and 'ium' in name and not CATIONIC_REPLACEMENT.search(name) and not _JUNIOR_ION.search(name) and not (
-            _RING_ION_PREFIX.search(name) and not _unbalanced(mol)[1]):       # P-41: the cation is senior
+    if name and 'ium' in name and not CATIONIC_REPLACEMENT.search(name) and not _JUNIOR_ION.search(name) and (
+            not _RING_ION_PREFIX.search(name)):       # P-41: the ion is senior to the neutral parent
         return ''
     sites = onium_sites(mol)
     if (not sites or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
@@ -187,7 +190,8 @@ def hydron_loss_ring_name(mol, Chem, name):
     from .ring_units import RING_IDE
 
     lost = {atom.GetIdx() for atom in mol.GetAtoms() if _lost_hydron(atom)}
-    if (not lost or name and 'ide' in name and not name.endswith('ate') or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
+    if (not lost or name and 'ide' in name and not name.endswith('ate')
+            and not IDE_BEFORE_SUFFIX.search(name) or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
             or any(atom.GetNumRadicalElectrons() or atom.GetIsotope() for atom in mol.GetAtoms())):
         return ''
     ring = next(atoms for atoms, _blocks in ring_components(mol) if lost & atoms)
@@ -216,6 +220,9 @@ def _marked_name(marked, Chem, groups):
     new = ring_parent_name(marked, Chem, None, last_resort=True, onium_groups=groups)
     if groups and new:
         acid, anion = _ANIONIC[groups[0].kind]
+        if len(groups) > 1 and groups[0].kind in _DIRECT.values():      # P-72.2.2.2.2: '-bis(olate)'
+            times = {2: ('di', 'bis'), 3: ('tri', 'tris'), 4: ('tetra', 'tetrakis')}.get(len(groups), ('', ''))
+            acid, anion = f'-{times[0]}{acid[1:]}', f'-{times[1]}({anion[1:]})'
         new = new.removesuffix(acid) + anion if new.endswith(acid) else ''
     return new
 

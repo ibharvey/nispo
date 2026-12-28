@@ -76,7 +76,8 @@ def _locant_key(text):
 
 
 def _set_key(locants):
-    return tuple(sorted(map(_locant_key, locants)))
+    """The locants in the form that the criteria of the retained components have."""
+    return tuple(sorted((1, *_locant_key(text), 0) for text in locants))
 
 
 class _System:
@@ -286,7 +287,7 @@ class _System:
         locants = dict(rows[0])
         name = (','.join(sorted((locants[i] for i in nitrogen), key=_locant_key))
                 + ('-naphthyridine' if len(subset) == 2 else '-phenanthroline'))
-        return Component(_bracketed(name), self._key(subset, rows[0], len(subset)), rows)
+        return Component(_bracketed(name), self._key(subset, rows[0], 2), rows)     # P-25.3.2.4 (h): a bent row
 
     def _dibenzo(self, subset):
         """P-25.2.2.2 and .3: silanthrene, phenoxaphosphinine and others."""
@@ -737,11 +738,8 @@ class _Writer:
                 letters.append((i, j, bound[1]))
             every = [loc for row in numbers for loc in row[3]]
             flat = tuple(sorted(letter for row in letters for letter in row[2]))
-            # Like prefixes rank alike here: their letters set the order of citation. The locants
-            # inside a prefix come first (P-25.3.4.2.3.3).
-            order = {i: (self.identity(i, None), _set_key(
-                dict(rows[i])[a] for j in self.near[i] if self.tree.order[j] == 2 for a in self.paths[i, j]))
-                for i in range(len(self.tree.parts)) if self.tree.order[i] == 1}
+            # Equal prefixes have one rank, so that their letters and not the order of the atoms decide.
+            order = {i: (self.identity(i, None), self.inner_sites(i, rows)) for i in self.siblings(None, rows)}
             # P-25.3.7.2: the component that connects several parents takes the lower letters.
             cited = tuple(row[2] for row in sorted(
                 letters, key=lambda r: (r[0] != self.tree.center, order[r[0]], r[2])))
@@ -761,6 +759,20 @@ class _Writer:
         pairs = sorted(zip(lower, upper))
         return (tuple(sorted(x for row in lower for x in row)), tuple(p[0] for p in pairs),
                 tuple(sorted(x for row in upper for x in row)), tuple(p[1] for p in pairs))
+
+    def siblings(self, target, rows):
+        tree = self.tree
+        if target is None:
+            children = [i for i in range(len(tree.parts)) if tree.order[i] == 1]
+        else:
+            children = [i for i in self.near[target] if tree.order[i] == tree.order[target] + 1]
+        return sorted(children, key=lambda i: self.identity(i, target))
+
+    def inner_sites(self, i, rows):
+        """P-25.3.4.2.3.3: the locants of part i at which the prefixes of the next order are fused to it."""
+        locants = dict(rows[i])
+        return sorted(_locant_key(locants[a]) for j in self.near[i] if self.tree.order[j] == self.tree.order[i] + 1
+                      for a in self.paths[j, i])
 
     def identity(self, i, target):
         """P-25.3.4.2.3: alphabetical order of complete prefixes, then hetero locants."""

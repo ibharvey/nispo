@@ -110,6 +110,17 @@ def _ring_assembly_prefix(mol, root, blocked):
     return outcome.decision.name if outcome.status == 'complete' else ""
 
 
+def _saturated_polycycle(mol, idx):
+    """Whether the ring system has three or more rings, no spiro atom and single bonds only."""
+    from ..polyol_ester_words import _ring_system
+
+    system = _ring_system(mol, idx)
+    bonds = [b for b in mol.GetBonds() if b.IsInRing() and b.GetBeginAtomIdx() in system]
+    rings = [set(ring) for ring in mol.GetRingInfo().AtomRings() if system.issuperset(ring)]
+    return len(bonds) > len(system) + 1 and all(b.GetBondTypeAsDouble() == 1 for b in bonds) and not any(
+        len(a & b) == 1 for k, a in enumerate(rings) for b in rings[:k])
+
+
 def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
     cache = mol_cache_dict(mol, "ring_substituent_prefix_cache")
     cache_key = (
@@ -201,6 +212,9 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
         fused = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0]
         if fused and (not prefix or not _VON_BAEYER_OR_TRIVIAL.search(fused)):
             prefix = fused
+        elif not prefix and _saturated_polycycle(mol, attachment_idx):
+            # P-23.2.5: such a ring system that no other writer knows has its von Baeyer name.
+            prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None, last_resort=True)[0]
     else:
         prefix = _with_stated_hydrogen(mol, attachment_idx, parent_idx, prefix)
     if '-ium-' in prefix:

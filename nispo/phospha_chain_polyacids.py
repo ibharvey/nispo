@@ -57,7 +57,7 @@ def _unit_charges(mol):
 
 
 def _acid_groups(mol, phosphorus):
-    """({carbon: atoms of the group}, whether they are anions) of the senior class, or None."""
+    """({carbon: atoms of the group}, whether they are anions, most centres of a phosphate) of the senior class, or None."""
     from .class_followups import _matches
     from .replacement_chain_suffixes import _acylated_amino_acid
 
@@ -67,9 +67,9 @@ def _acid_groups(mol, phosphorus):
             _acylated_amino_acid(mol, row[0]) for row in rows):
         return None
     sizes = _unit_charges(mol)
-    if sizes is None or acids and sizes or sizes and max(sizes) > len(rows):
+    if sizes is None or acids and sizes:
         return None
-    return {row[0]: frozenset(row) for row in rows}, not acids
+    return {row[0]: frozenset(row) for row in rows}, not acids, max(sizes, default=0)
 
 
 def _host(mol, carbon):
@@ -163,7 +163,7 @@ def phospha_chain_polyacid_name(mol, Chem, name):
     found = _acid_groups(mol, phosphorus)
     if found is None:
         return ''
-    groups, ionic = found
+    groups, ionic, centres = found
     hosts = {carbon: _host(mol, carbon) for carbon in groups}
     if None in hosts.values() or any(mol.GetAtomWithIdx(h).GetAtomicNum() != 6 for h in hosts.values()):
         return ''
@@ -178,6 +178,8 @@ def phospha_chain_polyacid_name(mol, Chem, name):
             len(held[path]) == most and _through_peptide_bond(mol, path) for path in chains) and not _CHAIN_DIACID.search(name)):
         return ''
     ring = _on_one_ring(mol, hosts.values())
+    if centres > max(most, ring):
+        return ''                   # P-72.7 (a): the phosphate is the parent
     if ring and ring >= most:
         return _ring_name(mol, Chem, groups, hosts, ionic)
     if most < 2:
@@ -186,7 +188,12 @@ def phospha_chain_polyacid_name(mol, Chem, name):
     for path, carbons in held.items():
         if len(carbons) != most:
             continue
-        ends = tuple(next((c for c in carbons if hosts[c] == end), None) for end in (path[0], path[-1]))
+        if most == 2 and all(mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in path):
+            # P-65.1.2.1: two groups on a carbon chain are its dioic acid, whatever goes on beyond them.
+            ends = tuple(sorted(carbons, key=lambda c: path.index(hosts[c])))
+            path = path[path.index(hosts[ends[0]]):path.index(hosts[ends[1]]) + 1]
+        else:
+            ends = tuple(next((c for c in carbons if hosts[c] == end), None) for end in (path[0], path[-1]))
         if most == 2 and None not in ends and ends[0] != ends[1]:
             path, inner = (ends[0], *path, ends[1]), {c: groups[c] - {c} for c in carbons}
         else:

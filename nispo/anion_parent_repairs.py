@@ -9,9 +9,11 @@ anions are written as their acids when the anion itself has no such name.
 from __future__ import annotations
 
 import re
-from itertools import islice, permutations
+from itertools import combinations, islice, permutations
 
-_CARBOXYLATE, _SULFONATE, _SULFINATE, _PHOSPHONATE, _PHOSPHINATE, _PHOSPHATE, _SULFATE, _OLATE, _THIOLATE = range(9)
+_CARBOXYLATE, _SULFONATE, _SULFINATE, _PHOSPHONATE, _PHOSPHINATE, _PHOSPHATE, _SULFATE, _DIESTER, _OLATE, _THIOLATE = range(10)
+# The anion of a phosphoric diester; its prefix depends on the side that holds the parent.
+_DIESTER_ANION = '[#6;!$([CX3]=[O,S,N])][OX2;!R][PX4;!R](=[OX1])([OX1-])[OX2;!R][#6;!$([CX3]=[O,S,N])]'
 # (class, anionic centres, atoms of the group from the carbon atom, prefix); P-72.6.1 and P-72.6.2.
 _ANIONS = (
     (_CARBOXYLATE, 1, '[#6][CX3](=[OX1])[OX1-]', 'carboxylato'),
@@ -26,14 +28,19 @@ _ANIONS = (
     (_PHOSPHATE, 2, '[#6][OX2;!R][PX4](=[OX1])([OX1-])[OX1-]', 'phosphonatooxy'),
     (_PHOSPHATE, 1, '[#6][OX2;!R][PX4](=[OX1])([OX1-])[OX2H1]', '[hydroxy(oxido)phosphoryl]oxy'),
     (_SULFATE, 1, '[#6][OX2;!R][SX4](=[OX1])(=[OX1])[OX1-]', 'sulfonatooxy'),
-    (_OLATE, 1, '[#6;!$([#6]=[O,S,N])][OX1-]', 'oxido'),
-    (_THIOLATE, 1, '[#6;!$([#6]=[O,S,N])][SX1-]', 'sulfido'),
+    # A ring atom with a double bond of its ring to nitrogen has the olate; the acyclic group is an imidate.
+    (_OLATE, 1, '[#6;!$([#6]=[O,S]);!$([#6]=[#7;!R])][OX1-]', 'oxido'),
+    (_THIOLATE, 1, '[#6;!$([#6]=[O,S]);!$([#6]=[#7;!R])][SX1-]', 'sulfido'),
+    (_DIESTER, 1, _DIESTER_ANION, ''),
+    # P-65.6.3.5.4: a cyclic ester of phosphoric acid is a heterocycle, and its anion the olate of that ring.
+    (_OLATE, 1, '[PX4;R;$(P=[OX1,SX1])][OX1-]', 'oxido'),
+    (_THIOLATE, 1, '[PX4;R;$(P=[OX1,SX1])][SX1-]', 'sulfido'),
 )
 _ACID = '[#6][CX3](=[OX1])[OX2H1]'
 _PHOSPHONIC = '[#6][PX4](=[OX1])([OX2H1])[OX2H1]'
 _EQUAL_PHOSPHONATES = re.compile(r'((?:bis|tris|tetrakis)\()(phosphonate\))$')
 _SULFONIC = '[#6][SX4](=[OX1])(=[OX1])[OX2H1]'
-_HYDROXY = '[#6;!$([#6]=[O,S,N])][OX2H1]'
+_HYDROXY = '[#6;!$([#6]=[O,S]);!$([#6]=[#7;!R])][OX2H1]'
 _ALPHA_AMINO = '[NX3,NX4+][CX4][CX3](=[OX1])[OX1-]'
 _AMIDINIUM = '[CX4;!R][CX3;!R](=[NX3+;!R])[NX3+0]'
 _ENDING = re.compile(r'(?:ate|olate|oxide)[)\]}]*$')
@@ -82,6 +89,25 @@ def _anions(mol):
     return rows if charged == seen | charged & _paired_charges(mol) else None
 
 
+def _diester_cuts(mol, Chem, rows, seniors):
+    """[(host, root, prefix)] of the phosphoric diester anions as prefixes of the senior anions, or None."""
+    from .branch_rules import collect_subtree
+    from .senior_inorganic_esters import _arm
+
+    ends, cuts = {row.atoms[1] for row in seniors}, []
+    for row in rows:
+        if row.kind != _DIESTER:
+            continue
+        sides = [(host, root) for host, root in (row.atoms[:2], row.atoms[6:4:-1])
+                 if not ends & set(collect_subtree(mol, root, host))]
+        if len(sides) != 1:
+            return None
+        cuts.append((*sides[0], _arm(mol, Chem, *sides[0][::-1])))
+    within = [set(collect_subtree(mol, root, host)) for host, root, _text in cuts]
+    cuts = [cut for cut in cuts if not any(cut[0] in branch for branch in within)]
+    return cuts if all(text for *_bond, text in cuts) else None
+
+
 def _seniors(mol, rows):
     """P-72.7 (a) and (e): the anionic groups of the parent class, or [] when that needs the parents themselves."""
     from .class_followups import _matches
@@ -97,6 +123,11 @@ def _seniors(mol, rows):
         return acids                        # P-103.1: an amino acid keeps its parent beside a phosphate group
     if max(centres for centres, _kind in kinds) == 2:
         double = [key for key in kinds if key[0] == 2]
+        if len(acids) > 1:
+            from .senior_of_equal_acids import groups_on_one_parent
+            most = max(groups_on_one_parent(mol, [row.atoms[:2] for row in acids]), key=len)
+            if len(most) > 1:               # two centres on one parent, and (e) the senior suffix
+                return [row for row in acids if row.atoms[:2] in most]
         most = max(len(group) for key, group in kinds.items() if key[0] == 1) if len(kinds) > len(double) else 0
         return kinds[min(double, key=lambda key: key[1])] if most < 2 else []
     return kinds[min(kinds, key=lambda key: key[1])]
@@ -252,15 +283,21 @@ def _labelled(source, related, Chem, ignored):
     found = {place[i]: label for i, label in _configuration(related, Chem).items() if place.get(i) in wanted}
     if found.keys() != wanted.keys():
         return None
-    copy = Chem.RWMol(related)
-    for i, label in wanted.items():
-        if found[i] != label:
-            if {found[i], label} != {'R', 'S'}:
-                return None
+    if any({found[i], label} not in ({'R', 'S'}, {'r', 's'}) for i, label in wanted.items() if found[i] != label):
+        return None
+    # The centres of a ring rank each other: turning one can change the label of the next.
+    wrong = [i for i, label in wanted.items() if found[i] != label]
+    others = [i for i in wanted if i not in wrong]
+    pool = (wrong + others)[:max(8, len(wrong))]
+    for turned in [wrong, *(row for size in range(1, len(pool) + 1) for row in combinations(pool, size))][:257]:
+        copy = Chem.RWMol(related)
+        for i in turned:
             copy.GetAtomWithIdx(i).InvertChirality()
-    copy = copy.GetMol()
-    Chem.AssignStereochemistry(copy, cleanIt=True, force=True)
-    return copy if _same_labels(source, copy, Chem, ignored) else None
+        copy = copy.GetMol()
+        Chem.AssignStereochemistry(copy, cleanIt=True, force=True)
+        if _same_labels(source, copy, Chem, ignored):
+            return copy
+    return None
 
 
 _ON_RING = 'ring'
@@ -369,19 +406,39 @@ def exchanged_name(mol, Chem, cuts):
     return _related(mol, Chem, cuts, [], [], False)
 
 
+def _carboxylato_arm(mol, Chem, root, host):
+    """P-72.6.1: the arm written with -COOH for its carboxylate groups and then with carboxylato, or ''."""
+    from .branch_rules import collect_subtree
+    from .class_followups import _matches
+    from .senior_class_repairs import _same_labels
+    from .senior_inorganic_esters import _arm
+
+    branch = set(collect_subtree(mol, root, host))
+    groups = [row for row in _matches(mol, '[#6][CX3](=[OX1])[OX1-]') if row[1] in branch]
+    if not groups or any(row[1] in branch for row in _matches(mol, _ACID)):
+        return ''
+    copy = Chem.RWMol(mol)
+    for atom in copy.GetAtoms():
+        atom.SetIntProp('_source', atom.GetIdx())
+    source = Chem.Mol(copy)
+    for *_group, oxygen in groups:
+        copy.GetAtomWithIdx(oxygen).SetFormalCharge(0)
+        copy.GetAtomWithIdx(oxygen).SetNoImplicit(False)
+    acid = copy.GetMol()
+    if Chem.SanitizeMol(acid, catchErrors=True) or not _same_labels(source, acid, Chem, set()):
+        return ''
+    text, count = _CARBOXY.subn('carboxylato', _arm(acid, Chem, root, host))
+    return text if count and 'hydroxy-1-oxo' not in text else ''
+
+
 def _settled(name):
     return bool(name) and _ENDING.search(name) is not None and not _DOUBTFUL.search(name)
 
 
 def anion_parent_name(mol, Chem, name):
     """P-74.0 and P-72.6: the name on the senior anion when ``name`` lacks it or misspells its groups, or ''."""
-    from .branch_rules import collect_subtree
     from .class_followups import _matches
-    from .modified_acid_names import _enclosed_end
-    from .phane_ring_ions import cationic_phane_arm
-    from .prefix_presentation import normalize_enclosing_marks
-    from .ring_onium_names import needs_onium_prefix, onium_ring_prefix
-    from .senior_inorganic_esters import _arm
+    from .phospha_chain_parents import phospha_chain_name
 
     if not any(a.GetFormalCharge() < 0 for a in mol.GetAtoms()):
         return ''
@@ -396,19 +453,44 @@ def anion_parent_name(mol, Chem, name):
         return ''
     rows = _anions(mol)
     seniors = _seniors(mol, rows) if rows else []
-    found = _cation_cuts(mol, Chem, seniors) if seniors else None
+    if any(row.kind == _DIESTER for row in rows or ()) and phospha_chain_name(mol, Chem, name):
+        return ''           # P-51.4.1.1: the chain through the ester groups has four or more heterounits
+    kept = _settled(name) and not chain and not junior and not re.search('phosphonato(?!oxy)', name)
+    text = _name_on(mol, Chem, name, rows, seniors, kept) if seniors else ''
+    if not text and not _settled(name) and len(seniors) > 1 and all(row.kind == _CARBOXYLATE for row in seniors):
+        from .senior_of_equal_acids import senior_carboxylate_name
+        text = senior_carboxylate_name(mol, Chem, seniors, lambda group: _name_on(mol, Chem, name, rows, group, False))
+    return text if text != name else ''
+
+
+def _name_on(mol, Chem, name, rows, seniors, kept):
+    """The name on the anionic groups ``seniors`` of ``rows``, or ''; ``kept`` spares a name that is not a phane."""
+    from .branch_rules import collect_subtree
+    from .class_followups import _matches
+    from .modified_acid_names import _enclosed_end
+    from .phane_ring_ions import cationic_phane_arm
+    from .prefix_presentation import normalize_enclosing_marks
+    from .ring_onium_names import needs_onium_prefix, onium_ring_prefix
+    from .senior_inorganic_esters import _arm
+
+    found = _cation_cuts(mol, Chem, seniors)
     if found is None:
         return ''
     cations, chains = found
     phane = cationic_phane_arm(mol, Chem, seniors[0].atoms[1])
-    if phane is None and _settled(name) and not chain and not junior and not re.search('phosphonato(?!oxy)', name):
+    if phane is None and kept:
         return ''
     if phane and phane[0] not in {i for row in seniors for i in row.atoms[1:]} and not chains:
         within = set(collect_subtree(mol, phane[1], phane[0]))      # P-52.2.5.3: one phane with its centres
         cations = [phane[:2]] + [cut for cut in cations if cut[0] not in within and phane[1] not in collect_subtree(
             mol, cut[1], cut[0])]
-    cuts = []
+    cuts = _diester_cuts(mol, Chem, rows, seniors)
+    if cuts is None or seniors[0].kind == _DIESTER:
+        return ''
+    inner = {i for host, root, _text in cuts for i in collect_subtree(mol, root, host)}
     for host, root in cations:
+        if host in inner:
+            continue
         if phane and (host, root) == phane[:2]:
             cuts.append((host, root, phane[2]))
             continue
@@ -420,13 +502,17 @@ def anion_parent_name(mol, Chem, name):
             text = ring_branch_prefix(mol, Chem, root, host, None, last_resort=True)[0] or text     # P-31.1.4.3.4
         if needs_onium_prefix(text):
             text = onium_ring_prefix(mol, Chem, root, host)[0] or text
+        if _DOUBTFUL.search(text):
+            text = _carboxylato_arm(mol, Chem, root, host) or text
         if not text or _DOUBTFUL.search(text):
             from .ionic_acyl_arms import ionic_acyl_arm, ionic_arm
             text = ionic_acyl_arm(mol, Chem, root, host) or text or ionic_arm(mol, Chem, root, host)
         cuts.append((host, root, text))
     if not all(text for *_bond, text in cuts) or any(_DOUBTFUL.search(text) for *_bond, text in cuts):
         return ''
-    others = [(row.atoms[0], row.atoms[1], row.word) for row in rows if row not in seniors]
+    within = {i for host, root, _text in cuts for i in collect_subtree(mol, root, host)}
+    others = [(row.atoms[0], row.atoms[1], row.word) for row in rows
+              if row not in seniors and row.kind != _DIESTER and row.atoms[1] not in within]
     acids = [(atoms[0], atoms[1], 'carboxy') for atoms in _matches(mol, _ACID)]
     acids += [(atoms[0], atoms[1], 'sulfo') for atoms in _matches(mol, _SULFONIC)]
     if seniors[0].kind in {_OLATE, _THIOLATE}:
@@ -449,7 +535,8 @@ def anion_parent_name(mol, Chem, name):
                 ways += ((cuts + others + acids, _ON_RING),)
             ways += ((cuts + others + acids, True),) * (seniors[0].kind == _OLATE)
     else:
-        ways = ((cuts, False), (cuts + others + acids, True))
+        # The acid of a carboxylate on a ring cation would be a prefix of the cation.
+        ways = ((cuts, False), (cuts + others + acids, True), (cuts + others + acids, False))
     for group, neutral in ways:
         if not neutral and not group and not chains:
             continue

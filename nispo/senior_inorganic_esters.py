@@ -31,7 +31,7 @@ def senior_ester_name(mol, Chem, name):
     from .class_followups import _matches
     from .modified_acid_names import _nitro_only
 
-    if not name.endswith('sulfate') and (anion := _sulfate_anion(mol, Chem)):
+    if not name.endswith(('sulfate', 'hydroxylamine-O-sulfonate')) and (anion := _sulfate_anion(mol, Chem)):
         return anion
     if ' ' in name or mol.GetNumHeavyAtoms() > 90 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1:
         return ''
@@ -57,13 +57,72 @@ def _sulfate_anion(mol, Chem):
 
     nitro = {i for row in _matches(mol, '[N+](=[OX1])[O-]') for i in row}      # also of a nitrate
     charged = [a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge() and a.GetIdx() not in nitro]
-    if (len(charged) != 1 or mol.GetNumHeavyAtoms() > 160 or mol.GetStereoGroups()
+    if (not charged or mol.GetNumHeavyAtoms() > 160 or mol.GetStereoGroups()
             or len(Chem.GetMolFrags(mol)) != 1
             or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())):
         return ''
-    row = next((row for row in _matches(mol, _SULFATE_ANION) if charged[0] in row), None)
-    organyl = _arm(mol, Chem, row[0], row[1]) if row else ''
+    rows = [row for row in _matches(mol, _SULFATE_ANION) if row[-1] in charged]
+    if len(rows) != len(charged):
+        return ''
+    if len(rows) > 1:
+        return _several_sulfate_anions(mol, Chem, rows)
+    row = rows[0]
+    if text := _hydroxylamine_sulfonic(mol, Chem, row, 'ate'):
+        return preferred_prefix_presentation(text)
+    organyl = _arm(mol, Chem, row[0], row[1])
     return f'{preferred_prefix_presentation(organyl)} sulfate' if organyl else ''
+
+
+_HYDROGEN_SULFATE = re.compile(r' (?P<open>(?:bis|tris|tetrakis|pentakis|hexakis)\()?hydrogen sulfate(?(open)\))$')
+
+
+def _several_sulfate_anions(mol, Chem, rows):
+    """P-65.6.3.3.4.1 and P-16.3.6: '... bis(sulfate)', on the parent of the acid '... bis(hydrogen sulfate)', or ''."""
+    from .class_followups import _name
+    from .formatting import prefix_alphabetization_key
+    from .prefix_presentation import normalize_enclosing_marks, preferred_prefix_presentation
+    from .senior_class_repairs import _same_labels
+
+    acid = Chem.RWMol(mol)
+    for atom in acid.GetAtoms():
+        atom.SetIntProp('_source', atom.GetIdx())
+    source = Chem.Mol(acid)
+    for row in rows:
+        acid.GetAtomWithIdx(row[-1]).SetFormalCharge(0)
+        acid.GetAtomWithIdx(row[-1]).SetNoImplicit(False)
+    related = acid.GetMol()
+    if Chem.SanitizeMol(related, catchErrors=True) or not _same_labels(source, related, Chem, set()):
+        return ''
+    text = _name(Chem.RWMol(related), Chem)
+    if _HYDROGEN_SULFATE.search(text):
+        return _HYDROGEN_SULFATE.sub(lambda m: f" {m['open']}sulfate)" if m['open'] else ' sulfate', text).replace(
+            'sulfooxy', 'sulfonatooxy')
+    # P-14.5: of esters that differ only in their organyl groups the first in alphanumerical order.
+    arms = [_arm(mol, Chem, *row[:2]) for row in rows[:4] if mol.GetAtomWithIdx(row[0]).GetAtomicNum() == 6]
+    if len(arms) != len(rows) or not all(arms):
+        return ''
+    organyl = min((normalize_enclosing_marks(arm) for arm in arms), key=prefix_alphabetization_key)
+    return f'{preferred_prefix_presentation(organyl)} sulfate'
+
+
+def _hydroxylamine_sulfonic(mol, Chem, row, ending):
+    """P-68.3.1.1.1.4: >N-O-SO2-OH is hydroxylamine-O-sulfonic acid, not an ester of sulfuric acid, or ''."""
+    from .formatting import format_prefixes
+
+    nitrogen = mol.GetAtomWithIdx(row[0])
+    if nitrogen.GetAtomicNum() != 7 or nitrogen.IsInRing() or nitrogen.GetFormalCharge():
+        return ''
+    if any(bond.GetBondTypeAsDouble() == 2 for bond in nitrogen.GetBonds()):
+        text = _arm(mol, Chem, row[0], row[1])
+        arms = [text.removesuffix('amino')] if text.endswith('amino') and 'ylidene' in text else ['']
+    else:
+        arms = [_arm(mol, Chem, n.GetIdx(), row[0]) for n in nitrogen.GetNeighbors() if n.GetIdx() != row[1]]
+    if not all(arms):
+        return ''
+    arms = [text[1:-1] if text[0] == '(' and text[1:-1].isalpha() else text for text in arms]
+    if len(arms) == 1 and arms[0][0] in '([{':
+        return f'N-{arms[0]}hydroxylamine-O-sulfon{ending}'
+    return f"{format_prefixes([('N', text) for text in arms], hierarchical_enclosures=True)}hydroxylamine-O-sulfon{ending}"
 
 
 # P-31.2.3.1: partly saturated azoles are hydro derivatives; these stems are not used.
@@ -101,10 +160,11 @@ def _arm_by_parts(mol, Chem, root, link, atoms):
 
     A group on a ring atom is always a prefix of that ring, so it can be named by
     itself: a halogen holds its place while the rest of the arm is named."""
+    from .anion_parent_repairs import _labelled
     from .branch_rules import collect_subtree
     from .class_followups import _free_markers, marker_left
     from .component_mapping import _general_branch_stereo_is_cited
-    from .senior_class_repairs import _same_labels, _swap
+    from .senior_class_repairs import _swap
     from .stereochemistry import relative_monocycle_configuration
 
     if not any(mol.GetAtomWithIdx(i).GetChiralTag() for i in atoms):
@@ -138,7 +198,8 @@ def _arm_by_parts(mol, Chem, root, link, atoms):
         for i in sorted(branch - {end}, reverse=True):
             copy.RemoveAtom(i)
         rest = copy.GetMol()
-        if Chem.SanitizeMol(rest, catchErrors=True) or not _same_labels(source, rest, Chem, {end}):
+        rest = None if Chem.SanitizeMol(rest, catchErrors=True) else _labelled(source, rest, Chem, {end})
+        if rest is None:
             continue
         index = {a.GetIntProp('_source'): a.GetIdx() for a in rest.GetAtoms()}
         name = _arm(rest, Chem, index[root], index[link])
@@ -210,6 +271,8 @@ def _sulfonate(mol, Chem, row):
 
 
 def _sulfate(mol, Chem, row):
+    if text := _hydroxylamine_sulfonic(mol, Chem, row, 'ic acid'):
+        return text
     organyl = _arm(mol, Chem, row[0], row[1])
     return f'{organyl} hydrogen sulfate' if organyl else ''
 

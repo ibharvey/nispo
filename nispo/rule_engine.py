@@ -742,7 +742,9 @@ class NamingEngine:
                         mapped = mapped_principal_decision(recovery_graph, self._Chem)
                         if mapped is not None and mapped.name.endswith('formic acid'):
                             # P-65.1.2.2.2: the ring on the carboxy group is the parent.
-                            mapped = ring_parent_decision(recovery_graph, self._Chem, None) or mapped
+                            from .senior_of_equal_acids import ring_acid_suffix
+                            mapped = ring_parent_decision(recovery_graph, self._Chem, None) or (
+                                replace(mapped, name=ring_acid_suffix(mapped.name) or mapped.name, atom_locants=()))
                         if mapped is not None and mapped.principal_centers == {sites[0].center}:
                             return _commit_general_method(mapped, 'mapped-principal',
                                 telemetry=telemetry, result_state=result_state)
@@ -1190,7 +1192,11 @@ class NamingEngine:
                 'Both ionic centres are suffixes of the longest chain.')
             return repaired
         from .anion_parent_repairs import anion_parent_name
-        repaired = anion_parent_name(mol, self._Chem, name)
+        from .imidate_anions import imidate_anion_name
+        from .ring_onium_names import IDE_BEFORE_SUFFIX, hydron_loss_ring_name
+        repaired = (IDE_BEFORE_SUFFIX.search(name) and hydron_loss_ring_name(mol, self._Chem, name)
+                    or imidate_anion_name(mol, self._Chem, name)
+                    or anion_parent_name(mol, self._Chem, name))
         if repaired:
             _record_general_construction(
                 result_state, 'general:senior-anion', 'zwitterion', 'P-72.6/P-72.7/P-74.1.3',
@@ -1260,8 +1266,12 @@ class NamingEngine:
         from .ring_system_agreement import agreed_ring_name
         from .replacement_chain_amides import replacement_amide_name
         from .replacement_chain_functions import functional_chain_name
+        from .phane_ring_ions import linear_phane_aminium
+        from .senior_of_equal_acids import senior_acid_name
         from .small_carbon_classes import small_carbon_name
         repaired = (small_carbon_name(mol, self._Chem, name)
+                    or senior_acid_name(mol, self._Chem, name)
+                    or linear_phane_aminium(mol, self._Chem, name)
                     or central_diester_name(mol, self._Chem, name)
                     or polycarbonate_name(mol, self._Chem, name)
                     or senior_ester_name(mol, self._Chem, name)

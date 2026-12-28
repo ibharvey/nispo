@@ -14248,11 +14248,34 @@ def _generic_acyl_functional_parent_path_name(
         stereo = _generic_path_stereo_prefix(mol, Chem, path, start=2, allowed_atoms=acyl_atoms)
     else:
         stereo = _generic_acyl_ester_stereo_prefix(mol, Chem, path)
+        if stereo is None and suffix == "acid" and _amides_cite_their_stereo(mol, Chem, path, carbonyl_idx, prefixes):
+            stereo = _generic_path_stereo_prefix(mol, Chem, path, start=2, allowed_atoms=path)
     if stereo is None:
         return ""
     if stereo:
         core = f"({stereo})-{core}"
     return core
+
+
+def _amides_cite_their_stereo(mol, Chem, path, carbonyl_idx, prefixes):
+    """Whether the configured branches of the chain are all acylamino arms on its other end that state their descriptors.
+
+    P-44.3.2 and P-91.3: such an arm does not turn the acyl carbon atom of the chain into 'carbamoyl'.
+    """
+    from .branch_rules import collect_subtree
+    from .component_mapping import _general_branch_stereo_is_cited
+
+    chain, texts = {carbonyl_idx, *path}, iter(prefixes)
+    for idx in path:
+        for nbr in mol.GetAtomWithIdx(idx).GetNeighbors():
+            if nbr.GetIdx() in chain or nbr.GetAtomicNum() == 1:
+                continue
+            branch, text = frozenset(collect_subtree(mol, nbr.GetIdx(), idx)), next(texts)[1]
+            acylamino = idx == path[-1] and nbr.GetAtomicNum() == 7
+            if not _general_branch_stereo_is_cited(mol, Chem, branch, text) or not acylamino and any(
+                    mol.GetAtomWithIdx(i).GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED for i in branch):
+                return False
+    return True
 
 
 def _generic_acyl_functional_parent_text(mol, Chem, root: str, path: Sequence[int], suffix: str) -> str:

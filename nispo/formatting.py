@@ -933,11 +933,15 @@ _SUBSTITUTED_HYDRIDE = re.compile(
     r"|di(?:sil|germ|stann|phosph|ars)anyl)(?:idene)?$")
 
 
+# P-16.5.1.1 and P-72.6.1: carboxylatomethyl and phosphonatomethyl are compound prefixes.
+_SUBSTITUTED_BY_ANION = re.compile(r'(?:carboxyl|(?:sulf|phosph|ars)on|sulfin)ato(?!oxy$)[a-z]')
+
+
 @lru_cache(maxsize=32768)
 def _prefix_needs_parentheses(name: str) -> bool:
     if name.endswith(('hydrazonamido', 'carbamoylamino', 'oxyimino', 'ylimino')):
         return True
-    if (name.startswith('carboxylato') and name != 'carboxylato'
+    if (_SUBSTITUTED_BY_ANION.match(name)
             or name.startswith('anilino') and name != 'anilino'):
         return True
     # P-65.2.2 cites the complete thiocyanato substituent as a unit.

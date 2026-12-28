@@ -1,4 +1,4 @@
-"""Diazonium groups beside other cationic centres (P-73.2.2.3, P-73.6, P-73.7)."""
+"""Diazonium groups as the suffix, alone and beside other cationic centres (P-41, P-73.2.2.3, P-73.6, P-73.7)."""
 from __future__ import annotations
 
 import re
@@ -50,6 +50,7 @@ def _suffix_name(mol, Chem, groups, cuts, ring):
 def diazonium_parent_name(mol, Chem, name):
     """P-73.7: the name on the senior cationic parent when ``name`` cites a diazonium group as a prefix, or ''.
 
+    P-41: a cation is senior to every neutral class, so that a diazonium group alone is always the suffix.
     (a) The parent with the most cationic centres comes first, (c) nitrogen before phosphorus and the
     chalcogens, (d) the suffix 'aminium' of the seniority order of classes before 'diazonium'.
     """
@@ -65,7 +66,7 @@ def diazonium_parent_name(mol, Chem, name):
     groups = _matches(mol, _GROUP)
     centres = {centre for _host, centre, _end in groups}
     others = [a for a in mol.GetAtoms() if a.GetFormalCharge() > 0 and a.GetIdx() not in centres | _nitro_charges(mol)]
-    if not groups or not others:
+    if not groups:
         return ''
     ring = next((atoms for atoms, _blocks in ring_components(mol) if groups[0][0] in atoms), {groups[0][0]})
     together = [group for group in groups if group[0] in ring]
