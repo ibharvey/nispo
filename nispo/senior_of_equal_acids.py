@@ -12,6 +12,16 @@ _MOST_GROUPS = 6
 _ACID_END = re.compile(r'(?:oic acid|(?<=acet)ic acid|(?<=carboxyl)ic acid)$')
 
 
+def ring_acid_suffix(name):
+    """P-65.1.2.2.2: '...cyclo[...]alkane-65-carboxylic acid' for the acid that ``name`` calls '(...-65-yl)formic acid', or ''."""
+    from .modified_acid_names import _enclosed_end
+
+    found = re.search(r"(?P<stem>(?:cyclo\[[^\]]*\][a-z]+an|-(?:di|tri|tetra)?(?:en|yn)))(?P<place>-\d+)-yl[)\]}]-?form(?P<word>ic acid|ate)$", name)
+    if not found or name[0] not in '([{' or _enclosed_end(name, 0) != name.rindex('yl') + 3:
+        return ''
+    return f"{name[1:found.end('stem')]}e{found['place']}-carboxyl{found['word']}"
+
+
 def groups_on_one_parent(mol, acids):
     """The ``acids`` [(atom that bears the group, acyl atom)] that lie on one ring system or one carbon chain."""
     from .polyol_ester_words import _chain_groups, _ring_system
@@ -53,20 +63,29 @@ def senior_carboxylate_name(mol, Chem, rows, name_on):
 
 
 def senior_acid_name(mol, Chem, name):
-    """The neutral compound on its senior carboxylic acid when ``name`` cites every acid group as a prefix, or ''."""
+    """The neutral compound on its senior carboxylic acid when ``name`` stands on a hydride or a junior chain, or ''."""
     from .acid_class_seniority import _nitro_charges
     from .anion_parent_repairs import exchanged_name
     from .class_followups import _matches
     from .prefix_presentation import normalize_enclosing_marks
     from .principal_class_gate import HYDRIDE, name_suffix_class
 
-    if name.count('carboxy') < 2 or name_suffix_class(name) != (HYDRIDE, 0) or mol.GetStereoGroups() or any(
+    on_chain = name.endswith(('oic acid', 'acetic acid')) and 'carboxy' in name
+    if not on_chain and (name.count('carboxy') < 2 or name_suffix_class(name) != (HYDRIDE, 0)):
+        return ''
+    if mol.GetStereoGroups() or any(
             a.GetNumRadicalElectrons() or a.GetIsotope() or a.GetFormalCharge() and a.GetIdx() not in _nitro_charges(mol)
             for a in mol.GetAtoms()):
         return ''
     acids = [row[:2] for row in _matches(mol, '[#6][CX3](=[OX1])[OX2H1]')]
+    if on_chain:
+        # P-44.1.2.2: with as many acid groups the ring is senior. An amino acid keeps its name (P-103.1).
+        if _matches(mol, '[NX3][CX4;!R][CX3](=[OX1])[OX2H1]') or len(acids) != 2 or sum(
+                mol.GetAtomWithIdx(row[0]).IsInRing() for row in acids) != 1:
+            return ''
 
     def name_on(group):
         text = exchanged_name(mol, Chem, [(*row, 'carboxy') for row in acids if row not in group])
+        text = ring_acid_suffix(text) or text
         return text if text.endswith(('oic acid', 'carboxylic acid', 'acetic acid')) else ''
     return normalize_enclosing_marks(senior_group_name(mol, acids, name_on))

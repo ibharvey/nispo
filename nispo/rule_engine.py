@@ -743,7 +743,9 @@ class NamingEngine:
                         mapped = mapped_principal_decision(recovery_graph, self._Chem)
                         if mapped is not None and mapped.name.endswith('formic acid'):
                             # P-65.1.2.2.2: the ring on the carboxy group is the parent.
-                            mapped = ring_parent_decision(recovery_graph, self._Chem, None) or mapped
+                            from .senior_of_equal_acids import ring_acid_suffix
+                            mapped = ring_parent_decision(recovery_graph, self._Chem, None) or (
+                                replace(mapped, name=ring_acid_suffix(mapped.name) or mapped.name, atom_locants=()))
                         if mapped is not None and mapped.principal_centers == {sites[0].center}:
                             return _commit_general_method(mapped, 'mapped-principal',
                                 telemetry=telemetry, result_state=result_state)
