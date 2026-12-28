@@ -162,3 +162,10 @@ def test_sulfonamide_cites_nitrogen_and_ring_prefixes_in_one_order(naming, asser
     assert all(name.endswith("benzene-1-sulfonamide") for name in names), names
     assert not any(name.startswith("N-") for name in names), names
     assert_graphs(structures, names, raw_only=True)
+
+
+def test_isotope_labels_stay_with_their_group(naming, assert_graphs):
+    """P-82.2: a label such as (2H5) belongs to the name after it and is not sorted as a prefix."""
+    structures = ("[2H]c1c([2H])c([2H])c(-c2cnn(CCOC)c2)c([2H])c1[2H]", "[2H]C([2H])([2H])c1ccc(Oc2ccccc2C)cc1Cl",
+                  "COc1cc(C([2H])([2H])C([2H])([2H])[2H])ccc1O", "Oc1c([13CH3])cccc1Cl")
+    assert_graphs(structures, naming.names(structures))

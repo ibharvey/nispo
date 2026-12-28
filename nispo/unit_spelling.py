@@ -24,6 +24,7 @@ from .modified_acid_names import _CLOSING, _LOCANTS, _MULTIPLIERS, _PLAIN_PREFIX
 from .prefix_presentation import normalize_enclosing_marks
 
 _WORTH = re.compile(r"oxycarbonyl|anylcarbonyl|\)carbonyl|yloxy|l[)\]}]oxy|carbamo|sulfamoyl|\(1[RSrsEZ]\)-")
+_WORD = re.compile(r"[a-z]{3}")  # Marks round (2H5) or (13C) enclose an isotope label, not a prefix (P-82.2).
 _LINKED_CARBONYL = re.compile(r"(?P<unit>.+(?:oxy|sulfanyl|selanyl|tellanyl))carbonyl")
 _SIMPLE_LINK = re.compile(r"(?:\(\d*[A-Z][a-z]?\d*\))?(?:(?:tert-but|meth|eth|prop|but|phen)oxy|hydroxy|carboxy|"
                           r"hydroperoxy|(?:di|tri)?(?:sulf|sel|tell)anyl)")
@@ -57,7 +58,7 @@ def _first_low(unit):
     if not _LOCANTS.match(unit) or not _SYMMETRIC.search(unit):
         return unit
     rows, parent = split_prefixes(unit) or ((), "")
-    if len(rows) < 2 or not _SYMMETRIC.fullmatch(parent):
+    if len(rows) < 2 or not _SYMMETRIC.fullmatch(parent) or not all(_WORD.search(text) for _locant, text in rows):
         return unit
     turned = [(str(8 - int(locant)) if locant.isdigit() else locant, text) for locant, text in rows]
     if sorted(locant for locant, _text in rows) != sorted(locant for locant, _text in turned):
@@ -153,6 +154,8 @@ def _ordered(unit):
         if unit[first:first + 1] in _CLOSING:
             end = _enclosed_end(unit, first)
             text = unit[first + 1:end - 1]
+            if not _WORD.search(text):
+                break
         else:
             text = next((p for p in _PLAIN_PREFIX if unit.startswith(p, first)), "")
             end = first + len(text)
