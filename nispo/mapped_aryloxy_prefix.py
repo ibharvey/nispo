@@ -31,6 +31,9 @@ def mapped_aryloxy_prefix(mol, Chem, root, host, atoms):
             mol.GetAtomWithIdx(i).GetAtomicNum() == 6
             and mol.GetAtomWithIdx(i).GetIsAromatic() for i in child_system)):
         return None
+    from .ring_parents import linear_phane_prefix
+    if linear_phane_prefix(mol, Chem, child, root)[0]:
+        return None                 # P-52.2.5.3: the ring is an end of a phane
     atoms = frozenset(atoms)
     if (root not in atoms or host in atoms or any(
             mol.GetAtomWithIdx(i).GetIsotope() or mol.GetAtomWithIdx(i).GetFormalCharge()
