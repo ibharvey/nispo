@@ -155,3 +155,13 @@ def test_symmetrical_inositols_state_their_pseudoasymmetric_centres(naming):
     """P-91.2.1.2 and P-93.5.2.3: r and s for the centres on the mirror plane."""
     name, = naming.names(("[NH3+][C@@H]1[C@@H](O)[C@H](O)[C@@H](OP(=O)([O-])[O-])[C@H](O)[C@H]1O",))
     assert name.endswith("cyclohexyl phosphate") and len(re.findall(r"\d[rs]\b", name)) == 2, name
+
+
+@pytest.mark.full_only
+def test_acylamino_end_belongs_to_the_acid_chain(assert_graphs, naming):
+    """P-44.3.2: a configured arm on nitrogen does not shorten the chain to one with a carbamoyl prefix."""
+    structures = ("[NH3+][C@@H](CCC(=O)N[C@@H](C)C(=O)NCC(=O)[O-])C(=O)[O-]", "N[C@@H](CCC(=O)N[C@@H](C)C(=O)NCC(=O)O)C(=O)O",
+                  "N[C@@H](CCC(=O)N[C@@H](CS[Se]C)C(=O)NCC(=O)O)C(=O)O")
+    names = naming.names(structures)
+    assert_graphs(structures, names)
+    assert all(re.search(r"oxopentano(?:ate|ic acid)$", name) for name in names), names

@@ -67,10 +67,11 @@ def senior_acid_name(mol, Chem, name):
     from .acid_class_seniority import _nitro_charges
     from .anion_parent_repairs import exchanged_name
     from .class_followups import _matches
+    from .modified_acid_names import split_prefixes
     from .prefix_presentation import normalize_enclosing_marks
     from .principal_class_gate import HYDRIDE, name_suffix_class
 
-    on_chain = name.endswith(('oic acid', 'acetic acid')) and 'carboxy' in name
+    on_chain = name.endswith(('oic acid', 'acetic acid')) and not name.endswith('benzoic acid') and 'carboxy' in name
     if not on_chain and (name.count('carboxy') < 2 or name_suffix_class(name) != (HYDRIDE, 0)):
         return ''
     if mol.GetStereoGroups() or any(
@@ -87,5 +88,8 @@ def senior_acid_name(mol, Chem, name):
     def name_on(group):
         text = exchanged_name(mol, Chem, [(*row, 'carboxy') for row in acids if row not in group])
         text = ring_acid_suffix(text) or text
+        rows, parent = split_prefixes(re.sub(r'^\([^()]*\)-', '', text)) or ((), '')
+        if parent.endswith('anoic acid') and any(prefix.rstrip(')]}').endswith('carbamoyl') for _place, prefix in rows):
+            return ''               # a chain cut short at its acylamino end (P-44.3.2)
         return text if text.endswith(('oic acid', 'carboxylic acid', 'acetic acid')) else ''
     return normalize_enclosing_marks(senior_group_name(mol, acids, name_on))
