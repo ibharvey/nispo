@@ -201,6 +201,9 @@ def _ring_substituent_prefix(mol, attachment_idx: int, parent_idx: int) -> str:
         fused = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None)[0]
         if fused and not _VON_BAEYER_OR_TRIVIAL.search(fused):
             prefix = fused
+        elif not prefix and not mol.GetAtomWithIdx(attachment_idx).GetIsAromatic():
+            # P-23.2.5: a saturated polycycle that no other writer knows has its von Baeyer name.
+            prefix = ring_branch_prefix(mol, Chem, attachment_idx, parent_idx, None, last_resort=True)[0]
     else:
         prefix = _with_stated_hydrogen(mol, attachment_idx, parent_idx, prefix)
     if '-ium-' in prefix:
