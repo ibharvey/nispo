@@ -16,7 +16,7 @@ import re
 from .functional_inventory import CharacteristicGroup
 from .large_ring_bonds import with_phane_bonds
 from .prefix_only_groups import azide_atom, hydrazine_unit_atoms, nitro_charge, prefix_only_atoms
-from .ring_frames import Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site, ylidene_ammonium
+from .ring_frames import CATIONIC_SUFFIX, Frame, Skeleton, branch_prefix, locant_key, ranked_name, suffix_site, ylidene_ammonium
 from .shape_stereochemistry import has_shape
 from .ring_units import HETERO, RING_IDE, RING_ION, RING_ONIUM, _monocycle, as_component, core_graph, nonstandard, ortho_fused, ring_unit, unnumbered_fused_unit, von_baeyer_unit
 from .spiro_frames import _TIMES, _fixed, prime, spiro_frames
@@ -410,7 +410,8 @@ PREFIX_ION = '_prefix_ion'                         # atoms whose charge a prefix
 def _supported(mol):
     for atom in mol.GetAtoms():
         if (atom.GetFormalCharge() and not any(map(atom.HasProp, _RING_CHARGES))
-                and not atom.HasProp(PREFIX_ION) and not nitro_charge(atom) and not azide_atom(atom)
+                and not atom.HasProp(PREFIX_ION) and not atom.HasProp(CATIONIC_SUFFIX)
+                and not nitro_charge(atom) and not azide_atom(atom)
                 or atom.GetNumRadicalElectrons() or atom.GetAtomicNum() in {0, 1}):
             return False
     return mol.GetNumAtoms() <= _MAX_PHANE_ATOMS
