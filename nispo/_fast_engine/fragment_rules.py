@@ -144,18 +144,9 @@ COMPLEX_MULTIPLIERS = {
 }
 
 SMALL_RETAINED_TEMPLATES = (
-    ("azapyrone", "O=c1nccco1"),
-    ("azepinone", "O=c1cccccn1"),
     ("azasydnone", "O=c1n[nH+][n-]o1"),
     ("benzoylium", "O=[C+]c1ccccc1"),
-    ("diazirinone", "O=c1nn1"),
-    ("epoxyurea", "O=c1[nH]o[nH]1"),
-    ("furoxanone", "O=C1C=NO[NH+]1[O-]"),
-    ("4-oxazinone", "O=c1cconc1"),
-    ("oxalimide", "O=c1[nH]c1=O"),
     ("oxoiodolium", "O=[I+]1C=CC=C1"),
-    ("selenazolium", "c1c[se]c[nH+]1"),
-    ("thiapyrone", "O=c1ccccs1"),
 )
 
 PERFLUORO_ANIONS = {
@@ -410,7 +401,6 @@ def standalone_polyatomic_fragment_name(mol, Chem) -> str:
         or _thiauronium_name(mol, Chem)
         or _isothiouronium_name(mol, Chem)
         or _isouronium_name(mol, Chem)
-        or _selenocysteamine_name(mol, Chem)
     )
 
 
@@ -1698,41 +1688,6 @@ def _chalcogenouronium_name(mol, Chem, chalcogen: str, name: str) -> str:
         else:
             return ""
     return name if single_n == 1 and double_n == 1 and single_chalcogen == 1 else ""
-
-
-def _selenocysteamine_name(mol, Chem) -> str:
-    if _element_counts(mol) != {"C": 2, "N": 1, "Se": 1} or _total_charge(mol) != 0:
-        return ""
-    selenium = next((atom for atom in mol.GetAtoms() if atom.GetSymbol() == "Se"), None)
-    nitrogen = next((atom for atom in mol.GetAtoms() if atom.GetSymbol() == "N"), None)
-    if selenium is None or nitrogen is None or selenium.GetTotalNumHs() != 1:
-        return ""
-    carbon_graph = {
-        atom.GetIdx()
-        for atom in mol.GetAtoms()
-        if atom.GetSymbol() == "C"
-    }
-    if len(carbon_graph) != 2:
-        return ""
-    carbon_neighbors = {
-        atom.GetIdx(): {
-            nbr.GetIdx()
-            for nbr in atom.GetNeighbors()
-            if nbr.GetSymbol() in {"C", "N", "Se"}
-            and mol.GetBondBetweenAtoms(atom.GetIdx(), nbr.GetIdx()).GetBondType() == Chem.BondType.SINGLE
-        }
-        for atom in mol.GetAtoms()
-        if atom.GetSymbol() == "C"
-    }
-    nidx = nitrogen.GetIdx()
-    seidx = selenium.GetIdx()
-    return (
-        "selenocysteamine"
-        if any(nidx in nbrs for nbrs in carbon_neighbors.values())
-        and any(seidx in nbrs for nbrs in carbon_neighbors.values())
-        and any(len(nbrs & carbon_graph) == 1 for nbrs in carbon_neighbors.values())
-        else ""
-    )
 
 
 def _hydride_anion_name(atom) -> str:

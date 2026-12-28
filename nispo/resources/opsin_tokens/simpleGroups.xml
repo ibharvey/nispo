@@ -168,7 +168,6 @@
 		<token value="C[O-]" labels="1/">methoxide|methoxid</token>
 		<token value="C[O+]" labels="1/">methoxylium</token>
 		<token value="COCOC">methylal</token>
-		<token value="C=N" labels="1/">methyleneimine|methyleneimin|methylenimine|methylenimin</token>
 		<token value="C=[NH2+]" labels="1/">methyleneiminium|methyleniminium</token>
 		<token value="C(O)CN">monoethanolamine|mono-ethanolamine|monoethanolamin|mono-ethanolamin</token>
 		<token value="C(OC)COC" labels="1///2//">monoglyme</token>
@@ -222,7 +221,6 @@
 		<token value="OC(C)(C)C(C)(C)O">pinacol</token>
 		<token value="CC(C(C)(C)C)=O" labels="1//////">pinacolone|pinacolon</token>
 		<token value="C=CC=CC" labels="1/2/3/4/5">piperylene|piperylen</token>
-		<token value="CC(C)CCCC(C)CCCC(C)CCCC(C)C">pristane|pristan</token>
 		<token value="CCC(=O)CC" labels="1/2/3//4/5" defaultInLocant="5">propione</token>
 		<token value="CCC(C(O)CC)=O">propionoin|propioin</token>
 		<token value="[O-]CCC" labels="/1/2/3">propoxide|n-propoxide|propoxid|n-propoxid</token>

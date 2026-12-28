@@ -20,7 +20,7 @@ _BEFORE_ESTERS = ('[CX3](=[OX1])[OX2H1,OX1-]', '[P,S,As,Se,Te,B;!R][O,S;H1,-1]',
 _CARBONYL = frozenset({'ketone', 'pseudoketone', 'lactam', 'lactone'})
 _STAND_INS = (('piperidin-1-yl', 'N1CCCCC1'), ('morpholin-4-yl', 'N1CCOCC1'), ('azepan-1-yl', 'N1CCCCCC1'))
 _FRONT = re.compile(r"\((?:[0-9a-z'′]*[RSrsEZ],?)+\)-")
-_CHAIN_ACID = re.compile(r"(?P<stem>[a-z]+?)an?(?:-[0-9,]+-(?:di|tri|tetra|penta|hexa)?(?:en|yn)|en)*(?:oic acid|oate)$")
+_CHAIN_ACID = re.compile(r"(?P<stem>[a-z]+?)(?:an?)?(?:-[0-9,]+-(?:di|tri|tetra|penta|hexa)?(?:en|yn)|en)*(?:oic acid|oate)$")
 _COMPOUND_METHYL = re.compile(r'methyl[)\]}]')
 _SIZE = {root: size for size, root in ROOTS.items()}
 
@@ -171,18 +171,22 @@ def multiplied_aminium_name(mol, Chem, name):
 
 
 def longer_acid_chain_name(mol, Chem, name):
-    """P-44.3.2: of the chains with as many acid groups the longest one is the parent."""
+    """P-44.3.2 and P-65.1.2.2: the longest chain with the most acid groups is the parent.
+
+    Formic acid and its hydrogen atom are no parent for a chain that ends in -COOH.
+    """
     from .mapped_principal_general import mapped_principal_decision
     from .prefix_presentation import normalize_enclosing_marks
 
-    size = _chain_size(name) if name.endswith('oic acid') and 'carboxy' in name else 0
-    if not size or len(_matches(mol, '[CX3](=[OX1])[OX2H1]')) < 2:
+    formic = re.search(r'[-)\]}a-z]formic acid$', name)
+    size = 1 if formic else _chain_size(name) if name.endswith('oic acid') else 0
+    if not size or 'peroxy' in name:
         return ''
     method = mapped_principal_decision(mol, Chem)
     if method is None:
         return ''
     new = normalize_enclosing_marks(method.name)
-    return new if _chain_size(new) > size else ''
+    return new if _chain_size(new) > size and new.endswith('dioic acid') >= name.endswith('dioic acid') else ''
 
 
 def ester_of_fuller_acid_name(mol, Chem, name):

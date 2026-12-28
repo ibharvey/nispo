@@ -174,7 +174,6 @@ _FAST_POLY_LOW_HETERO_SENIOR_FAMILIES = _FAST_POLY_PRE_ROUTE_SENIOR_FAMILIES | f
         "phosphanylium-ylidene-parent",
         "phosphanium-parent",
         "phosphorothioic-triamide-retained-parent",
-        "phosphorylcholine-retained-parent",
         "piperazine-dione-ylidene-retained-parent",
         "pnictogen-hydride-parent",
         "preferred-acyclic-skeleton-with-ring-substituents",
