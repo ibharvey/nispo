@@ -177,7 +177,7 @@ def assembly_ester_name(mol, Chem, name):
     return normalize_enclosing_marks(_ester_words(acid, multiply_component(organyl, len(rows)) if len(rows) > 1 else organyl))
 
 
-_ACYL_ON_RING = re.compile(r"^(?:\([0-9A-Za-z,′']+\)-)?1-.*(?:acetyl|anoyl).*[)\]}](?P<stem>[a-z]+an)-1-one$")
+_ACYL_ON_RING = re.compile(r"(?:acetyl|anoyl).*(?:[)\]}][a-z]+an-1-one|(?<!one)(?<!ol)(?<!yl)(?<!amine))$")
 
 
 def equal_alkanone_name(mol, Chem, name):
@@ -194,14 +194,14 @@ def equal_alkanone_name(mol, Chem, name):
     from .polyol_ester_words import _lost_centres, _multivalent_text, _organyl_acid
     from .prefix_presentation import normalize_enclosing_marks
 
-    match = _ACYL_ON_RING.match(name)
-    if match is None or not _supported(mol, Chem):
+    if ' ' in name or not _ACYL_ON_RING.search(name) or not _supported(mol, Chem):
         return ''
     inventory = selection_inventory(mol)
     groups = inventory.principal
-    if not inventory.supported or not 2 <= len(groups) <= 4 or {g.kind for g in groups} != {'ketone'}:
+    if not inventory.supported or not 2 <= len(groups) <= 4 or {g.kind for g in groups} not in (
+            {'ketone'}, {'pseudoketone'}):
         return ''
-    sites = []
+    sites, stems = [], set()
     for group in groups:
         centre = mol.GetAtomWithIdx(group.center)
         roots = [n for n in centre.GetNeighbors() if n.IsInRing()]
@@ -209,7 +209,8 @@ def equal_alkanone_name(mol, Chem, name):
             return ''
         # An unbranched, unsubstituted alkanoyl group with its suffix at C-1.
         chain = [mol.GetAtomWithIdx(i) for i in _side(mol, group.center, roots[0].GetIdx()) - set(group.atoms)]
-        if len(chain) + 1 not in ROOTS or ROOTS[len(chain) + 1] + 'an' != match['stem'] or any(
+        stems.add(ROOTS.get(len(chain) + 1, ''))
+        if len(stems) > 1 or not chain or '' in stems or any(
                 a.GetAtomicNum() != 6 or a.IsInRing() or a.GetTotalNumHs() < 2 for a in chain):
             return ''
         sites.append(EsterSite(group.center, group.center, roots[0].GetIdx()))
@@ -220,4 +221,4 @@ def equal_alkanone_name(mol, Chem, name):
     if not ring:
         return ''
     places = ','.join('1' + '′' * k for k in range(len(sites)))
-    return normalize_enclosing_marks(f"{places}-({ring}){MULT[len(sites)]}({match['stem']}-1-one)")
+    return normalize_enclosing_marks(f"{places}-({ring}){MULT[len(sites)]}({stems.pop()}an-1-one)")
