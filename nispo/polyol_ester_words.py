@@ -232,7 +232,21 @@ def _parent_groups(mol, sites):
             groups.append((*rings[atoms], *rings[more]))
     for atoms in _chain_groups(mol, frozenset(s.root for s in chain)) if len(chain) <= 6 else ():
         groups.append(tuple(s for s in chain if s.root in atoms))
-    return groups
+    return groups + _phane_groups(mol, sites)
+
+
+def _phane_groups(mol, sites):
+    """P-52.2.5.1 (2): the ester groups on the linear phanes that bear most of them, when several rings bear these."""
+    if mol.GetRingInfo().NumRings() < 4:
+        return []
+    from .phane_frames import linear_phanes
+    from .ring_parents import ring_components
+
+    def held(atoms):
+        return tuple(s for s in sites if s.root in atoms and s.oxygen not in atoms)
+    phanes = linear_phanes(mol, [atoms for atoms, _units in ring_components(mol)], lambda atoms: len(held(atoms)))
+    groups = {held(frozenset(phane.skeleton.atoms)) for phane in phanes}
+    return [group for group in groups if len({frozenset(_ring_system(mol, s.root)) for s in group}) > 1]
 
 
 def _organyl_acid(mol, Chem, group):
@@ -323,6 +337,7 @@ def _site_locants(unit, Chem, name, hosts, locants, others=()):
     from .analogue_configuration import _ORIGIN
     from .api import _engine
     from .centre_operations import _engine_name
+    from .prefix_presentation import normalize_enclosing_marks
     from .ring_parents import ring_parent_name
 
     index = {a.GetIntProp(_ORIGIN): a.GetIdx() for a in unit.GetAtoms() if a.HasProp(_ORIGIN)}
@@ -336,8 +351,9 @@ def _site_locants(unit, Chem, name, hosts, locants, others=()):
     if unit.GetRingInfo().NumRings() and len(match) == unit.GetNumAtoms():
         token = ring_frames.LOCATED.set({})
         try:
-            if ring_parent_name(plain, Chem, None, last_resort=True) == name:
-                table = ring_frames.LOCATED.get().get(name, {})
+            text = ring_parent_name(plain, Chem, None, last_resort=True)
+            if text and normalize_enclosing_marks(text) == normalize_enclosing_marks(name):
+                table = ring_frames.LOCATED.get().get(text, {})
                 row = checked({match[i]: loc for i, loc in table.items()})
                 if row:
                     return row
@@ -492,7 +508,8 @@ def polyol_ester_words_decision(mol, Chem):
         return None
     acyl = mol.GetAtomWithIdx(group[0].acyl)
     if acyl.GetAtomicNum() == 6 and all(n.GetAtomicNum() != 7 for n in acyl.GetNeighbors()) and len(
-            {_acid_smiles(mol, Chem, s) for s in group}) < 2:
+            {_acid_smiles(mol, Chem, s) for s in group}) < 2 and not any(
+                set(group) == set(row) for row in _phane_groups(mol, sites)):
         return None                 # equal carboxylic acids are multiplied by other writers
     name = _polyvalent_ester(mol, Chem, group)
     if not name:
