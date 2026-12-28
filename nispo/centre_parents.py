@@ -393,12 +393,17 @@ class Namer:
                 continue
             number, around = self.z(i), self.neighbours[i]
             multiple = [n for n in around if self.order(i, n) > 1]
+            # P-75.4: an ionic ligand of the radical carbon is a prefix, as in ethoxy(oxido)(phenyl)methyl.
             if number == 6 and self._acyl_carbon(i) and (
-                    c.yl or c.ylium and len(self.centres) == 1):
+                    c.yl and not any(n in self.centres and self.centres[n].ide and len(self.neighbours[n]) == 1
+                                     for n in around) or c.ylium and len(self.centres) == 1):
                 raise Declined
             if number in (15, 16, 33, 34, 51, 52) and multiple and not c.ide and any(
                     self.z(n) != 6 for n in multiple):
                 raise Declined
+            if number == 7 and c.ide and len(around) == 1 and all(
+                    n in self.centres and self.centres[n].yl for n in around):
+                continue                        # azanidylidene on the radical carbon atom
             if number == 7:
                 if any(self._acyl_carbon(n) for n in around) and multiple:
                     raise Declined
