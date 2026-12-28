@@ -71,9 +71,12 @@ def test_prefix_of_an_acid_beside_a_suffix_round_trips(naming, assert_graphs, pr
 def test_central_group_keeps_the_centre_made_by_its_unlike_ends(naming, assert_graphs, centre):
     """P-91.3, P-93.1.1: the two arms of the centre differ only behind the acid groups."""
     structures = [f"CC{left}C{centre}C{right}{end}" for left, right in DIESTERS for end in ("C", "CC(C)C", "c1ccccc1")]
-    structures += [f"CCCC(=O)OC[C@H](COP(=O)(O)OC{centre}COP(=O)(O)OC[C@@H](COC(=O)CC)OC(=O)CC)OC(=O)CCC"]
+    structures += [f"CCCCOC[C@H](COP(=O)(O)OC{centre}COP(=O)(O)OC[C@@H](COCCC)OCCC)OCCCC"]
     names = naming.names(structures)
-    assert all("diyl bis(" in name or "phosph" not in name and "sulf" not in name for name in names), names
+    if "OC(C)=O" in centre:                 # P-41: the ester of the carboxylic acid is the parent
+        assert all(re.search(r"yl (?:.*-)?(?:acetate|carbonate|bis\(.* carbonate\))", name) for name in names), names
+    else:
+        assert all("diyl bis(" in name or "phosph" not in name and "sulf" not in name for name in names), names
     assert_graphs(structures, names, raw_only=True)
 
 

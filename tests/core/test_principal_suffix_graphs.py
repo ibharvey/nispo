@@ -465,7 +465,10 @@ FAMILIES |= {
     "diphosphate-esters": (
         "C[C@H](F)COP(=O)(O)OP(=O)(O)OCC1CCCO1",
         "CC(=O)N[C@H]1[C@@H](OP(=O)(O)OP(=O)(O)OCCC(C)CC/C=C(/C)CCC=C(C)C)O[C@H](CO)[C@@H](O)[C@@H]1O",
-        "CC(C)(COP(=O)(O)OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc32)C(O)C1OP(=O)(O)O)C(O)C(=O)NCCC(=O)NCCSC(C)=O"),
+        "CC(C)(COP(=O)(O)OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc32)C(O)C1OP(=O)(O)O)C(O)C(=O)NCCC(=O)NCCSCC"),
+    "carboxylic-beside-phosphoric-esters": (
+        "CC(C)(COP(=O)(O)OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc32)C(O)C1OP(=O)(O)O)C(O)C(=O)NCCC(=O)NCCSC(C)=O",
+        "CC(=O)OCCOP(=O)(O)O", "CC(=O)OCCOP(=O)(O)OP(=O)(O)OC", "CC(=O)OCCOS(=O)(=O)O"),
     "phosphate-anions-beside-one-carboxylate": (
         "[O-]C(=O)[C@H](O)COP(=O)([O-])[O-]", "[O-]C(=O)[C@H](O)[C@H](O)COP(=O)([O-])[O-]", "[O-]C(=O)c1ccccc1OP(=O)([O-])[O-]",
         "O=C([O-])[C@@H](COP(=O)([O-])[O-])OC(C)=O", "[O-]C(=O)C1(O)CC(OP(=O)([O-])[O-])C=C(O)C1"),
@@ -525,6 +528,7 @@ FULL_ONLY = {"multiplied-noncarbon-esters", "branched-ylidene-chains", "linked-a
              "configured-esters-with-the-fullest-chain", "configured-branched-arms-with-a-ring",
              "large-rings-in-fused-systems", "senior-parent-components-of-fused-systems",
              "configured-ylidene-oxidanium-ions", "diphosphate-ester-anions", "diphosphate-esters",
+             "carboxylic-beside-phosphoric-esters",
              "phosphate-anions-beside-one-carboxylate", "bis-phosphate-anions",
              "phosphorus-heterochains-with-suffixes"}
 
@@ -664,7 +668,7 @@ def test_acyl_group_on_an_imino_nitrogen_is_no_chain(naming, structure):
 @pytest.mark.full_only
 @pytest.mark.parametrize("structure, present, absent", (
     # P-65.6.3.2.3 and P-16.5.1.1: a simple acyl prefix of any length joins oxy without marks.
-    ("CCCCCCCCCCCCCCCCCCCCCC(=O)OCC(COP(=O)(O)OCCN)OC(=O)CCCCCCCCCCC", "anoyloxy", "anoyl)oxy"),
+    ("CCCCCCCCCCCCCCCCCCCCCC(=O)OCC(CN)OC(=O)CC(OC(=O)CCCCCCCCCCC)C(=O)O", "anoyloxy", "anoyl)oxy"),
     # P-66.1.1.4.3: the same holds for the amido prefix of a simple acid.
     ("CC(=O)NCC(=O)O", "amidoacetic", "amido)"), ("CCCC(=O)NCC(=O)[O-]", "amidoacetate", "amido)"),
     # P-66.1.2.1 keeps 'diacetamido' from naming two separate groups.
@@ -896,6 +900,7 @@ def test_glycoside_of_a_bridged_large_ring_is_a_phane(naming):
     ("configured-ylidene-oxidanium-ions", r"idene[)}\]]?(?:oxidanium|azanium)$|iminium$"),
     ("diphosphate-ester-anions", r"[^n] (?:di|tri)phosphate$"),
     ("diphosphate-esters", r" dihydrogen diphosphate$"),
+    ("carboxylic-beside-phosphoric-esters", r"yl[)}\]]* (?:acetate|ethanethioate)$"),
     ("phosphate-anions-beside-one-carboxylate", r"carboxylato.*yl phosphate$"),
     ("bis-phosphate-anions", r" (?:bis\(phosphate\)|phosphate)$"),
     ("phosphorus-heterochains-with-suffixes", r"phospha[a-z]+(?:-[\d,]+-(?:di)?en)?(?:an)?-\d+-(?:oic acid|oate|aminium)$")])
