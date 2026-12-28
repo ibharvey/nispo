@@ -11,7 +11,9 @@ from __future__ import annotations
 import re
 from itertools import combinations, islice, permutations
 
-_CARBOXYLATE, _SULFONATE, _SULFINATE, _PHOSPHONATE, _PHOSPHINATE, _PHOSPHATE, _SULFATE, _OLATE, _THIOLATE = range(9)
+_CARBOXYLATE, _SULFONATE, _SULFINATE, _PHOSPHONATE, _PHOSPHINATE, _PHOSPHATE, _SULFATE, _DIESTER, _OLATE, _THIOLATE = range(10)
+# The anion of a phosphoric diester; its prefix depends on the side that holds the parent.
+_DIESTER_ANION = '[#6;!$([CX3]=[O,S,N])][OX2;!R][PX4;!R](=[OX1])([OX1-])[OX2;!R][#6;!$([CX3]=[O,S,N])]'
 # (class, anionic centres, atoms of the group from the carbon atom, prefix); P-72.6.1 and P-72.6.2.
 _ANIONS = (
     (_CARBOXYLATE, 1, '[#6][CX3](=[OX1])[OX1-]', 'carboxylato'),
@@ -29,6 +31,7 @@ _ANIONS = (
     # A ring atom with a double bond of its ring to nitrogen has the olate; the acyclic group is an imidate.
     (_OLATE, 1, '[#6;!$([#6]=[O,S]);!$([#6]=[#7;!R])][OX1-]', 'oxido'),
     (_THIOLATE, 1, '[#6;!$([#6]=[O,S]);!$([#6]=[#7;!R])][SX1-]', 'sulfido'),
+    (_DIESTER, 1, _DIESTER_ANION, ''),
     # P-65.6.3.5.4: a cyclic ester of phosphoric acid is a heterocycle, and its anion the olate of that ring.
     (_OLATE, 1, '[PX4;R;$(P=[OX1,SX1])][OX1-]', 'oxido'),
     (_THIOLATE, 1, '[PX4;R;$(P=[OX1,SX1])][SX1-]', 'sulfido'),
@@ -84,6 +87,25 @@ def _anions(mol):
     if lost and len(rows) <= len(lost):
         return None                         # P-72.7 (a) and (b): the 'ide' ion is the parent
     return rows if charged == seen | charged & _paired_charges(mol) else None
+
+
+def _diester_cuts(mol, Chem, rows, seniors):
+    """[(host, root, prefix)] of the phosphoric diester anions as prefixes of the senior anions, or None."""
+    from .branch_rules import collect_subtree
+    from .senior_inorganic_esters import _arm
+
+    ends, cuts = {row.atoms[1] for row in seniors}, []
+    for row in rows:
+        if row.kind != _DIESTER:
+            continue
+        sides = [(host, root) for host, root in (row.atoms[:2], row.atoms[6:4:-1])
+                 if not ends & set(collect_subtree(mol, root, host))]
+        if len(sides) != 1:
+            return None
+        cuts.append((*sides[0], _arm(mol, Chem, *sides[0][::-1])))
+    within = [set(collect_subtree(mol, root, host)) for host, root, _text in cuts]
+    cuts = [cut for cut in cuts if not any(cut[0] in branch for branch in within)]
+    return cuts if all(text for *_bond, text in cuts) else None
 
 
 def _seniors(mol, rows):
@@ -459,8 +481,13 @@ def _name_on(mol, Chem, name, rows, seniors, kept):
         within = set(collect_subtree(mol, phane[1], phane[0]))      # P-52.2.5.3: one phane with its centres
         cations = [phane[:2]] + [cut for cut in cations if cut[0] not in within and phane[1] not in collect_subtree(
             mol, cut[1], cut[0])]
-    cuts = []
+    cuts = _diester_cuts(mol, Chem, rows, seniors)
+    if cuts is None or seniors[0].kind == _DIESTER:
+        return ''
+    inner = {i for host, root, _text in cuts for i in collect_subtree(mol, root, host)}
     for host, root in cations:
+        if host in inner:
+            continue
         if phane and (host, root) == phane[:2]:
             cuts.append((host, root, phane[2]))
             continue
@@ -481,7 +508,8 @@ def _name_on(mol, Chem, name, rows, seniors, kept):
     if not all(text for *_bond, text in cuts) or any(_DOUBTFUL.search(text) for *_bond, text in cuts):
         return ''
     within = {i for host, root, _text in cuts for i in collect_subtree(mol, root, host)}
-    others = [(row.atoms[0], row.atoms[1], row.word) for row in rows if row not in seniors and row.atoms[1] not in within]
+    others = [(row.atoms[0], row.atoms[1], row.word) for row in rows
+              if row not in seniors and row.kind != _DIESTER and row.atoms[1] not in within]
     acids = [(atoms[0], atoms[1], 'carboxy') for atoms in _matches(mol, _ACID)]
     acids += [(atoms[0], atoms[1], 'sulfo') for atoms in _matches(mol, _SULFONIC)]
     if seniors[0].kind in {_OLATE, _THIOLATE}:

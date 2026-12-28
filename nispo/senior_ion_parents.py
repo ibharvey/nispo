@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from .anion_parent_repairs import _DIESTER_ANION
+
 _ESTER_WORD = {1: 'phosphate', 2: 'diphosphate', 3: 'triphosphate'}
 _HYDROGEN = re.compile(r' (?P<open>(?:di|bis|tris|tetrakis)?\(?)(?:di|tri|tetra)hydrogen (?P<word>(?:di|tri)?phosphate\)?)$')
 _GUANIDINIUM = '[CX3;!R](=[NX3+;!R])([NX3+0;!R])[NX3+0;!R]'
@@ -367,7 +369,6 @@ def _ion_arm(mol, Chem, root, link):
     return '' if 'onia' in text or any(word in text for word in words) else text
 
 
-_DIESTER_ANION = '[#6;!$([CX3]=[O,S,N])][OX2;!R][PX4;!R](=[OX1])([OX1-])[OX2;!R][#6;!$([CX3]=[O,S,N])]'
 _PHOSPHA_CHAIN = re.compile(r'(?:di|tri|tetra)phospha[a-z]*(?:-[\d,]+-[a-z]+)*$')
 
 
