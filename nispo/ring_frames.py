@@ -18,6 +18,7 @@ from itertools import combinations
 
 from .constants import MULT
 from .formatting import elides_terminal_e
+from .prefix_only_groups import diazo_atom
 from .shape_stereochemistry import SHAPE, cumulene_path, has_shape
 
 _LOCANT = re.compile(r"(\d+)('*)([a-z]?)('*)(?:\^(.*))?$")
@@ -627,6 +628,8 @@ def branch_prefix(mol, Chem, root, host):
         if text:
             return text, atoms
     text, atoms = mapped_general_branch(mol, Chem, root, host)
+    if not text and diazo_atom(mol.GetAtomWithIdx(root)):
+        return 'diazo', frozenset({root, *(n.GetIdx() for n in mol.GetAtomWithIdx(root).GetNeighbors())} - {host})     # P-61.4
     if not text and mol.GetAtomWithIdx(root).GetFormalCharge() > 0 and not mol.GetAtomWithIdx(root).IsInRing():
         from .branch_rules import collect_subtree
         from .cationic_prefixes import aminiumylidene_prefix

@@ -21,7 +21,7 @@ import re
 from contextvars import ContextVar
 from dataclasses import dataclass
 
-from .prefix_only_groups import azide_atom, nitro_charge
+from .prefix_only_groups import azido_or_diazo_atom, nitro_charge
 
 RULE_DELOCALIZED = 'P-76.1'
 RULE_YLIUM = 'P-73.2.2/P-73.2.3'
@@ -1144,7 +1144,7 @@ def centre_operation_name(mol, Chem):
 def _unconfigured_name(mol, Chem):
     if any(a.GetFormalCharge() for a in mol.GetAtoms()):
         # The charges in nitro and azido prefixes are only spelling.
-        ions = [a for a in mol.GetAtoms() if a.GetFormalCharge() and not nitro_charge(a) and not azide_atom(a)]
+        ions = [a for a in mol.GetAtoms() if a.GetFormalCharge() and not nitro_charge(a) and not azido_or_diazo_atom(a)]
         if ions and any(a.GetFormalCharge() > 0 for a in mol.GetAtoms()) and all(
                 a.GetFormalCharge() < 0 for a in ions):
             found = _anion(mol, Chem, ions) if len({_anion_class(mol, a, Chem) for a in ions}) == 1 else None

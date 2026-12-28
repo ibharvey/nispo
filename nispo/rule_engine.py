@@ -729,7 +729,7 @@ class NamingEngine:
             if not depth:
                 from .ring_parents import ring_passed_over
 
-                if recovery_graph.GetRingInfo().NumRings() and ring_passed_over(name):
+                if recovery_graph.GetRingInfo().NumRings() and ring_passed_over(recovery_graph, name):
                     method = ring_parent_decision(recovery_graph, self._Chem, None)
                     if method is not None:
                         return _commit_general_method(method, 'ring-parent',
