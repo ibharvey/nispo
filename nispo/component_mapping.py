@@ -1400,7 +1400,11 @@ def mapped_general_branch(mol, Chem, root, blocked):
         if text and ('onia' in text or '-ium' in text):
             from .ring_onium_names import needs_onium_prefix, onium_ring_prefix
             if needs_onium_prefix(text):   # P-73.6
-                text, atoms = next(row for row in (onium_ring_prefix(mol, Chem, root, blocked), (text, atoms)) if row[0])
+                from .ionic_acyl_arms import ionic_arm
+                again = onium_ring_prefix(mol, Chem, root, blocked)
+                if not again[0] and 'onia' not in text:
+                    again = ionic_arm(mol, Chem, root, blocked), atoms
+                text, atoms = again if again[0] else (text, atoms)
         if text and ('onia' in text or 'ium' in text) and 'cyclo[' in text:
             from .ring_onium_names import fused_ring_with_cation
             text, atoms = fused_ring_with_cation(mol, Chem, root, blocked, text, atoms)

@@ -160,10 +160,11 @@ def _arm_by_parts(mol, Chem, root, link, atoms):
 
     A group on a ring atom is always a prefix of that ring, so it can be named by
     itself: a halogen holds its place while the rest of the arm is named."""
+    from .anion_parent_repairs import _labelled
     from .branch_rules import collect_subtree
     from .class_followups import _free_markers, marker_left
     from .component_mapping import _general_branch_stereo_is_cited
-    from .senior_class_repairs import _same_labels, _swap
+    from .senior_class_repairs import _swap
     from .stereochemistry import relative_monocycle_configuration
 
     if not any(mol.GetAtomWithIdx(i).GetChiralTag() for i in atoms):
@@ -197,7 +198,8 @@ def _arm_by_parts(mol, Chem, root, link, atoms):
         for i in sorted(branch - {end}, reverse=True):
             copy.RemoveAtom(i)
         rest = copy.GetMol()
-        if Chem.SanitizeMol(rest, catchErrors=True) or not _same_labels(source, rest, Chem, {end}):
+        rest = None if Chem.SanitizeMol(rest, catchErrors=True) else _labelled(source, rest, Chem, {end})
+        if rest is None:
             continue
         index = {a.GetIntProp('_source'): a.GetIdx() for a in rest.GetAtoms()}
         name = _arm(rest, Chem, index[root], index[link])

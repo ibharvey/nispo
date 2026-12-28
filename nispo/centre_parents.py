@@ -1711,7 +1711,7 @@ class Namer:
             added = ''
             if skeleton.added and skeleton.locants[skeleton.added_to] in where:
                 added = f'({skeleton.added}H)'
-                if parts and any(skeleton.locants[skeleton.added_to] in w for _, w in parts[:position]):
+                if parts and any(skeleton.locants[skeleton.added_to] in w for _, w in parts[position + 1:]):
                     added = ''
             text += f'-{",".join(where)}{added}-{unit}'
         return text

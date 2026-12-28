@@ -13,10 +13,13 @@ from .charge_words import _unbalanced
 
 CATIONIC_REPLACEMENT = re.compile(r'(?:az|ox|thi|selen|tellur|phosph|ars)onia(?!c)')
 # Ions on ring names that are not preferred (P-23.7, P-25.2.1, P-31.1.4.2.4) or lost their form.
-_JUNIOR_ION = re.compile(r'(?:quinuclidin|quinolizidin|indolizidin|pyrrolizidin|\d-benzaz(?:in|ol))-\d+-ium'
+_JUNIOR_ION = re.compile(r'(?:quinuclidin|indolin|quinolizidin|indolizidin|pyrrolizidin|\d-benzaz(?:in|ol))-\d+-ium'
                          r'|aza(?:tricyclo\[3\.3\.1\.1).*-ium|(?:oxa|thia|aza)\d+,\d+-\('
                          # P-74.1.2: the ring with the cation bears the aminide; P-16.7.1: 'e' is elided in a spiro name.
                          r"|ium-\d+'*-yl\)[a-z0-9-]*aminide$|e\]-\d+'*-ium"
+                         # P-22.2.2.1.1 and P-31.1.4.3.4: 3,4-dihydropyridin-1-ium-1(2H)-yl for a small unsaturated ring.
+                         r"|(?:oxa|thia|aza)cyclo(?:prop|but|pent|hex|hept|oct|non|dec)[a-z0-9,-]*-ium-\d+-yl"
+                         r"|\(\d+H\)-ium-\d+-yl"
                          # P-101.1.3: without the charge these systems have fused names.
                          r"|^[^\[]*[a-z]-17-ium$|\(oxido\)\(oxo\)methane$|(?:chromenyl|flavyl|xanthyl(?!ium$))ium|pyrylium-\d+-yl|(?:[a-z]ato|oxido)(?:thio)?(?:pyr|xanth)ylium$"
                          # P-52.2.4.1: a fusion name, where the ring has one, ranks before the von Baeyer name.
