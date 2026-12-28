@@ -58,3 +58,24 @@ def unsupported_relative_stereochemistry_result():
         ),),
         "unsupported-relative-stereochemistry",
     )
+
+
+def undefined_atoms(mol) -> bool:
+    """Whether a part of the structure is left open: ``*`` or a numbered R group.
+
+    A name states one compound. Left out of the name, the open part would turn it into that of another one.
+    """
+    return any(atom.GetAtomicNum() == 0 for atom in mol.GetAtoms())
+
+
+def undefined_atoms_result():
+    from .naming_result import NamingResult, SelectionLimitation
+
+    return NamingResult(
+        "", "unavailable", "unresolved",
+        (SelectionLimitation(
+            "input-structure", "P-10",
+            "Input leaves a part of the structure undefined (*), which a name cannot describe."
+        ),),
+        "undefined-atoms",
+    )

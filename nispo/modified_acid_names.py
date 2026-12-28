@@ -270,7 +270,7 @@ _PLAIN_PREFIX = sorted(
      'acetyl', 'benzoyl', 'acetamido', 'benzamido', 'carbamoyl', 'sulfamoyl', 'silyl', 'hydrazinyl', 'hydrazinylidene', 'azido',
      'azaniumyl', 'azaniumylidene', 'oxido', 'carboxylato', 'sulfonato', 'phosphonato',
      'isocyanato', 'isocyano', 'thiocyanato', 'isothiocyanato', 'diazo', 'sulfido', 'sulfo', 'carboxy', 'methoxy', 'ethoxy', 'propoxy', 'butoxy',
-     *(root + 'yl' for root in ROOTS.values()), *('cyclo' + root + 'yl' for root in ROOTS.values()), 'cyclobutylidene'},
+     *(root + 'yl' for root in ROOTS.values()), *('cyclo' + root + end for root in ROOTS.values() for end in ('yl', 'ylidene'))},
     key=len, reverse=True)
 _LOCANTS = re.compile(r"((?:\d+(?:[a-z]|\^\d+)?'*|[NOSP]['′]*(?:\^\d+)?)(?:,(?:\d+(?:[a-z]|\^\d+)?'*|[NOSP]['′]*(?:\^\d+)?))*)-")
 _MULTIPLIERS = {word: n for n, word in MULT.items() if 2 <= n <= 12} | {

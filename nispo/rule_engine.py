@@ -487,7 +487,17 @@ class NamingEngine:
 
     def _on_senior_parent(self, mol, name, result_state=None):
         """P-44.4 and P-45: the last choice, between the finished names on parents of one kind."""
+        from .decided_parent_names import decided_parent_name
         from .like_ring_parents import senior_parent_choice
+        try:
+            decided = decided_parent_name(mol, self._Chem, name) if name else ''
+        except _CONSTRUCTION_ERRORS:
+            decided = ''
+        if decided:
+            name = decided
+            _record_general_construction(
+                result_state, 'general:decided-parent', 'parent-and-numbering', 'P-41/P-44',
+                'The name stands on the parent that the structure asks for.')
         try:
             new = senior_parent_choice(mol, self._Chem, name)
         except _CONSTRUCTION_ERRORS:

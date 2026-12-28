@@ -11,7 +11,7 @@ from shutil import which
 import pytest
 from rdkit import Chem
 
-from nispo import mol_to_iupac, smiles_to_iupac, smiles_to_iupac_batch
+from nispo import mol_to_iupac, smiles_to_iupac, smiles_to_iupac_batch, smiles_to_iupac_result
 import nispo.api as api
 from nispo.api import _engine, _smiles_to_iupac_batch_with_telemetry
 from nispo.naming_context import MoleculeContext
@@ -462,6 +462,39 @@ def test_imidazo_high_signal_topology_orientation_roundtrips_with_opsin(input_sm
     ],
 )
 def test_external_relative_stereo_ring_branch_parent_roundtrips_with_opsin(input_smiles):
+    generated_name = smiles_to_iupac(input_smiles)
+    assert generated_name
+
+    parsed_smiles = _opsin_parse_name(generated_name)
+    assert _canonical_smiles(parsed_smiles) == _canonical_smiles(input_smiles)
+
+
+@pytest.mark.parametrize("mode", ["full", "fast"])
+@pytest.mark.parametrize("smiles", ["*CCO", "[1*]c1ccccc1O", "*C(=O)OCC(COC(*)=O)OC(*)=O"])
+def test_a_structure_with_an_undefined_part_has_no_name(smiles, mode):
+    result = smiles_to_iupac_result(smiles, mode=mode)
+    assert not result.name and result.generation_status == "unavailable" and result.route == "undefined-atoms"
+    assert smiles_to_iupac(smiles, mode=mode) == ""
+    assert smiles_to_iupac_batch([smiles, "CCO"], mode=mode) == ["", "ethanol"]
+    assert mol_to_iupac(Chem.MolFromSmiles(smiles)) == ""
+
+
+@pytest.mark.parametrize(
+    "input_smiles",
+    [
+        "CC(=O)N/N=C/c1ccccn1",
+        "NC(=O)N=C1SCCN1Cc1ccc(Cl)nc1",
+        "CCOC(=O)c1c(C)oc(C)c(C(=O)OCC)c1=O",
+        "O=C(NCCCCCC(=O)Nc1ccccc1N)c1ccc(C)cc1",
+        "COC(=O)C1=CO[C@@H](O)/C(=C/C)[C@@H]1CC(=O)OCCc1ccc(O)cc1",
+        "CNC(=O)C(C)SCCSP(=O)(OC)OC",
+        "OC[C@@H]1O[C@@H](CCNC(=O)Nc2ccccc2F)CC[C@H]1NC(=O)Nc1ccc(OC)cc1",
+        "CC(=O)N1[C@H](CO)[C@H](c2ccccc2)C12CN(C(=O)C1CCC1)C2",
+        "CC(=O)/C(C)=C/C(=O)NCCCCCCNC(=O)/C=C(/C)C(C)=O",
+        "CCn1nc2c(c1C(=O)N=C1SCCN1C)COC2",
+    ],
+)
+def test_names_on_the_decided_parent_roundtrip_with_opsin(input_smiles):
     generated_name = smiles_to_iupac(input_smiles)
     assert generated_name
 

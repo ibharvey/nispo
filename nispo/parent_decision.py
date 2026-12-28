@@ -1,7 +1,7 @@
 """The parent that P-41, P-44, P-51.4 and P-52.2 ask for, decided on the structure alone.
 
-This module writes no names and no naming route calls it: ``tools/parent_watch.py`` compares its answer with
-the parent of a finished name. It lists the characteristic groups, takes the senior class (P-41, P-42, P-43),
+This module writes no names: :mod:`decided_parent_names` uses its answer when a finished name stands on another
+parent, and ``tools/parent_watch.py`` compares the two. It lists the characteristic groups, takes the senior class (P-41, P-42, P-43),
 lists every ring, ring assembly, linear phane, chain and functional parent that can hold groups of that class,
 and hands them to the comparison of :mod:`parent_selection`.
 

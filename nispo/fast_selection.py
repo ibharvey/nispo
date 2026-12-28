@@ -12,6 +12,7 @@ import re
 from ._fast_engine import api as _public
 from ._fast_engine.formatting import complete_selected_name
 from ._fast_engine.input_stereochemistry import unsupported_relative_stereochemistry
+from .input_stereochemistry import undefined_atoms, undefined_atoms_result
 from .amidine_methods import _amidoxime_query, amidoxime_decision
 from .amine_cation_components import ring_alkyl_aminium, ring_alkyl_aminium_query
 from .carbonyl_oxide_methods import carbonyl_oxide_decision, carbonyl_oxide_query
@@ -671,6 +672,8 @@ def _fast_molecule(mol, *, smiles, structured, allow_full_fallback, _provisional
         return (NamingResult('', 'unavailable', 'not-assessed', (), 'fast:no-full-handoff')
                 if structured else '')
 
+    if undefined_atoms(mol):
+        return undefined_atoms_result() if structured else ''
     if unsupported_relative_stereochemistry(mol, Chem):
         if structured:
             return NamingResult('', 'unavailable', 'unresolved', (_RELATIVE_LIMITATION,),

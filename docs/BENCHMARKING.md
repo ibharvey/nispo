@@ -102,8 +102,7 @@ not known.
 ## Watching the choice of parent
 
 Wrong parents are the kind of fault that came back most often. `nispo/parent_decision.py` decides the
-parent from the structure alone (P-41 to P-44.4.1.2, P-51.4, P-52.2). **It only watches: no naming route
-calls it.** `tools/parent_watch.py` compares it with the parent that OPSIN 2.10 finds in a finished name:
+parent from the structure alone (P-41 to P-44.4.1.2, P-51.4, P-52.2). `tools/parent_watch.py` compares it with the parent that OPSIN 2.10 finds in a finished name:
 
     python tools/parent_watch.py --self-check
     python tools/parent_watch.py names.tsv --classpath '<folder with the OPSIN 2.10 jars>/*' --out rows.json
@@ -133,8 +132,32 @@ Where the 28 come from:
 - 9 come from `general:` and similar routes that miss the senior group, the senior ring or the longer chain.
 - 6 have a carboxamide on a ring nitrogen atom next to another amide.
 
-Found on the way, and open: of 241 inputs with an undefined group (`*`), 162 got a name, although a
-name cannot describe them. OPSIN reads 147 of these names, and every one leaves the group out.
+### Naming on the decided parent
+
+The table above is from before this step. `nispo/decided_parent_names.py` runs last, on the finished name of
+full mode. When that name visibly cites a junior class, fewer groups, or an acid or amide on another parent
+than the decided one, it writes the name again on the decided parent: every arm is named by itself, a marker
+holds its place while the rest is named, and the arms go back in. If a step fails, or a configuration would
+be lost, the old name stays. The route of such a name is `general:decided-parent`.
+
+| Names | Differs before | Differs after | Names changed |
+|---|---:|---:|---:|
+| The 13,590 compounds sampled before | 43 | 24 | 20 |
+| The 3,250 new compounds, used to build the step | 33 | 8 | 25 |
+| 1,441 other new compounds, not looked at before | 13 | 6 | 7 |
+
+Only the last row is a test on unseen names, and it is small. OPSIN reads each changed name as the input
+structure with its configuration, but for one adamantane whose input has labels at centres that allow one form
+only. 44 of the 54 faults above are gone. The step takes about 4 ms per compound, 3% of the time of full mode.
+Fast mode does not use it.
+
+Open: esters of one ring with two different alcohols that need locants (P-65.6.3.3.2.1), suffixes shared between a
+ring carbon and a ring nitrogen atom, deuterated compounds, ring nitrogen atoms with a configuration,
+per-acetylated disaccharides, and a few others.
+Two equal functional parents get a substitutive name where P-51.3.1 asks for a multiplicative one.
+
+An input with an undefined part (`*`) gets no name in either mode, with the route `undefined-atoms`. Before, 162
+of 241 such inputs got a name, and every one that OPSIN could read left the undefined part out.
 
 ## ChEBI's names against the same rules
 

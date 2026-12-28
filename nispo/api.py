@@ -20,6 +20,8 @@ from .naming_result import NamingResult
 from .output_typography import present
 from ._timeout_policy import DEFAULT_TIMEOUT_SECONDS
 from .input_stereochemistry import (
+    undefined_atoms,
+    undefined_atoms_result,
     unsupported_relative_stereochemistry,
     unsupported_relative_stereochemistry_result,
 )
@@ -95,6 +97,8 @@ def mol_to_iupac_result(mol) -> NamingResult:
             return NamingResult('', 'invalid-input', 'not-assessed')
     except Exception:
         return NamingResult('', 'invalid-input', 'not-assessed')
+    if undefined_atoms(copied):
+        return undefined_atoms_result()
     if unsupported_relative_stereochemistry(copied, Chem):
         return _enhanced_stereo_result(copied)
     try:
@@ -113,6 +117,8 @@ def smiles_to_iupac_result(smiles: str) -> NamingResult:
         mol = None
     if mol is None or not mol.GetNumAtoms():
         return NamingResult('', 'invalid-input', 'not-assessed')
+    if undefined_atoms(mol):
+        return undefined_atoms_result()
     if unsupported_relative_stereochemistry(mol, Chem):
         return _enhanced_stereo_result(mol)
     try:
@@ -157,7 +163,7 @@ def smiles_to_iupac_batch(smiles_list: Iterable[str]) -> list[str]:
             continue
         try:
             mol = read_smiles(Chem, smiles)
-            if mol is None or mol.GetNumAtoms() == 0:
+            if mol is None or mol.GetNumAtoms() == 0 or undefined_atoms(mol):
                 name = ""
                 cache_set(smiles, name)
                 append_name(name)
@@ -365,7 +371,7 @@ def _smiles_to_iupac_batch_with_telemetry(
     for smiles in smiles_values:
         try:
             mol = read_smiles(Chem, smiles)
-            if mol is None or mol.GetNumAtoms() == 0:
+            if mol is None or mol.GetNumAtoms() == 0 or undefined_atoms(mol):
                 names.append("")
                 continue
             if unsupported_relative_stereochemistry(mol, Chem):
@@ -391,6 +397,8 @@ def _cached_batch_name(smiles: str) -> str | None:
 
 
 def _name_molecule(mol) -> str:
+    if undefined_atoms(mol):
+        return ''
     if unsupported_relative_stereochemistry(mol, Chem):
         return _enhanced_stereo_name(mol)
     return _engine().name(mol)

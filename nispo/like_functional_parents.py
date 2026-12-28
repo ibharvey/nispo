@@ -52,6 +52,12 @@ def _rooms(mol, Chem, organyl=False):
     return {text: rows for text, rows in found.items() if len(rows) > 1}
 
 
+def _labels_in(labels, unit):
+    """The descriptors of the atoms and of the double bonds of ``unit``."""
+    atoms, bonds = labels
+    return sorted(atoms.get(i, '') for i in unit), sorted(label for ends, label in bonds.items() if unit & set(ends))
+
+
 def _place(name, text):
     """The (start, end) of the one arm ``text`` with its enclosing marks in ``name``, or None."""
     flat, arm = name.translate(_MARKS), text.translate(_MARKS)
@@ -90,10 +96,10 @@ def like_functional_name(mol, Chem, name):
     labels = labels_of(mol, Chem)
     if labels is None:
         return ''
-    own = sorted(labels[0].get(i, '') for i in here)
+    own = _labels_in(labels, here)
     frame, best = name[:start] + marker + name[end:], (spelling_key(name), '')
     for host, root, unit in units:
-        if unit & here or sorted(labels[0].get(i, '') for i in unit) != own:
+        if unit & here or _labels_in(labels, unit) != own:
             continue
         arm = _arm(mol, Chem, root, host)
         words = {marker: (arm, 1)}
@@ -150,7 +156,7 @@ def senior_component_name(mol, Chem, name):
         old, new = rows[place[1]], min(rows, key=lambda row: row[0])
         labels = labels_of(mol, Chem)
         if new[0] >= old[0] or labels is None or new[1] & old[1] or (
-                sorted(labels[0].get(i, '') for i in new[1]) != sorted(labels[0].get(i, '') for i in old[1])):
+                _labels_in(labels, new[1]) != _labels_in(labels, old[1])):
             continue
         organyls[place[0]] = new[2]
         organyls.sort(key=lambda word: prefix_alphabetization_key(re.sub('^di(?=[a-z]+$)', '', word)))
