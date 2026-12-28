@@ -214,6 +214,11 @@ def apply_stereochemical_prefix(
         if imino and _sole_configured_bond_is_chain_imine(mol, Chem):
             # P-93.4.2.1: the descriptor takes the locant of the imino prefix.
             descriptors = [imino.group(1) + descriptors[0]]
+        else:
+            from .ylidene_configuration import cited_in_unit
+            inner = cited_in_unit(mol, Chem, name)
+            if inner:
+                return inner
     return _prepend_stereochemical_descriptors(name, descriptors)
 
 
@@ -268,6 +273,11 @@ def apply_locanted_stereochemical_prefix(
         mol=mol,
         Chem=Chem,
     )
+    if include_unlocanted and len(unlocanted_bond_descriptors) == 1:
+        from .ylidene_configuration import cited_in_unit
+        inner = cited_in_unit(mol, Chem, name, locant_by_atom)
+        if inner:
+            name, unlocanted_bond_descriptors = inner, []
     if invert_unlocanted_bond_stereo:
         unlocanted_bond_descriptors = _invert_bond_stereo_descriptors(unlocanted_bond_descriptors)
     if not atom_pieces and not bond_pieces and not relative_descriptor:
