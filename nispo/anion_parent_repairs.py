@@ -28,6 +28,9 @@ _ANIONS = (
     (_SULFATE, 1, '[#6][OX2;!R][SX4](=[OX1])(=[OX1])[OX1-]', 'sulfonatooxy'),
     (_OLATE, 1, '[#6;!$([#6]=[O,S,N])][OX1-]', 'oxido'),
     (_THIOLATE, 1, '[#6;!$([#6]=[O,S,N])][SX1-]', 'sulfido'),
+    # P-65.6.3.5.4: a cyclic ester of phosphoric acid is a heterocycle, and its anion the olate of that ring.
+    (_OLATE, 1, '[PX4;R;$(P=[OX1,SX1])][OX1-]', 'oxido'),
+    (_THIOLATE, 1, '[PX4;R;$(P=[OX1,SX1])][SX1-]', 'sulfido'),
 )
 _ACID = '[#6][CX3](=[OX1])[OX2H1]'
 _PHOSPHONIC = '[#6][PX4](=[OX1])([OX2H1])[OX2H1]'
