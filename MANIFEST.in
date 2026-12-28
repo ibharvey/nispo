@@ -2,6 +2,7 @@ include LICENSE
 include THIRD_PARTY_NOTICES.md
 include README.md
 include docs/EXECUTION.md
+include docs/BENCHMARKING.md
 include pyproject.toml
 
 recursive-include nispo *.py

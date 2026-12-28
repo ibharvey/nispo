@@ -60,6 +60,9 @@ million PubChem compounds. It is optimized for OPSIN round-trip validity rather
 than preferred IUPAC nomenclature, so generated names may differ from names
 listed in databases.
 
+Names from full mode are judged against the Blue Book, not against database
+names; see [how names are benchmarked](docs/BENCHMARKING.md).
+
 ## Citation
 
 If you use NISPO in your work, please cite:
