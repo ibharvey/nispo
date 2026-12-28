@@ -276,6 +276,7 @@ _LOCANTS = re.compile(r"((?:\d+(?:[a-z]|\^\d+)?'*|[NOSP]['′]*(?:\^\d+)?)(?:,(?
 _MULTIPLIERS = {word: n for n, word in MULT.items() if 2 <= n <= 12} | {
     'bis': 2, 'tris': 3, 'tetrakis': 4, 'pentakis': 5}
 _HETERO_STEM = re.compile(r'(?:oxa|thia|selena|tellura|aza|phospha|arsa|sila|germa|stanna|bora)(?!nyl|midoyl)'
+                          r'|(?:ox|thi|az)(?:on|ec)an(?!yl)'
                           r'|(?:ox|thi)(?:ol|in|ep|oc)|az(?:ol|in|et|ep|oc)')
 _CLOSING = {'(': ')', '[': ']', '{': '}'}
 

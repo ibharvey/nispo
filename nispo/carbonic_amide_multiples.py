@@ -30,7 +30,7 @@ def _unit(mol, carbon):
     double = [n for n in carbon.GetNeighbors() if order(mol, carbon.GetIdx(), n.GetIdx()) == 2]
     single = [n for n in carbon.GetNeighbors() if order(mol, carbon.GetIdx(), n.GetIdx()) == 1]
     if (len(double) != 1 or len(single) != 2 or double[0].GetAtomicNum() not in _WORD
-            or double[0].GetDegree() != 1 or not _neutral(double[0])
+            or double[0].GetDegree() > (2 if double[0].GetAtomicNum() == 7 else 1) or not _neutral(double[0])
             or any(n.GetAtomicNum() != 7 or not _neutral(n) or n.GetTotalValence() != 3 for n in single)):
         return None
     return double[0].GetAtomicNum(), double[0].GetIdx(), tuple(n.GetIdx() for n in single)
@@ -67,6 +67,9 @@ def carbonic_amide_multiple_decision(mol, Chem):
     if _competes(mol, (), owned, 2):
         return None
     shared = set(left[2]) & set(right[2])
+    path = Chem.GetShortestPath(mol, first, second)
+    if any(mol.GetAtomWithIdx(row[1]).GetDegree() > 1 and row[1] not in path for row in units.values()):
+        return None     # an imino nitrogen atom has a substituent beside the linking group
     name = (_on_ring_nitrogen(mol, Chem, units, min(shared)) if len(shared) == 1
             else _multiplied(mol, Chem, units) if not shared else '')
     if not name:
@@ -80,15 +83,21 @@ def _multiplied(mol, Chem, units):
     configured = any(a.GetChiralTag() for a in mol.GetAtoms()) or any(int(b.GetStereo()) > 1 for b in mol.GetBonds())
     first, second = units
     path = Chem.GetShortestPath(mol, first, second)
-    cuts, words = [], set()
+    cuts, words, imino = [], set(), {path[1] == units[first][1], path[-2] == units[second][1]}
+    if len(imino) != 1:
+        return ''
     for carbon, link, onward in ((first, path[1], path[2]), (second, path[-2], path[-3])):
-        if link not in units[carbon][2] or mol.GetAtomWithIdx(onward).GetAtomicNum() != 6:
+        if link not in {*units[carbon][2], units[carbon][1]} or mol.GetAtomWithIdx(onward).GetAtomicNum() != 6 or order(
+                mol, link, onward) != 1:
             return ''
-        far = next(n for n in units[carbon][2] if n != link)
-        near_arms, far_arms = _arms(mol, Chem, link, {carbon, onward}), _arms(mol, Chem, far, {carbon})
-        if near_arms is None or far_arms is None:
+        arms = [_arms(mol, Chem, n, {carbon, onward}) for n in units[carbon][2]]
+        if None in arms:
             return ''
-        rows = [('N', text) for text in near_arms] + [('N′', text) for text in far_arms]
+        if imino == {True}:     # P-66.4.1.2.1.3: the amino nitrogen atoms are N and N′, the imino one N′′
+            arms.sort(key=lambda texts: (not texts, sorted(texts)))
+        elif units[carbon][2][0] != link:
+            arms.reverse()
+        rows = [(locant, text) for locant, texts in zip(('N', 'N′'), arms) for text in texts]
         words.add(format_prefixes(rows, hierarchical_enclosures=True) if rows else '')
         cuts.append((link, onward))
     if len(words) != 1:
@@ -99,12 +108,12 @@ def _multiplied(mol, Chem, units):
     if not linker:
         return ''
     kind, prefixes = units[first][0], words.pop()
-    other = 'N′′′' if kind == 7 else 'N′′'
+    locants = 'N′′,N′′′′′' if imino == {True} else 'N,N′′′' if kind == 7 else 'N,N′′'
     # The mark-free di- would read as a dithio group before thiourea.
     unit = _WORD[kind] if not prefixes else prefixes + _WORD[kind]
     tail = ('di' + unit if not prefixes and kind != 16
             else 'bis' + enclose_name_unit(unit))
-    return f'N,{other}-{linker}{tail}'
+    return f'{locants}-{linker}{tail}'
 
 
 def _enclosed(text):
@@ -119,7 +128,9 @@ def _configured_linker(mol, Chem, cuts):
     if any(mol.GetAtomWithIdx(i).GetChiralTag() for i in outer) or any(
             int(b.GetStereo()) > 1 and {b.GetBeginAtomIdx(), b.GetEndAtomIdx()} & outer for b in mol.GetBonds()):
         return ''
-    return _enclosed(diyl_linker(mol, Chem, cuts))
+    from .multiplicative_units import joining_unit
+
+    return _enclosed(diyl_linker(mol, Chem, cuts) or joining_unit(mol, Chem, cuts, class_name=False))
 
 
 def _linker(mol, Chem, cuts):

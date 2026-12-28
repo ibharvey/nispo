@@ -849,8 +849,10 @@ def _linker_name(mol, Chem, joints, scope, systems, suffixed):
     return _outward(*found) if found[1] else _one_carbon(found[0])
 
 
-def joining_unit(mol, Chem, cuts):
-    """The multivalent group between (outer atom, inner atom) bonds, as cited in polyesters, or ''."""
+def joining_unit(mol, Chem, cuts, *, class_name=True):
+    """The multivalent group between (outer atom, inner atom) bonds, as cited in polyesters, or ''.
+
+    ``class_name`` tells that the name of a class follows, and no multiplied parent."""
     outside = frozenset().union(*(collect_subtree(mol, outer, inner) for outer, inner in cuts))
     scope = frozenset(range(mol.GetNumAtoms())) - outside
     if any(inner not in scope for _o, inner in cuts):
@@ -863,7 +865,7 @@ def joining_unit(mol, Chem, cuts):
         systems = _ring_systems(mol)
         name = _linker_name(mol, Chem, cuts, scope, _paired(mol, Chem, scope, systems), True)
     # In front of the class name the substituted centre needs no marks: 2-methylpropane-1,3-diylbis(oxy...).
-    end = _enclosed_end(name, 0) if name[:1] in {'(', '[', '{'} else 0
+    end = _enclosed_end(name, 0) if class_name and name[:1] in {'(', '[', '{'} else 0
     if end and name[1:end - 1][-1:] == 'l' and re.search(r'-\d+(?:,\d+)+-[a-z]+yl$', name[1:end - 1]):
         name = name[1:end - 1] + name[end:]
     return name
