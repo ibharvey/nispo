@@ -907,10 +907,10 @@ def test_phosphate_and_chain_parents(naming, family, ending):
 
 @pytest.mark.full_only
 def test_phosphate_beside_amino_acid_and_acyl_group(naming):
-    """P-103.1 keeps the amino acid, P-67.1.3.3 the acyl phosphate."""
+    """P-103.1 keeps the amino acid, P-67.3.1 the (acyloxy)phosphonate."""
     *acids, acyl = naming.names((
         "C[C@@H](OP(=O)([O-])[O-])[C@H]([NH3+])C(=O)[O-]", "NC(Cc1ccc(OP(=O)([O-])[O-])cc1)C(=O)[O-]", "CCC(=O)OP(=O)([O-])[O-]"))
-    assert all(name.endswith("oate") for name in acids) and acyl.endswith("oyl phosphate")
+    assert all(name.endswith("oate") for name in acids) and acyl.endswith("oyloxy)phosphonate")
 
 
 @pytest.mark.full_only

@@ -9,7 +9,7 @@ anions are written as their acids when the anion itself has no such name.
 from __future__ import annotations
 
 import re
-from itertools import islice, permutations
+from itertools import combinations, islice, permutations
 
 _CARBOXYLATE, _SULFONATE, _SULFINATE, _PHOSPHONATE, _PHOSPHINATE, _PHOSPHATE, _SULFATE, _OLATE, _THIOLATE = range(9)
 # (class, anionic centres, atoms of the group from the carbon atom, prefix); P-72.6.1 and P-72.6.2.
@@ -252,15 +252,21 @@ def _labelled(source, related, Chem, ignored):
     found = {place[i]: label for i, label in _configuration(related, Chem).items() if place.get(i) in wanted}
     if found.keys() != wanted.keys():
         return None
-    copy = Chem.RWMol(related)
-    for i, label in wanted.items():
-        if found[i] != label:
-            if {found[i], label} != {'R', 'S'}:
-                return None
+    if any({found[i], label} != {'R', 'S'} for i, label in wanted.items() if found[i] != label):
+        return None
+    # The centres of a ring rank each other: turning one can change the label of the next.
+    wrong = [i for i, label in wanted.items() if found[i] != label]
+    others = [i for i in wanted if i not in wrong and wanted[i] in 'RS']
+    pool = (wrong + others)[:max(8, len(wrong))]
+    for turned in [wrong, *(row for size in range(1, len(pool) + 1) for row in combinations(pool, size))][:257]:
+        copy = Chem.RWMol(related)
+        for i in turned:
             copy.GetAtomWithIdx(i).InvertChirality()
-    copy = copy.GetMol()
-    Chem.AssignStereochemistry(copy, cleanIt=True, force=True)
-    return copy if _same_labels(source, copy, Chem, ignored) else None
+        copy = copy.GetMol()
+        Chem.AssignStereochemistry(copy, cleanIt=True, force=True)
+        if _same_labels(source, copy, Chem, ignored):
+            return copy
+    return None
 
 
 _ON_RING = 'ring'
