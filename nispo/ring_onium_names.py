@@ -32,6 +32,11 @@ _DIRECT = {8: 'alcohol', 16: 'thiol', 7: 'amine'}      # P-72.2.2.2.2, P-72.2.2.
 _RING_ION_PREFIX = re.compile(r"-ium-\d+'*(?:-ylidene|-yl)(?!.*i(?:um|de|ne)$)")
 
 
+# A ring with the ending 'ium' whose substituents include a ring of the same name, and the assembly of both.
+_RING_ON_LIKE_RING = re.compile(r"(?P<stem>[a-z]{4,})(?:-\d+-ium|\])?-\d+-yl.*(?P=stem)-\d+-ium$")
+_ASSEMBLY_ION = re.compile(r"\[[\d',:^]+-(?:bi|ter|quater|quinque|sexi)[a-z]+\]-[\d',^]+-(?:di|tri)?ium$")
+
+
 def _lost_hydron(atom):
     """P-72.2.2.1: whether a ring atom is the neutral ring atom less a hydron."""
     return (atom.GetFormalCharge() == -1 and atom.IsInRing() and not atom.GetNumRadicalElectrons()
@@ -158,6 +163,21 @@ def onium_ring_name(mol, Chem, name):
     new = re.sub(r'(?:(?<=[a-z)\]}])-)?1(?:λ4|lambda4)-(thio|seleno|telluro)?pyran-1-ylium', r'\1pyrylium', new)   # P-73.3.2
     new = re.sub(r'(?:(?<=[a-z)\]}])-)?10(?:λ4|lambda4)-(thio|seleno|telluro)?xanthen-10-ylium', r'\1xanthylium', new)
     return '' if CATIONIC_REPLACEMENT.search(new) or new == name else new
+
+
+def cationic_assembly_name(mol, Chem, name):
+    """P-28.2.1, P-73.5.1.3: the cation on two like rings joined by a single bond, such as ...[1,4'-bipiperidine]-1,1'-diium,
+    when ``name`` cites one of them as a prefix of the other, or ''."""
+    from .prefix_only_groups import nitro_charge
+
+    if not _RING_ON_LIKE_RING.search(name) or any(atom.GetFormalCharge() < 0 and not any(
+            nitro_charge(n) for n in atom.GetNeighbors()) for atom in mol.GetAtoms()):
+        return ''
+    sites = onium_sites(mol)
+    if len(sites) != sum(atom.GetFormalCharge() > 0 and not nitro_charge(atom) for atom in mol.GetAtoms()):
+        return ''
+    new = _marked_name(with_onium_marks(mol, Chem), Chem, ())
+    return new if _ASSEMBLY_ION.search(new) else ''
 
 
 def hydron_loss_ring_name(mol, Chem, name):
