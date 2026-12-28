@@ -32,6 +32,10 @@ _DIRECT = {8: 'alcohol', 16: 'thiol', 7: 'amine'}      # P-72.2.2.2.2, P-72.2.2.
 _RING_ION_PREFIX = re.compile(r"-ium-\d+'*(?:-ylidene|-yl)(?!.*i(?:um|de|ne)$)")
 
 
+# P-41 and P-74.1.1: an anion ranks before a ketone or alcohol, never '...-3-ide-2,4-dione'.
+IDE_BEFORE_SUFFIX = re.compile(r'-ide-[\d,a-z]+-(?:di|tri|tetra)?(?:one|thione|imine|ol|amine)$')
+
+
 def _lost_hydron(atom):
     """P-72.2.2.1: whether a ring atom is the neutral ring atom less a hydron."""
     return (atom.GetFormalCharge() == -1 and atom.IsInRing() and not atom.GetNumRadicalElectrons()
@@ -167,7 +171,8 @@ def hydron_loss_ring_name(mol, Chem, name):
     from .ring_units import RING_IDE
 
     lost = {atom.GetIdx() for atom in mol.GetAtoms() if _lost_hydron(atom)}
-    if (not lost or name and 'ide' in name and not name.endswith('ate') or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
+    if (not lost or name and 'ide' in name and not name.endswith('ate')
+            and not IDE_BEFORE_SUFFIX.search(name) or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
             or any(atom.GetNumRadicalElectrons() or atom.GetIsotope() for atom in mol.GetAtoms())):
         return ''
     ring = next(atoms for atoms, _blocks in ring_components(mol) if lost & atoms)

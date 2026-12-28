@@ -1192,7 +1192,9 @@ class NamingEngine:
             return repaired
         from .anion_parent_repairs import anion_parent_name
         from .imidate_anions import imidate_anion_name
-        repaired = (imidate_anion_name(mol, self._Chem, name)
+        from .ring_onium_names import IDE_BEFORE_SUFFIX, hydron_loss_ring_name
+        repaired = (IDE_BEFORE_SUFFIX.search(name) and hydron_loss_ring_name(mol, self._Chem, name)
+                    or imidate_anion_name(mol, self._Chem, name)
                     or anion_parent_name(mol, self._Chem, name))
         if repaired:
             _record_general_construction(
