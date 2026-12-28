@@ -31,7 +31,7 @@ def senior_ester_name(mol, Chem, name):
     from .class_followups import _matches
     from .modified_acid_names import _nitro_only
 
-    if not name.endswith('sulfate') and (anion := _sulfate_anion(mol, Chem)):
+    if not name.endswith(('sulfate', 'hydroxylamine-O-sulfonate')) and (anion := _sulfate_anion(mol, Chem)):
         return anion
     if ' ' in name or mol.GetNumHeavyAtoms() > 90 or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1:
         return ''
@@ -62,8 +62,30 @@ def _sulfate_anion(mol, Chem):
             or any(a.GetNumRadicalElectrons() or a.GetIsotope() for a in mol.GetAtoms())):
         return ''
     row = next((row for row in _matches(mol, _SULFATE_ANION) if charged[0] in row), None)
+    if row and (text := _hydroxylamine_sulfonic(mol, Chem, row, 'ate')):
+        return preferred_prefix_presentation(text)
     organyl = _arm(mol, Chem, row[0], row[1]) if row else ''
     return f'{preferred_prefix_presentation(organyl)} sulfate' if organyl else ''
+
+
+def _hydroxylamine_sulfonic(mol, Chem, row, ending):
+    """P-68.3.1.1.1.4: >N-O-SO2-OH is hydroxylamine-O-sulfonic acid, not an ester of sulfuric acid, or ''."""
+    from .formatting import format_prefixes
+
+    nitrogen = mol.GetAtomWithIdx(row[0])
+    if nitrogen.GetAtomicNum() != 7 or nitrogen.IsInRing() or nitrogen.GetFormalCharge():
+        return ''
+    if any(bond.GetBondTypeAsDouble() == 2 for bond in nitrogen.GetBonds()):
+        text = _arm(mol, Chem, row[0], row[1])
+        arms = [text.removesuffix('amino')] if text.endswith('amino') and 'ylidene' in text else ['']
+    else:
+        arms = [_arm(mol, Chem, n.GetIdx(), row[0]) for n in nitrogen.GetNeighbors() if n.GetIdx() != row[1]]
+    if not all(arms):
+        return ''
+    arms = [text[1:-1] if text[0] == '(' and text[1:-1].isalpha() else text for text in arms]
+    if len(arms) == 1 and arms[0][0] in '([{':
+        return f'N-{arms[0]}hydroxylamine-O-sulfon{ending}'
+    return f"{format_prefixes([('N', text) for text in arms], hierarchical_enclosures=True)}hydroxylamine-O-sulfon{ending}"
 
 
 # P-31.2.3.1: partly saturated azoles are hydro derivatives; these stems are not used.
@@ -210,6 +232,8 @@ def _sulfonate(mol, Chem, row):
 
 
 def _sulfate(mol, Chem, row):
+    if text := _hydroxylamine_sulfonic(mol, Chem, row, 'ic acid'):
+        return text
     organyl = _arm(mol, Chem, row[0], row[1])
     return f'{organyl} hydrogen sulfate' if organyl else ''
 
