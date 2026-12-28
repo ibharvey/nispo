@@ -651,8 +651,22 @@ def branch_prefix(mol, Chem, root, host):
     if not text:
         text, atoms = _ring_link_prefix(mol, Chem, root, host)
     if not text:
+        text, atoms = _hydride_ylidene_prefix(mol, Chem, root, host)
+    if not text:
         return _alkylimino_prefix(mol, Chem, root, host)
     return text, atoms
+
+
+def _hydride_ylidene_prefix(mol, Chem, root, host):
+    """P-68.2.2 and P-68.3.2.3.2: phosphanylidene, silylidene ... on a ring atom, with its own substituents."""
+    from .branch_rules import collect_subtree
+    from .heteroatom_prefixes import branch_prefix as hydride_prefix
+
+    if (mol.GetAtomWithIdx(root).GetAtomicNum() not in (5, 14, 15, 32, 33, 50, 51)
+            or mol.GetBondBetweenAtoms(root, host).GetBondTypeAsDouble() != 2):
+        return '', frozenset()
+    row = hydride_prefix(mol, Chem, root, host)
+    return (row[0], frozenset(collect_subtree(mol, root, host))) if row and row[0] else ('', frozenset())
 
 
 def ylidene_ammonium(atom):

@@ -493,6 +493,14 @@ def _as_carbon(mol, places):
     return copy
 
 
+def _ring_hydride_ylidenes(mol):
+    """P-68.2.2: the atoms =PH, =SiH2 ... on ring carbon atoms, prefixes beside every characteristic group."""
+    return [atom.GetIdx() for atom in mol.GetAtoms()
+            if atom.GetAtomicNum() in (14, 15, 32, 33, 50, 51) and not atom.IsInRing() and not atom.GetFormalCharge()
+            and atom.GetDegree() == 1 and atom.GetTotalNumHs() and not atom.GetNumRadicalElectrons()
+            and any(n.GetAtomicNum() == 6 and n.IsInRing() for n in atom.GetNeighbors())]
+
+
 def _with_ring_ketones(mol, ring_atoms):
     """A copy in which cyclic esters and amides are plain ring ketones.
 
@@ -668,6 +676,9 @@ def _principal_groups(mol, ring_atoms):
     azido = [atom.GetIdx() for atom in mol.GetAtoms() if azide_atom(atom)]
     if azido and (plain := _as_carbon(mol, azido)) is not None:
         return principal_groups(plain, ring_atoms)      # P-61.7: always a prefix
+    ylidenes = _ring_hydride_ylidenes(mol)
+    if ylidenes and (plain := _as_carbon(mol, ylidenes)) is not None:
+        return principal_groups(plain, ring_atoms) or None      # P-41: the hydride itself is senior to a ring alone
     if doubled and (plain := _with_fluorinated_heterones(mol, doubled)) is not None:
         inventory = selection_inventory(_with_ring_ketones(plain, ring_atoms))
         rank = CharacteristicGroup('ketone', -1, ()).seniority

@@ -2306,7 +2306,8 @@ def _hydroxy_suffix_parent_name(
         if not multiplier:
             return ""
         core = f"{complete_parent_name(parent)}-{','.join(hydroxy_locs)}-{multiplied_suffix(len(hydroxy_locs), 'ol')}"
-    prefix_text = _format_prefixes(remaining)
+    # P-14.3.4.1: a mononuclear parent has no locants.
+    prefix_text = _format_prefixes(remaining, omit_locants=len(path) == 1, separate_unlocanted=True)
     return _join_prefix_parent(prefix_text, core) if prefix_text else core
 
 
