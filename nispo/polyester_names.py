@@ -177,6 +177,11 @@ def _multiplied_anion(anion, count):
     return f'{COMPLEX_MULT[count]}({anion})' if count in COMPLEX_MULT else ''
 
 
+def located_anion(word):
+    """``word`` after a locant of the polyol: marks part that locant from those of the anion (P-16.5.1.2)."""
+    return f'({word})' if re.fullmatch(r'[a-z]+(?:-[\d,]+-[a-z]+)+', word) else word
+
+
 def _organyl_words(texts):
     counts = {}
     for text in texts:
@@ -481,7 +486,7 @@ def _mixed_polyol(mol, Chem, sites, owner, parts, acids, senior, ranked):
     def locants(row):
         return [sorted((row[s.root] for s in anions[a]), key=_locant_key) for a in cited]
     best = min((locants(row) for row in maps), key=lambda rows: [[_locant_key(x) for x in r] for r in rows])
-    ends = [_multiplied_anion(a, len(anions[a])) for a in cited]
+    ends = [located_anion(_multiplied_anion(a, len(anions[a]))) for a in cited]
     if not all(ends):
         return ''
     return unit + ' ' + ' '.join(','.join(loc) + '-' + end for loc, end in zip(best, ends, strict=True))

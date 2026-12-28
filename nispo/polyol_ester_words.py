@@ -403,7 +403,7 @@ def _polyvalent_ester(mol, Chem, group):
     """P-65.6.3.3.3: the multivalent organyl group, then the anions in alphanumerical order."""
     from .analogue_configuration import _ORIGIN
     from .centre_operations import _engine_name
-    from .polyester_names import _locant_key
+    from .polyester_names import _locant_key, located_anion
     from .prefix_presentation import normalize_enclosing_marks
 
     unit = _organyl_acid(mol, Chem, group)
@@ -435,9 +435,14 @@ def _polyvalent_ester(mol, Chem, group):
     if not row:
         return ''
     # Among equal numberings the anion cited first takes the lowest locants (P-14.4).
-    index = {a.GetIntProp(_ORIGIN): a.GetIdx() for a in unit.GetAtoms() if a.HasProp(_ORIGIN)}
+    skeleton = Chem.RWMol(unit)             # without the oxygen atoms of -SO3H, which only repeat every match
+    for i in sorted((a.GetIdx() for a in unit.GetAtoms() if a.GetAtomicNum() == 8 and not a.HasProp(_ORIGIN)),
+                    reverse=True):
+        skeleton.RemoveAtom(i)
+    skeleton = skeleton.GetMol()
+    index = {a.GetIntProp(_ORIGIN): a.GetIdx() for a in skeleton.GetAtoms() if a.HasProp(_ORIGIN)}
     choices = []
-    for match in unit.GetSubstructMatches(Chem.Mol(unit), uniquify=False, useChirality=True, maxMatches=64):
+    for match in skeleton.GetSubstructMatches(Chem.Mol(skeleton), uniquify=False, useChirality=True, maxMatches=256):
         back = {index[h]: row[h] for h in hosts}
         moved = {h: back.get(match[index[h]]) for h in hosts}
         if all(moved.values()) and all(match[index[i]] == index[i] for i in lost):
@@ -451,7 +456,7 @@ def _polyvalent_ester(mol, Chem, group):
         return normalize_enclosing_marks(' '.join([prefix, *(ends[a] for a in cited)]))
     best = min(choices, key=lambda rows: [[_locant_key(x) for x in r] for r in rows])
     return normalize_enclosing_marks(' '.join(
-        [prefix, *(f"{','.join(loc)}-{ends[a]}" for loc, a in zip(best, cited, strict=True))]))
+        [prefix, *(f"{','.join(loc)}-{located_anion(ends[a])}" for loc, a in zip(best, cited, strict=True))]))
 
 
 def _chosen_group(mol, sites, *, ties=False, keys=None):

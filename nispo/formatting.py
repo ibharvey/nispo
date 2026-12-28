@@ -43,6 +43,7 @@ COMPLEX_MULT = {
     10: "decakis",
     11: "undecakis",
     12: "dodecakis",
+    **{count: word + "kis" for count, word in MULT.items() if count > 12},
 }
 
 
@@ -505,8 +506,8 @@ _ELEMENT_LOCANTS = re.compile(
     r"(?:[CHNOSP][0-9'′^]*|\d+[a-z]?['′]*)-(?=[(\[{a-z])")
 _FUSION_DESCRIPTOR = re.compile(r"(?<=[ao])\[(?:[a-z]{1,4}(?![a-z])|[\d'′,:;-])+\](?=[a-z\[])")
 _STEREO_DESCRIPTORS = re.compile(
-    r"\((?:(?:\d+(?:\^\d+)?['′]*[a-z]?['′]*)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))"
-    r"(?:,(?:\d+(?:\^\d+)?['′]*[a-z]?['′]*)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))*\)-?")
+    r"\((?:(?:\d+(?:\^\d+)?['′]*[a-z]?['′]*(?:\^\d+)?)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))"
+    r"(?:,(?:\d+(?:\^\d+)?['′]*[a-z]?['′]*(?:\^\d+)?)?(?:[RSZErsMPmp]\*?|cis|trans|seqCis|seqTrans))*\)-?")
 _CONFIGURATION_ORDER = str.maketrans("ZE", "EZ")
 
 

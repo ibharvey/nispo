@@ -542,14 +542,8 @@ def _phosphorus_oxy_prefix(mol, phosphorus_idx: int, oxygen_idx: int) -> str:
             return "phosphonatooxy"
         return ""
     if hydroxy_count == 1 and oxido_count == 0 and len(ligand_records) == 1:
-        ligand_class, ligand = ligand_records[0]
-        if ligand_class == 1:
-            # This ligand already owns the original P--O--X oxygen.
-            # Substitution on a phosphono OH would introduce a second O
-            # between the centers.  Assemble the two real phosphoryl
-            # ligands, OH and O--X, before adding the attachment oxygen.
-            return "(hydroxy(" + ligand + ")phosphoryl)oxy"
-        # P-67.1.4.1.1.2: the carbon ligand and OH are cited beside phosphoryl.
+        ligand = ligand_records[0][1]
+        # P-67.1.4.1.1.2, P-14.5.2: the ligand and OH are cited in alphabetical order beside phosphoryl.
         from ..heteroatom_prefixes import joined
         return "[" + joined(["hydroxy", ligand]) + "phosphoryl]oxy"
     if hydroxy_count == 0 and oxido_count == 0 and len(ligand_records) == 2:

@@ -216,6 +216,38 @@ def _bare_enclosures(text):
     return text.translate(str.maketrans('', '', '()[]{}')).replace('-1-ylidene', 'ylidene').replace('anylidene', 'ylidene')
 
 
+def cited_in_unit(mol, Chem, name, located=()):
+    """``name`` with E or Z before the one-carbon unit that has the only configured double bond, or ''.
+
+    P-93.4.1: a descriptor stands directly before the unit to which it belongs, as in
+    {[(E)-(oxan-3-ylidene)(phenyl)methyl]amino}. ``located`` holds the atoms of the parent.
+    """
+    from .modified_acid_names import _CLOSING, _enclosed_end
+    from .stereochemistry import _indexed_bond_stereochemistry
+
+    bonds = [row for row in _indexed_bond_stereochemistry(mol, Chem) if not {row[0], row[1]} & set(located)]
+    if len(bonds) != 1:
+        return ''
+    *ends, label = bonds[0]
+    found = {}
+    for root in ends:
+        atom = mol.GetAtomWithIdx(root)
+        if atom.GetAtomicNum() != 6 or atom.IsInRing():
+            continue
+        for host in atom.GetNeighbors():
+            if host.GetIdx() in ends:
+                continue
+            plain = _plain_prefix(mol, Chem, root, host.GetIdx())
+            if not plain.endswith('methyl'):
+                continue
+            for at in (i for i, char in enumerate(name) if char in _CLOSING):
+                end = _enclosed_end(name, at)
+                if end > 0 and _bare_enclosures(name[at + 1:end - 1]) == _bare_enclosures(plain):
+                    found[at + 1] = f'{name[:at + 1]}({label})-{name[at + 1:]}'
+    # Nested marks round one unit give one text more; only the innermost is the unit itself.
+    return found[max(found)] if found and len({name[:at].count(')') for at in found}) == 1 else ''
+
+
 def _plain_prefix(mol, Chem, root, blocked):
     from .parent_rules import _simple_or_branch_prefix
 
