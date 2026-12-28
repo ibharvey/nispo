@@ -79,6 +79,26 @@ they showed 48 distinct causes, 29 of them seen once. So more causes remain;
 the number still to be found is only an estimate, and back-testing showed that
 the model used (a gamma-Poisson fit to how often each cause was seen) guesses low.
 
+### The round of fixes after the scan
+
+The sample and the scan gave 98 separate points to check. Checked once more against the book:
+
+| Area | Points | Fixed | Claim rejected | Open |
+|---|---:|---:|---:|---:|
+| Spelling, marks and order of prefixes | 15 | 15 | 0 | 0 |
+| Parents and suffixes | 24 | 24 | 0 | 0 |
+| Ring names | 25 | 12 | 7 | 6 |
+| Ions and missing names | 28 | 25 | 0 | 3 |
+| Multiplied names and esters | 16 | 15 | 1 | 0 |
+
+A few points stand in two areas. Eight of the claims, each made by one reader and upheld by a
+second, did not survive a reading of the rule: check a claim before coding it.
+Of 13,590 compounds from all samples, 511 names changed, 349 of them through the
+phospholipid ruling. No changed name that OPSIN reads describes another structure;
+OPSIN cannot read the esters of two different, numbered acids.
+No new random sample has been scored since, so the failure rate after this round is
+not known.
+
 ## ChEBI's names against the same rules
 
 Figures from the last two draws from ChEBI: 5,085 compounds, one fixed nispo
@@ -153,5 +173,10 @@ Read the rule before reopening one of these.
 - A chalcone name is kept only with ring substituents ranked below ketones
   (P-64.2.1.1).
 - `di(hexanoate)`, with parentheses (P-16.3.4).
+- Peptide amides keep peptide-style names, like peptides with a free acid end.
+- A ring system has one name, with the lowest fusion locants, whatever its
+  substituents. The rules of orientation (P-25.3.2.3) come before the locants of
+  P-25.3.3.1.2.
+- An anion, a cation or a free acid stays senior to every ester.
 - Unsettled: von Baeyer or phane names for porphyrin-type macrocycles. Not counted
   as faults.

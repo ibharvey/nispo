@@ -1151,7 +1151,6 @@ def test_rank1_bicyclic_parent_defers_to_guarded_rank2_orientation_roundtrip(
         "CC(C)(C)C1(C(C)(C)C)CC2(C)C(=O)C(=Cc3ccccc3)C1(O)C2(C)C",
         "CC1(C)C[C@H]2CN(c3ccc(N4CCS(=O)(=O)CC4)cc3)[C@@H]1CNC2=O",
         "Cc1cc([C@@H](C)Nc2ccc(Cl)nc2C(=O)O)c2nc(N3CC4CCC3C(O)C4)c(C#N)nc2c1",
-        "COc1ccc([C@@H]2CO[C@H]3[C@@H]2OC[C@@H]3O)cc1C(=O)N[C@H]1[C@@H](C(=O)Nc2ccc(F)c(C(F)(F)F)c2)[C@H]2CC[C@@H]1/C2=C\\C1CC1",
         "CC1(C)[C@@H]2[C@@H](C(=O)N[C@H](C#N)C[C@@H]3CC4(CC4)NC3=O)N(C(=O)C(NC(=O)C(F)(F)F)C3(C(F)(F)F)CC3)C[C@@H]21",
         "CC(C)(C)[C@H](NC(=O)N1CCC(CCF)C1)C(=O)N1C[C@H]2[C@@H]([C@H]1C(=O)N[C@H](C#N)C[C@@H]1CC3(CC3)NC1=O)C2(C)C",
     ],
@@ -4709,6 +4708,15 @@ def test_large_hetero_kekulized_bridge_polycycle_orientation_roundtrips(input_sm
 
     parsed_smiles = _opsin_parse_name(generated_name)
     assert _canonical_smiles(parsed_smiles) == _canonical_smiles(input_smiles)
+
+
+def test_seven_nodes_with_a_bicyclic_ring_are_a_linear_phane():
+    # P-52.2.5.1: OPSIN 2.9 reads no such name; the Blue Book suite holds it with its OPSIN 2.10 structure.
+    name = smiles_to_iupac(
+        "COc1ccc([C@@H]2CO[C@H]3[C@@H]2OC[C@@H]3O)cc1C(=O)N[C@H]1[C@@H](C(=O)Nc2ccc(F)c(C(F)(F)F)c2)[C@H]2CC[C@@H]1/C2=C\\C1CC1"
+    )
+    assert "heptaphan-5^7(6)-ene-" in name and name.endswith("-carboxamide")
+    assert "bicyclo[2.2.1]heptana" in name and "furo[3,2-b]furana" in name
 
 
 def test_macrocycles_of_separate_rings_are_cyclic_phanes():

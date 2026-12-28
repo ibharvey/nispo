@@ -32,6 +32,7 @@ def test_the_name_keeps_the_graph(naming, assert_graphs, structures):
     assert_graphs(structures, naming.names(structures), raw_only=True)
 
 
+@pytest.mark.full_only
 def test_one_name_for_a_ring_system_whatever_its_substituent(naming, assert_graphs):
     """P-25.3.4.2.4: the lowest locants of the attached benzo ring, 3,4 and not 5,6, for every isomer.
 
