@@ -8,7 +8,7 @@ unsymmetrical when the units are on one multivalent group (P-15.3.3.1).
 from __future__ import annotations
 
 import re
-from itertools import combinations
+from itertools import combinations, groupby
 from types import SimpleNamespace
 
 from .multiplicative_configuration import Labels, split_front
@@ -46,15 +46,23 @@ def equal_units_name(mol, Chem, name):
     if not inventory.supported or len(groups) < 2 or any(g.kind not in _KINDS for g in groups):
         return ''
     systems = _ring_systems(mol)
-    found = []
-    for chosen, joints in _viable(mol, Chem, groups, systems, stem):
-        if found and len(joints) < len(found[0][1]):
+    found, failed = [], {}
+    for _count, rows in groupby(_viable(mol, Chem, groups, systems, stem), key=lambda row: len(row[1])):
+        # P-45.2.1: of equally many units those with more substituents.
+        for chosen, joints, _prefixes in sorted(rows, key=lambda row: -row[2]):
+            held = [next((s for s in systems if c in s), None) for _root, c in joints]
+            centre = held[0] if len(set(held)) == 1 else None
+            if centre and failed.get(centre, 0) > 1:
+                continue            # a ring that takes no free valences here takes no smaller set of them
+            text = _written(mol, Chem, groups, chosen, joints, systems, labels)
+            if centre and not text:
+                failed[centre] = failed.get(centre, 0) + 1
+            if text:
+                found.append((chosen, joints, text))
+                if len(systems) < 4 or 'phan' not in text:
+                    break
+        if found:
             break
-        text = _written(mol, Chem, groups, chosen, joints, systems, labels)
-        if text:
-            found.append((chosen, joints, text))
-            if len(systems) < 4 or 'phan' not in text:
-                break
     if not found:
         return ''
     from .prefix_presentation import normalize_enclosing_marks
@@ -63,16 +71,17 @@ def equal_units_name(mol, Chem, name):
 
 
 def _viable(mol, Chem, groups, systems, stem):
-    """(groups, joints) rows whose units have the parent of the substitutive name, most units first."""
+    """(groups, joints, prefixes of a unit) where the units have the parent of the substitutive name, most units first."""
     stems = {}
     for chosen in _choices(mol, Chem, groups, systems):
         part = SimpleNamespace(supported=True, principal=chosen)
         for writer in _writers(chosen[0].kind):
             joints = writer(mol, Chem, part, systems)
             while joints and len(joints) > 1:
-                if _alike(mol, Chem, joints, stem, stems):
+                prefixes = _alike(mol, Chem, joints, stem, stems)
+                if prefixes is not None:
                     if _on_one_link(mol, Chem, joints, systems):
-                        yield chosen, joints
+                        yield chosen, joints, prefixes
                     break
                 joints = _nearer(mol, Chem, chosen, joints)
 
@@ -207,7 +216,7 @@ def _surroundings(mol, Chem, center):
 
 
 def _alike(mol, Chem, joints, stem, stems):
-    """Whether the units at these joints are equal and have the parent of the substitutive name."""
+    """How many prefixes each of the units at these joints has, or None if they differ or have another parent."""
     from .branch_rules import collect_subtree
 
     everything, units = frozenset(range(mol.GetNumAtoms())), []
@@ -215,12 +224,19 @@ def _alike(mol, Chem, joints, stem, stems):
         units.append((everything - set(collect_subtree(mol, connector, root)), root))
     found = {_signature(mol, Chem, atoms, root) for atoms, root in units}
     if len(found) != 1:
-        return False
+        return None
     key = found.pop()
     if key not in stems:
         unit = _unit_name(mol, Chem, *units[0], True)
-        stems[key] = _parent(unit[0]) if unit else ''
-    return stems[key] == stem
+        stems[key] = (_parent(unit[0]), _prefix_count(unit[0])) if unit else ('', 0)
+    return stems[key][1] if stems[key][0] == stem else None
+
+
+def _prefix_count(name):
+    from .modified_acid_names import split_prefixes
+
+    split = split_prefixes(split_front(name)[1])
+    return len(split[0]) or int(split[1] != _parent(name)) if split else 0
 
 
 def _on_one_link(mol, Chem, joints, systems):

@@ -23,6 +23,7 @@ from .output_typography import inside_naming
 
 RULE = 'P-15.3/P-51.3'
 _LINKER = ContextVar('nispo_multiplicative_linker', default=None)
+_WITHIN_LINKER = ContextVar('nispo_within_multiplicative_linker', default=False)
 _HETERO = {8: 'oxy', 16: 'sulfanediyl', 34: 'selanediyl', 52: 'tellanediyl', 7: 'azanediyl'}
 _SENIOR_HYDRIDES = frozenset({5, 13, 14, 15, 31, 32, 33, 49, 50, 51, 81, 82, 83})
 _HALOGENS = (9, 17, 35, 53)
@@ -479,7 +480,7 @@ def _hetero_word(mol, Chem, atoms, before, after):
         return 'hydrazinediylidene'
     if len(atoms) == 2:
         return {8: 'peroxy', 16: 'disulfanediyl', 34: 'diselanediyl', 52: 'ditellanediyl'}.get(number, '')
-    if len(atoms) > 2 or number not in _HETERO:
+    if len(atoms) > 2 or number not in _HETERO and number != 15:
         return ''
     bonds = sorted(order(mol, atoms[0], n) for n in (before, after))
     extra = [n for n in first.GetNeighbors() if n.GetIdx() not in {before, after}]
@@ -499,6 +500,8 @@ def _hetero_word(mol, Chem, atoms, before, after):
             plain = text.isalpha() and not _prefix_needs_parentheses(text)
             return (text if plain else enclose_name_unit(text)) + 'azanediyl'
         return 'azanediyl'
+    if number == 15:
+        return _phosphoryl(mol, Chem, atoms[0], extra) if bonds == [1, 1] else ''
     if number == 16 and extra:
         oxygens = [n for n in extra if n.GetAtomicNum() == 8 and n.GetDegree() == 1
                    and order(mol, atoms[0], n.GetIdx()) == 2]
@@ -506,6 +509,19 @@ def _hetero_word(mol, Chem, atoms, before, after):
             return ''
         return {1: 'sulfinyl', 2: 'sulfonyl'}[len(extra)]
     return _HETERO[number] if bonds == [1, 1] and not extra and first.GetTotalValence() == 2 else ''
+
+
+def _phosphoryl(mol, Chem, centre, extra):
+    """P-67.1.4.1.1.2: the phosphorus atom of a linker with its oxo group and one other group, hydroxyphosphoryl."""
+    from .heteroatom_prefixes import joined
+    from .modified_acid_names import _arm_name
+
+    oxo = [n for n in extra if n.GetAtomicNum() == 8 and n.GetDegree() == 1 and order(mol, centre, n.GetIdx()) == 2]
+    rest = [n.GetIdx() for n in extra if n not in oxo]
+    if len(oxo) != 1 or len(rest) != 1 or mol.GetAtomWithIdx(centre).IsInRing():
+        return ''
+    text = _arm_name(mol, Chem, rest[0], centre)
+    return enclose_name_unit(joined([text]) + 'phosphoryl') if text else ''
 
 
 def _carbon_word(mol, Chem, inner, outer, before, after):
@@ -551,14 +567,13 @@ def _diylidene(mol, path):
 
 
 def _flip_chain(unit, last):
-    """Number a substituted alkane segment from its outer end."""
+    """Number a substituted alkane segment from its outer end; its chain must not go on beyond that."""
     match = re.fullmatch(r'(.+?)([a-z]+ane)-1,(\d+)-diyl', unit)
     split = split_prefixes(unit)
     if match is None or split is None or match[3] != str(last):
         return ''
     rows, parent = split
-    if not rows or not re.fullmatch(rf'[a-z]+ane-1,{last}-diyl', parent) or not all(
-            loc.isdigit() for loc, _t in rows) or parent.startswith('cyclo'):
+    if not rows or parent != f'{ROOTS.get(int(last))}ane-1,{last}-diyl' or not all(loc.isdigit() for loc, _t in rows):
         return ''
     return format_prefixes([(str(int(last) + 1 - int(loc)), text) for loc, text in rows],
                            hierarchical_enclosures=True) + parent
@@ -817,13 +832,15 @@ def _hub_word(mol, Chem, inward, cuts, scope):
     if any(order(mol, o, i) != 1 or mol.GetAtomWithIdx(i).GetAtomicNum() != 6 for o, i in (inward, *cuts)):
         return ''
     from .polyester_names import _unit_with_locants
-    unit, maps = _unit_with_locants(mol, Chem, [inward, *cuts])
+    record = _LINKER.get()
+    unit, maps = _unit_with_locants(mol, Chem, [inward, *cuts], every=record is not None)
     match = re.fullmatch(r"(.+?-)((?:\d+[a-z]?,)+\d+[a-z]?)(-(?:tri|tetra|penta)yl)", unit)
     if match is None or not maps:
         return ''
-    rows = [(sorted((row[i] for _o, i in cuts), key=_key), row[inward[1]]) for row in maps]
-    outer, first = min(rows, key=lambda row: ([_key(loc) for loc in row[0]], _key(row[1])))
-    return match[1] + ','.join([first, *outer]) + match[3]
+    rows = [(sorted((row[i] for _o, i in cuts), key=_key), row[inward[1]], row) for row in maps]
+    outer, first, located = min(rows, key=lambda row: ([_key(loc) for loc in row[0]], _key(row[1])))
+    unit = match[1] + ','.join([first, *outer]) + match[3]
+    return record.write(mol, unit, located, _own_atoms(mol, inward[1], [inward, *cuts])) if record else unit
 
 
 def _own_atoms(mol, centre, cuts):
@@ -933,7 +950,7 @@ def _outward(center, words, count):
         # P-15.3.1.2.2.4: a substituted segment is enclosed, bis[(1-chloroethane-2,1-diyl)oxy].
         bare = _plain_word(plain) or re.fullmatch(r"[a-z]+-[\d,']+-[a-z]+", plain) or plain[0].isdigit() and (
             len(words) == 1 or not rows or not rows[0])
-        parts.append(word if bare else enclose_name_unit(word))
+        parts.append(word if bare and (not parts or plain == word) else enclose_name_unit(word))
     text = parts[0]
     for before, part in zip(parts, parts[1:]):
         # A locant next to a plain word is kept apart from it: oxy(2,1-phenylene).
@@ -1072,6 +1089,8 @@ def _partial_joints(mol, Chem, inventory, systems, ranks):
     P-51.3 multiplies the units that are alike and leaves the other rings as
     substituents of the linker: 1,1'-[(4-chlorophenyl)methylene]dibenzene.
     """
+    from .polyester_names import _ring_key
+
     groups = inventory.principal
     if not 3 <= len(systems) <= 8 or any(a.GetAtomicNum() in _SENIOR_HYDRIDES for a in mol.GetAtoms()):
         return
@@ -1079,8 +1098,10 @@ def _partial_joints(mol, Chem, inventory, systems, ranks):
     if groups:
         if len({g.kind for g in groups}) != 1 or groups[0].kind == 'amine':
             return
-        cores = {}
+        cores, on_atom = {}, groups[0].kind in {'alcohol', 'phenol', 'thiol', 'selenol', 'ketone'}
         for group in groups:
+            if on_atom and group.center not in ring_of and any(g.center in ring_of for g in groups):
+                continue            # a hydroxymethyl group is no suffix of the ring
             hosts = [n.GetIdx() for n in mol.GetAtomWithIdx(group.center).GetNeighbors() if n.GetIdx() in ring_of]
             host = ring_of.get(group.center, ring_of[hosts[0]] if len(hosts) == 1 else None)
             if host is None:
@@ -1089,9 +1110,9 @@ def _partial_joints(mol, Chem, inventory, systems, ranks):
         most = max(map(len, cores.values()))
         top = [core for core, centers in cores.items() if len(centers) == most]
     else:
-        from .polyester_names import _ring_key
-        seniority = {s: _ring_key(mol, min(s)) for s in systems}
-        top = [s for s in systems if seniority[s] == min(seniority.values())]
+        top = systems
+    seniority = {s: _ring_key(mol, min(s)) for s in top}             # P-44.2, also after the number of groups
+    top = [s for s in top if seniority[s] == min(seniority.values())]
     if any(ring_of.get(b.GetBeginAtomIdx()) != ring_of.get(b.GetEndAtomIdx())
            and ring_of.get(b.GetBeginAtomIdx()) in top and ring_of.get(b.GetEndAtomIdx()) in top for b in mol.GetBonds()):
         return  # a ring assembly is the senior parent, P-44.2.1.2
@@ -1278,13 +1299,14 @@ def _assembled(mol, Chem, inventory, systems, joints, labels, partial=False):
         members = [i for atoms in units for i in atoms]
         record = Linker({i: d for i, d in labels[0].items() if i not in members},
                         {pair: d for pair, d in labels[1].items() if not any(pair <= atoms for atoms in units)})
-    token = _LINKER.set(record)
+    token, within = _LINKER.set(record), _WITHIN_LINKER.set(True)
     try:
         bridge = phane_bridge(mol, Chem, joints, labels, record) if phane else _linker_name(
             mol, Chem, joints, linker, _paired(mol, Chem, linker, systems) if inventory.principal else systems,
             bool(inventory.principal))
     finally:
         _LINKER.reset(token)
+        _WITHIN_LINKER.reset(within)
     if not bridge or ' ' in bridge or record is not None and not record.complete():
         return None
     from .multiplicative_parent_extensions import _assembly_name
@@ -1347,6 +1369,8 @@ def _chain_aminium_only(mol):
 
 def multiplicative_decision(mol, Chem):
     from .shape_stereochemistry import has_shape
+    if _WITHIN_LINKER.get():
+        return None                 # the parts of a linker are prefixes, which no multiplicative name gives
     if (not 8 <= mol.GetNumHeavyAtoms() <= _MOST_ATOMS or mol.GetStereoGroups() or len(Chem.GetMolFrags(mol)) != 1
             or _unmodelled(mol) and not _nitro_only(mol) and not _chain_aminium_only(mol)
             or has_shape(mol)):
